@@ -3,24 +3,19 @@
 ## 2026-12-28 · 会话 1（新工程）
 
 ### 已完成
-- 清理旧工程 `D:\workdsh\xiuxian-pixel`（残留空目录已删除/待删，内容已清空）。
-- 建立新工程 `D:\workdsh\wanjie-wenxian`：git init、docs/。
-- 完成竞品研究（鬼谷八荒、觅长生、人生重开模拟器、Reigns、GitHub 修仙模拟器项目），要点记录在 DECISIONS。
-- 编写文档：
-  - `docs/CHARTER.md`（定位、支柱、范围、成功标准、里程碑、风险）
-  - `docs/DESIGN.md`（世界观、境界、属性、循环、公示骰、事件、战斗、宗门、心魔因果、轮回、UI、视觉、架构、存档）
-  - `docs/ROADMAP.md`（M0–M5 任务与验收）
-  - `docs/WORKFLOW.md`（四步走节奏、门禁、测试策略、交接）
-  - `docs/DECISIONS.md`（技术选型等 ADR）
-- 工程脚手架：`package.json`、`vite.config.ts`、`tsconfig.json`，`npm install` 完成（0 vulnerabilities，esbuild 可用 0.28.2）。
-- 依赖确认：phaser 3.90.0、vite 7.3.8、typescript 5.9.3、vitest 5.1.2、playwright 1.66.1。
+- 清理旧工程 `D:\workdsh\xiuxian-pixel`。
+- 建立新工程 `D:\workdsh\wanjie-wenxian`，git 初始化。
+- 竞品研究与文档：`CHARTER.md`、`DESIGN.md`、`ROADMAP.md`、`WORKFLOW.md`、`DECISIONS.md`。
+- 依赖安装：phaser 3.90.0 / vite 7.3.8 / typescript 5.9.3 / vitest 5.1.2 / playwright 1.66.1。
+- M0 完成并提交（commit b40244b，tag m0）：
+  - `index.html`、`src/main.ts`、`src/ui/theme.ts`、`src/ui/TitleScene.ts`
+  - `src/core/types.ts`、`constants.ts`、`rng.ts`
+  - `tests/rng.test.ts`（6 项全过）
+  - `scripts/vite-run.mjs`（解决 Windows 系统临时目录权限问题：TMP/TEMP 指向工程内 `.tmp`）
+  - `vite build` 成功（dist 约 1.2MB，gzip 334KB）
 
-### 验证
-- 暂无（代码尚未开始）。
+### 环境注意
+- Windows 下 esbuild 默认用系统 TEMP（`C:\Users\20616\AppData\Local\Temp`）会报 Access is denied；所有 vite 命令统一走 `node scripts/vite-run.mjs`。
 
-### 下一步（M0 剩余）
-- [ ] `index.html`、`src/main.ts` 最小启动
-- [ ] `src/core/`：types、constants、rng + 单测
-- [ ] `src/ui/`：TitleScene 最小渲染
-- [ ] `vite build` / `vitest run` / E2E 冒烟
-- [ ] 首次提交并打 tag `m0`
+### 下一步（M1 可玩核心）
+按 ROADMAP M1 计划推进：角色创建、事件池与事件卡、公示骰结算、修炼/突破、寿元与死亡结算、存档读档、标题→游戏→结算流程、E2E 冒烟。

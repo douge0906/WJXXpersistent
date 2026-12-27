@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { TitleScene } from './ui/TitleScene';
+import { CharacterScene } from './ui/CharacterScene';
+import { GameScene } from './ui/GameScene';
 import { GAME_WIDTH, GAME_HEIGHT } from './ui/theme';
 
 const config: Phaser.Types.Core.GameConfig = {
@@ -12,7 +14,7 @@ const config: Phaser.Types.Core.GameConfig = {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [TitleScene],
+  scene: [TitleScene, CharacterScene, GameScene],
 };
 
 new Phaser.Game(config);

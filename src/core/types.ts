@@ -53,6 +53,8 @@ export interface Attributes {
 
 export interface Character {
   name: string;
+  /** 出身 */
+  origin: string;
   age: number;
   realmId: number;
   /** 当前小境界（1 起） */
@@ -215,6 +217,16 @@ export interface GameState {
   pendingEvent: PendingEvent | null;
   /** 已触发过的模板 id（用于 once） */
   usedTemplates: string[];
+  /** 模板 -> 最近触发的回合序号（用于同事件冷却） */
+  templateLastTurn: Record<string, number>;
+  /** 当前回合数（自开局起） */
+  turn: number;
+  /** 最近一次掷骰结果（供 UI 展示公示骰） */
+  lastRoll: DiceRoll | null;
+  /** 最近一次事件结算描述（供 UI 展示） */
+  lastResolution: { title: string; lines: string[]; roll: DiceRoll | null } | null;
+  /** 突破后待展示的结算条 */
+  breakthroughFlash: { realmName: string; lifespanBefore: number; lifespanAfter: number; text: string } | null;
   logs: LogEntry[];
   /** 本局是否已死亡 */
   dead: boolean;

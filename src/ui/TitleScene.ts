@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { COLORS, HEX, FONT_STACK, GAME_WIDTH, GAME_HEIGHT } from './theme';
+import { loadGame, hasSave as hasSavedGame } from '../core/save';
 
 /** 绘制背景像素场景：夜空、星辰、云、远山、楼阁、松树 */
 export function drawNightScene(scene: Phaser.Scene): void {
@@ -95,6 +96,8 @@ export class TitleScene extends Phaser.Scene {
   create(): void {
     drawNightScene(this);
 
+    this.registry.set('hasSave', hasSavedGame());
+
     this.add.text(GAME_WIDTH / 2, 300, '万劫问仙', {
       fontFamily: FONT_STACK,
       fontSize: '76px',
@@ -111,18 +114,33 @@ export class TitleScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     const buttons = ['开启新的一世', '续上前尘', '天机设置'];
+    const hasSave = this.registry.get('hasSave') === true;
     buttons.forEach((label, i) => {
       const x = GAME_WIDTH / 2 + (i - 1) * 160;
       const y = 410;
+      const disabled = i === 1 && !hasSave;
       const bg = this.add.rectangle(x, y, 140, 44, 0x0d1526).setStrokeStyle(2, COLORS.gold);
-      this.add.text(x, y, label, {
+      const txt = this.add.text(x, y, label, {
         fontFamily: FONT_STACK,
         fontSize: '17px',
         color: HEX.gold,
       }).setOrigin(0.5);
-      bg.setInteractive({ useHandCursor: true });
-      bg.on('pointerover', () => bg.setFillStyle(0x1a2740));
-      bg.on('pointerout', () => bg.setFillStyle(0x0d1526));
+      if (disabled) {
+        bg.setAlpha(0.4);
+        txt.setAlpha(0.4);
+      } else {
+        bg.setInteractive({ useHandCursor: true });
+        bg.on('pointerover', () => bg.setFillStyle(0x1a2740));
+        bg.on('pointerout', () => bg.setFillStyle(0x0d1526));
+        bg.on('pointerdown', () => {
+          if (i === 0) {
+            this.scene.start('Character', { seed: Math.floor(Math.random() * 0xffffffff) });
+          } else if (i === 1) {
+            const loaded = loadGame();
+            if (loaded) this.scene.start('Game', { state: loaded });
+          }
+        });
+      }
     });
 
     this.add.text(GAME_WIDTH / 2, 445, '规则层确定性演算 · AI 只提案不直接改命 · 全程账本可校验', {

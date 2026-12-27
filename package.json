@@ -1,0 +1,26 @@
+{
+  "name": "wanjie-wenxian",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "万劫问仙 - 像素风文字修仙模拟游戏",
+  "scripts": {
+    "dev": "node scripts/vite-run.mjs",
+    "build": "tsc --noEmit && node scripts/vite-run.mjs build",
+    "preview": "node scripts/vite-run.mjs preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "simulate": "node scripts/simulate.mjs",
+    "e2e": "node scripts/e2e_smoke.mjs"
+  },
+  "dependencies": {
+    "phaser": "3.90.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "5.1.2",
+    "playwright": "1.66.1"
+  }
+}

@@ -1,0 +1,329 @@
+// 万劫问仙 · 领域类型定义
+
+export type RealmName =
+  | '凡人'
+  | '炼气'
+  | '筑基'
+  | '结丹'
+  | '元婴'
+  | '化神'
+  | '炼虚'
+  | '合体'
+  | '大乘'
+  | '渡劫';
+
+export interface RealmInfo {
+  id: number;
+  name: RealmName;
+  /** 寿元上限（岁） */
+  lifespan: number;
+  /** 突破到下一境界的基础成功率（0-1） */
+  breakthroughBase: number;
+  /** 小境界层数（炼气 13 层，其余 4 段） */
+  stages: number;
+  /** 每次突破需要的修为值（0-100 进度） */
+  cultivationNeeded: number;
+  /** 天劫名称，null 表示无天劫 */
+  tribulation: string | null;
+  /** 天劫基础难度 */
+  tribulationDC: number;
+}
+
+export type SpiritRootName = '天灵根' | '变异灵根' | '双灵根' | '三灵根' | '四灵根' | '五灵根' | '伪灵根';
+
+export interface SpiritRoot {
+  name: SpiritRootName;
+  grade: number; // 1-9
+  /** 修炼速度倍率 */
+  speed: number;
+  /** 突破成功率加成（百分点） */
+  breakthroughBonus: number;
+}
+
+export interface Attributes {
+  /** 悟性 1-100 */
+  comprehension: number;
+  /** 根骨 1-100 */
+  physique: number;
+  /** 气运 1-100 */
+  luck: number;
+  /** 心境 1-100 */
+  mood: number;
+}
+
+export interface Character {
+  name: string;
+  age: number;
+  realmId: number;
+  /** 当前小境界（1 起） */
+  stage: number;
+  /** 修为进度 0-100 */
+  cultivation: number;
+  attributes: Attributes;
+  spiritRoot: SpiritRoot;
+  /** 当前寿元上限 */
+  lifespan: number;
+  spiritStones: number;
+  /** 心魔值 0-100 */
+  heartDemon: number;
+  /** 因果值（正负） */
+  karma: number;
+  /** 气血 */
+  hp: number;
+  maxHp: number;
+  /** 已学法诀 id */
+  techniques: string[];
+  /** 已得灵宝 id */
+  treasures: string[];
+  /** 灵兽 id */
+  spiritBeast: string | null;
+  /** 宗门 id */
+  sectId: string | null;
+  /** 宗门贡献 */
+  sectContribution: number;
+  /** 宗门职位索引 */
+  sectRank: number;
+  /** 状态标记 */
+  flags: Record<string, boolean | number | string>;
+}
+
+export type EventCategory = 'daily' | 'adventure' | 'crisis' | 'sect' | 'heart_demon' | 'tribulation';
+
+export interface CheckSpec {
+  /** 检定属性 */
+  attr: 'comprehension' | 'physique' | 'luck' | 'mood';
+  /** 难度（D100 + 加值 >= dc 成功） */
+  dc: number;
+  /** 额外加值（来自道具/状态） */
+  bonus?: number;
+  /** 显示名称 */
+  label?: string;
+}
+
+export interface Effect {
+  attrs?: Partial<Attributes>;
+  spiritStones?: number;
+  /** 寿元变化（正数延寿，负数折寿） */
+  lifespan?: number;
+  /** 修为进度变化 */
+  cultivation?: number;
+  heartDemon?: number;
+  karma?: number;
+  hp?: number;
+  maxHp?: number;
+  /** 获得法诀 */
+  learnTechnique?: string;
+  /** 获得灵宝 */
+  gainTreasure?: string;
+  /** 获得灵兽 */
+  gainBeast?: string;
+  /** 设置标记 */
+  flag?: { key: string; value: boolean | number | string };
+  /** 日志文本 */
+  log?: string;
+  /** 是否直接死亡 */
+  death?: boolean;
+  /** 触发心魔事件 */
+  triggerHeartDemon?: boolean;
+}
+
+export interface EventOption {
+  id: string;
+  label: string;
+  /** 立即代价（不检定） */
+  cost?: Effect;
+  /** 检定 */
+  check?: CheckSpec;
+  /** 成功效果（无检定时为唯一效果） */
+  success?: Effect;
+  /** 失败效果 */
+  failure?: Effect;
+  /** 风险提示 */
+  hint?: string;
+  /** 需要满足的条件（不满足则禁用） */
+  requires?: {
+    minRealm?: number;
+    minStones?: number;
+    minAttr?: Partial<Attributes>;
+    flag?: string;
+  };
+}
+
+export interface EventTemplate {
+  id: string;
+  category: EventCategory;
+  title: string;
+  text: string;
+  weight: number;
+  once?: boolean;
+  minRealm?: number;
+  maxRealm?: number;
+  minAge?: number;
+  maxAge?: number;
+  /** 需要满足的标记 */
+  requiresFlag?: string;
+  /** 需要排除的标记 */
+  excludesFlag?: string;
+  options: EventOption[];
+}
+
+export interface DiceRoll {
+  /** 骰面 1-100 */
+  roll: number;
+  /** 属性加值 */
+  attrBonus: number;
+  /** 额外加值 */
+  extraBonus: number;
+  /** 总加值 */
+  totalBonus: number;
+  /** 难度 */
+  dc: number;
+  /** 总值 */
+  total: number;
+  /** 是否成功 */
+  success: boolean;
+  /** 检定属性名 */
+  attr: string;
+  /** 是否大成功（骰面 >= 96 且成功） */
+  crit: boolean;
+  /** 是否大失败（骰面 <= 5 且失败） */
+  fumble: boolean;
+}
+
+export interface LogEntry {
+  year: number;
+  age: number;
+  text: string;
+  kind: 'event' | 'system' | 'dice' | 'breakthrough' | 'death' | 'combat';
+}
+
+export interface PendingEvent {
+  templateId: string;
+  year: number;
+}
+
+export type GamePhase = 'title' | 'playing' | 'event' | 'result' | 'dead';
+
+export interface GameState {
+  version: number;
+  seed: number;
+  rngCounter: number;
+  phase: GamePhase;
+  character: Character;
+  year: number;
+  /** 当前待选事件 */
+  pendingEvent: PendingEvent | null;
+  /** 已触发过的模板 id（用于 once） */
+  usedTemplates: string[];
+  logs: LogEntry[];
+  /** 本局是否已死亡 */
+  dead: boolean;
+  deathReason: string;
+  /** 本局统计 */
+  stats: {
+    eventsResolved: number;
+    breakthroughs: number;
+    combats: number;
+    tribulations: number;
+  };
+  /** 结算：传承点 */
+  legacyPoints: number;
+  /** 最终结局 id */
+  endingId: string | null;
+}
+
+export interface GameSettings {
+  sound: boolean;
+  fontSize: 'small' | 'normal' | 'large';
+  aiProposalEnabled: boolean;
+  showSeed: boolean;
+}
+
+export interface Combatant {
+  name: string;
+  hp: number;
+  maxHp: number;
+  attack: number;
+  defense: number;
+  speed: number;
+  /** 灵力（法诀消耗） */
+  mana: number;
+  maxMana: number;
+  techniques: string[];
+  treasures: string[];
+  /** 是否为玩家 */
+  isPlayer: boolean;
+}
+
+export interface CombatState {
+  player: Combatant;
+  enemy: Combatant;
+  turn: number;
+  log: string[];
+  finished: boolean;
+  playerWon: boolean;
+}
+
+export interface Technique {
+  id: string;
+  name: string;
+  grade: '凡' | '黄' | '玄' | '地' | '天';
+  description: string;
+  /** 战斗中使用效果 */
+  combatEffect?: {
+    damageMultiplier?: number;
+    heal?: number;
+    shield?: number;
+    manaCost: number;
+  };
+  /** 被动属性加成 */
+  passive?: Partial<Attributes>;
+  /** 突破加成 */
+  breakthroughBonus?: number;
+}
+
+export interface Treasure {
+  id: string;
+  name: string;
+  grade: '凡' | '黄' | '玄' | '地' | '天';
+  description: string;
+  passive?: Partial<Attributes>;
+  breakthroughBonus?: number;
+  /** 战斗攻击加成 */
+  attackBonus?: number;
+  /** 战斗防御加成 */
+  defenseBonus?: number;
+}
+
+export interface SpiritBeast {
+  id: string;
+  name: string;
+  description: string;
+  passive?: Partial<Attributes>;
+  /** 每场战斗一次：抵挡致命伤 */
+  shieldOnce?: boolean;
+  /** 事件加值 */
+  luckBonus?: number;
+}
+
+export interface Sect {
+  id: string;
+  name: string;
+  description: string;
+  ranks: string[];
+  /** 每级职位所需贡献 */
+  rankRequirements: number[];
+  /** 入门要求 */
+  joinRequirement: {
+    minRealm?: number;
+    minAttr?: Partial<Attributes>;
+  };
+}
+
+export interface Ending {
+  id: string;
+  title: string;
+  description: string;
+  condition: (state: GameState) => boolean;
+  priority: number;
+}

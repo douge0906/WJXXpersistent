@@ -53,8 +53,8 @@ try {
     if (window.__wanjie?.state?.character) window.__wanjie.state.character.spiritStones = 200;
   });
 
-  // 打开坊市（左栏按钮 186,600）
-  await page.mouse.click(186, 600);
+  // 打开坊市（左栏按钮 196,600）
+  await page.mouse.click(196, 600);
   await page.waitForTimeout(300);
   await page.screenshot({ path: resolve(outDir, '06_shop.png') });
 
@@ -75,8 +75,8 @@ try {
   await page.mouse.click(560, 548);
   await page.waitForTimeout(250);
 
-  // 打开行囊（70,600），应显示丹药
-  await page.mouse.click(70, 600);
+  // 打开行囊（52,600），应显示丹药
+  await page.mouse.click(52, 600);
   await page.waitForTimeout(300);
   await page.screenshot({ path: resolve(outDir, '07_bag.png') });
   await page.mouse.click(560, 548);

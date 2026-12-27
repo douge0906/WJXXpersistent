@@ -92,7 +92,14 @@ try {
   // 点击事件第一个选项（624,256）
   await page.mouse.click(624, 256);
   await page.waitForTimeout(300);
-  const s3 = await getState(page);
+  let s3 = await getState(page);
+  // 若该选项触发战斗，则自动打完（攻击 430,400）再关闭结算
+  for (let i = 0; i < 40 && s3.phase === 'combat'; i++) {
+    await page.mouse.click(430, 400);
+    await page.waitForTimeout(200);
+    s3 = await getState(page);
+  }
+  if (s3.phase === 'dead') throw new Error('冒烟测试中角色意外身死');
   if (s3.phase !== 'playing') throw new Error(`事件结算后应回到 playing，实际 ${s3.phase}`);
   if (s3.lastResolution) {
     await page.screenshot({ path: resolve(outDir, '04b_resolution.png') });

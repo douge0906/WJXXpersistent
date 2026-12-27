@@ -1,27 +1,17 @@
 // 模拟脚本：按月历 + 精力模型跑 N 局，支持多种策略，统计境界分布、终龄、事件数、死因
-import { makeDraft, startGame, doAction, endMonth, retreat, resolveEventOption, canBreakthrough, attemptBreakthrough, socialize, buyFromShop, takePill, autoCombat } from '../src/core/engine.ts';
+import { makeDraft, startGame, doAction, endMonth, retreat, resolveEventOption, canBreakthrough, attemptBreakthrough, socialize, buyFromShop, takePill, autoCombat, moveTo, joinSect, promoteSect, contributeStones, acceptSectTask, doSectTask, enterGrandExam, listSectTasks, optionAvailable } from '../src/core/engine.ts';
 import { shopEntries } from '../src/content/items.ts';
 import { getTemplate } from '../src/content/events.ts';
 import { getEnding } from '../src/content/endings.ts';
 import { getRealm } from '../src/core/constants.ts';
 import { canBuy } from '../src/core/items.ts';
-import { tileAt } from '../src/core/world.ts';
+import { tileAt, isAdjacent, neighborsOf } from '../src/core/world.ts';
+import { canJoinSect, canJoinSectHere, canEnterGrandExam, activeSectTask, nextRankRequirement, sectOf } from '../src/core/sect.ts';
 
 const pickOption = (s) => {
   const tpl = getTemplate(s.pendingEvent.templateId);
   const opts = tpl ? tpl.options : [];
-  const avail = opts.filter((o) => {
-    const req = o.requires;
-    if (!req) return true;
-    if (req.minStones !== undefined && s.character.spiritStones < req.minStones) return false;
-    if (req.minRealm !== undefined && s.character.realmId < req.minRealm) return false;
-    if (req.minAttr) {
-      for (const [k, v] of Object.entries(req.minAttr)) {
-        if (s.character.attributes[k] < v) return false;
-      }
-    }
-    return true;
-  });
+  const avail = opts.filter((o) => optionAvailable(s, o));
   const safe = avail.filter((o) => !o.combat || s.character.hp >= s.character.maxHp * 0.55);
   const pool = safe.length > 0 ? safe : avail;
   const pick = pool[Math.floor(Math.random() * pool.length)] || opts[0];
@@ -75,7 +65,7 @@ function stepWanderer(s) {
   return doAction(s, 'cultivate');
 }
 
-const STRATEGIES = { balanced: stepBalanced, hermit: stepHermit, wanderer: stepWanderer };
+
 
 /** 三流派（P5 验收）：剑修 / 体修 / 丹修 */
 function shopTry(s, kinds) {
@@ -138,6 +128,124 @@ function stepAlchemy(s) {
 
 const STYLES = { sword: stepSword, body: stepBody, alchemy: stepAlchemy };
 
+/** 宗门策略（P6）：寻山门→入宗→任务/捐献→晋升→大比，其余时间修炼 */
+function pathStep(s, targetId) {
+  // 广度优先找一步可走方向（6x4 小地图，直接 BFS）
+  const world = s.world ?? [];
+  const prev = new Map();
+  const q = [s.pos];
+  prev.set(s.pos, -1);
+  while (q.length) {
+    const cur = q.shift();
+    if (cur === targetId) break;
+    for (const n of neighborsOf(world, cur)) {
+      if (!prev.has(n)) { prev.set(n, cur); q.push(n); }
+    }
+  }
+  if (!prev.has(targetId)) return null;
+  let cur = targetId;
+  while (prev.get(cur) !== s.pos && prev.get(cur) !== -1 && prev.get(cur) !== undefined) cur = prev.get(cur);
+  return cur === s.pos ? null : cur;
+}
+
+function stepSect(s) {
+  if (s.energy <= 0) return endMonth(s);
+  if (canBreakthrough(s)) return attemptBreakthrough(s);
+  if (s.character.heartDemon >= 45) return doAction(s, 'rest');
+  const c = s.character;
+  const world = s.world ?? [];
+
+  // 1. 大比报名
+  if (c.sectId && canEnterGrandExam(s).ok) return enterGrandExam(s);
+
+  // 2. 进行中的任务：先做
+  if (c.sectId) {
+    const active = activeSectTask(s);
+    if (active) {
+      if (active.def.kind === 'donate' && c.spiritStones < (active.def.stonesCost ?? 0)) {
+        // 灵石不够，先接别的任务不行——直接放弃本次通过跑腿/修炼攒钱
+      } else if (active.def.kind === 'combat' && c.hp < c.maxHp * 0.45) {
+        return doAction(s, 'rest');
+      } else {
+        const n = doSectTask(s);
+        if (n !== s) return n;
+      }
+    }
+    // 3. 晋升
+    const sect = sectOf(c.sectId);
+    const need = sect ? nextRankRequirement(sect, c.sectRank) : null;
+    if (sect && need !== null && c.sectContribution >= need && s.sectState.lastPromoteTurn !== s.turn) {
+      const n = promoteSect(s);
+      if (n !== s) return n;
+    }
+    // 4. 接任务（优先非捐献类）
+    const tasks = listSectTasks(s);
+    if (tasks.length > 0) {
+      const pick = tasks.find((t) => t.kind !== 'donate') ?? tasks[0];
+      const n = acceptSectTask(s, pick.id);
+      if (n !== s) return n;
+    }
+    // 5. 贡献接近门槛且灵石充裕时捐献
+    if (sect && need !== null && c.spiritStones > 80 && c.sectContribution < need) {
+      const n = contributeStones(s, Math.min(50, c.spiritStones - 60));
+      if (n !== s) return n;
+    }
+    // 6. 其余时间修炼
+    const rn = getRealm(c.realmId).cultivationNeeded;
+    if (c.cultivation >= rn * 0.5 && Math.random() < 0.4) return doAction(s, 'wander');
+    return doAction(s, 'cultivate');
+  }
+
+  // 未入宗：找可去的宗门山门/城镇（散修联盟城镇即可）
+  const candidates = [];
+  for (const sectId of ['sanxiu', 'qingyun', 'xuantian', 'xuehe', 'wanbao']) {
+    const def = sectOf(sectId);
+    if (!def) continue;
+    if (!canJoinSect(s, sectId).ok) continue;
+    const tiles = world.filter((t) => def.hallTiles.includes(t.type));
+    for (const t of tiles) candidates.push({ sectId, tileId: t.id });
+  }
+  if (candidates.length > 0) {
+    // 已在可入宗地格
+    const here = candidates.find((x) => x.tileId === s.pos);
+    if (here) {
+      const n = joinSect(s, here.sectId);
+      if (n !== s) return n;
+    }
+    // 找最近的目标
+    let best = null;
+    for (const cand of candidates) {
+      const prev = new Map();
+      const q = [s.pos];
+      prev.set(s.pos, -1);
+      while (q.length) {
+        const cur = q.shift();
+        for (const nb of neighborsOf(world, cur)) {
+          if (!prev.has(nb)) { prev.set(nb, cur); q.push(nb); }
+        }
+      }
+      if (prev.has(cand.tileId)) {
+        let d = 0; let cur = cand.tileId;
+        while (cur !== s.pos) { cur = prev.get(cur); d++; }
+        if (!best || d < best.d) best = { ...cand, d };
+      }
+    }
+    if (best) {
+      const step = pathStep(s, best.tileId);
+      if (step !== null) {
+        const n = moveTo(s, step);
+        if (n !== s) return n;
+      }
+    }
+  }
+  // 兜底：普通行动
+  const need = getRealm(c.realmId).cultivationNeeded;
+  if (c.cultivation >= need * 0.5 && Math.random() < 0.4) return doAction(s, 'wander');
+  return doAction(s, 'cultivate');
+}
+
+const STRATEGIES = { balanced: stepBalanced, hermit: stepHermit, wanderer: stepWanderer, sect: stepSect };
+
 function playOne(seed, strategy, eventIds) {
   const r = makeDraft(seed, 0);
   let s = startGame(seed, r.counter, r.draft);
@@ -187,6 +295,7 @@ if (strategy === 'styles') {
 
 const stats = { strategy, n: N, dead: 0, maxRealm: {}, reach: {}, reasons: {}, avgAge: 0, avgEvents: 0, avgMonths: 0, avgRetreat: 0, karmaCreated: 0, karmaResolved: 0 };
 let karmaResolvedTotal = 0, karmaCreatedTotal = 0;
+let sectJoinedTotal = 0, sectTasksTotal = 0, sectPromotedTotal = 0, sectExamsTotal = 0, examsWonTotal = 0, sectStillIn = 0, sectEventTotal = 0;
 const endingsDist = {};
 let windowEvents = 0, windowRepeats = 0;
 for (let i = 0; i < N; i++) {
@@ -213,6 +322,13 @@ for (let i = 0; i < N; i++) {
   stats.avgRetreat += s.retreatYears;
   karmaCreatedTotal += s.karma?.length ?? 0;
   karmaResolvedTotal += s.karma?.filter((k) => k.resolved && !k.failed).length ?? 0;
+  sectJoinedTotal += s.stats.sectJoined ?? 0;
+  sectTasksTotal += s.stats.sectTasks ?? 0;
+  sectPromotedTotal += s.stats.sectPromoted ?? 0;
+  sectExamsTotal += s.stats.sectExams ?? 0;
+  examsWonTotal += s.stats.examsWon ?? 0;
+  if (s.character.sectId) sectStillIn++;
+  sectEventTotal += eventIds.filter((id) => id.startsWith("sect_") || id.startsWith("faction_")).length;
 }
 stats.karmaCreated = karmaCreatedTotal;
 stats.karmaResolved = karmaResolvedTotal;
@@ -228,4 +344,5 @@ stats.avgMonths = Math.round(stats.avgMonths / N);
 stats.avgRetreat = Math.round((stats.avgRetreat / N) * 10) / 10;
 stats.repeat20Rate = windowEvents === 0 ? '0%' : (Math.round((windowRepeats / windowEvents) * 1000) / 10) + '%';
 stats.endings = endingsDist;
+stats.sect = { joined: sectJoinedTotal, joinedRate: Math.round((sectStillIn / N) * 100) + "%", tasks: sectTasksTotal, promoted: sectPromotedTotal, exams: sectExamsTotal, examsWon: examsWonTotal, sectEvents: sectEventTotal };
 console.log(JSON.stringify(stats, null, 2));

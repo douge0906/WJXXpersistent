@@ -25,6 +25,25 @@ import {
 } from './world';
 import { generateFactions, generateNpcs } from './npc';
 import { applySocial, tickWorld, type SocialAction } from './social';
+import {
+  acceptSectTaskInPlace,
+  activeSectTask,
+  applyExamOutcome,
+  applyTaskOutcome,
+  availableSectTasks,
+  canEnterGrandExam,
+  canExchange,
+  canJoinSectHere,
+  contributeInPlace,
+  defaultSectState,
+  exchangeInPlace,
+  joinSectInPlace,
+  leaveSectInPlace,
+  promoteSectInPlace,
+  sectOf,
+  updateSectMonthly,
+} from './sect';
+import { GRAND_EXAM, SECT_TASK_BY_ID } from '../content/sects';
 import { decayTension, registerEventOutcome, shouldGuaranteeEvent, weightedCandidates } from './storyteller';
 import { resolveEnding } from '../content/endings';
 import { BEAST_BY_ID, ENEMY_TEMPLATES, TECHNIQUE_BY_ID, TREASURE_BY_ID, shopEntries } from '../content/items';
@@ -65,6 +84,10 @@ function cloneState(s: GameState): GameState {
           source: s.pendingCombat.source ? { ...s.pendingCombat.source } : undefined,
         }
       : null,
+    sectState: {
+      ...(s.sectState ?? defaultSectState(s.year)),
+      tasks: (s.sectState?.tasks ?? []).map((t) => ({ ...t })),
+    },
     usedTemplates: [...s.usedTemplates],
     templateLastTurn: { ...s.templateLastTurn },
     recentEvents: [...(s.recentEvents ?? [])],
@@ -141,6 +164,7 @@ export function startGame(seed: number, counter: number, draft: CharacterDraft):
     calmStreak: 0,
     lastEventTurn: 0,
     pendingCombat: null,
+    sectState: defaultSectState(0),
   };
   addLog(state, `${character.name}，${character.origin}出身，${character.spiritRoot.name}。十六岁这年，你踏上了问仙之路。`, 'system');
   return state;
@@ -255,6 +279,18 @@ function applyEffect(state: GameState, eff: Effect | undefined, lines: string[])
       lines.push(`收服灵兽【${BEAST_BY_ID[eff.gainBeast]?.name ?? eff.gainBeast}】。`);
     }
   }
+  if (eff.sectJoin) {
+    const r = joinSectInPlace(state, eff.sectJoin);
+    if (r.ok) lines.push(...r.lines);
+  }
+  if (eff.sectLeave) {
+    const r = leaveSectInPlace(state);
+    if (r.ok) lines.push(...r.lines);
+  }
+  if (eff.sectContribution) {
+    c.sectContribution = Math.max(0, c.sectContribution + eff.sectContribution);
+    lines.push(`宗门贡献 +${eff.sectContribution}。`);
+  }
   if (eff.flag) c.flags[eff.flag.key] = eff.flag.value;
   if (eff.death) {
     state.dead = true;
@@ -283,6 +319,9 @@ export function optionAvailable(state: GameState, opt: EventOption): boolean {
     }
   }
   if (req.flag && !c.flags[req.flag]) return false;
+  if (opt.requiresSect && c.sectId !== opt.requiresSect) return false;
+  if (opt.requiresNoSect && c.sectId) return false;
+  if (opt.requiresSectRank !== undefined && (!c.sectId || c.sectRank < opt.requiresSectRank)) return false;
   return true;
 }
 
@@ -302,6 +341,7 @@ export function advanceMonth(state: GameState): boolean {
   state.energy = Math.min(ENERGY_MAX, state.energy + ENERGY_PER_MONTH);
   decayTension(state);
   tickWorld(state);
+  updateSectMonthly(state);
   checkDeath(state);
   return state.dead;
 }
@@ -643,7 +683,16 @@ function finishCombat(s: GameState, outcome: 'won' | 'lost' | 'fled'): void {
 
   // 事件战斗：应用选项的胜负效果并补记事件统计
   const src = cs.source;
-  if (src && src.type === 'event') {
+  if (src && src.type === 'sectTask') {
+    const taskDef = SECT_TASK_BY_ID[src.taskId];
+    if (taskDef) {
+      applyTaskOutcome(s, taskDef, outcome === 'won', lines);
+      addLog(s, `【宗门任务·${taskDef.name}】${lines.join(' ')}`, 'event');
+    }
+  } else if (src && src.type === 'grandExam') {
+    applyExamOutcome(s, outcome !== 'lost', lines);
+    addLog(s, `【宗门大比】${lines.join(' ')}`, 'event');
+  } else if (src && src.type === 'event') {
     const tpl = getTemplate(src.templateId);
     const opt = tpl?.options.find((o) => o.id === src.optionId);
     if (tpl && opt) {
@@ -719,6 +768,144 @@ export function buyFromShop(state: GameState, entryId: string): GameState {
 export function takePill(state: GameState, pillId: string): GameState {
   if (state.dead || state.phase === 'event' || state.phase === 'combat' || state.phase === 'dead') return state;
   return useDailyPill(state, pillId);
+}
+
+// ── 宗门集成（P6）────────────────────────────────────────────
+
+/** 加入宗门（耗 1 精力；需在山门/对应地格） */
+export function joinSect(state: GameState, sectId: string): GameState {
+  if (state.dead || state.phase === 'event' || state.phase === 'combat' || state.phase === 'dead') return state;
+  if (state.energy < 1) return state;
+  if (!sectOf(sectId)) return state;
+  if (!canJoinSectHere(state, sectId)) return state;
+  const s = cloneState(state);
+  const r = joinSectInPlace(s, sectId);
+  if (!r.ok) return state;
+  s.energy -= 1;
+  for (const line of r.lines) addLog(s, line, 'event');
+  autoAdvanceIfExhausted(s);
+  return s;
+}
+
+/** 退出宗门 */
+export function leaveSect(state: GameState): GameState {
+  if (state.dead || state.phase === 'event' || state.phase === 'combat' || state.phase === 'dead') return state;
+  const s = cloneState(state);
+  const r = leaveSectInPlace(s);
+  if (!r.ok) return state;
+  for (const line of r.lines) addLog(s, line, 'event');
+  return s;
+}
+
+/** 晋升（不耗精力，每回合一次） */
+export function promoteSect(state: GameState): GameState {
+  if (state.dead || state.phase === 'event' || state.phase === 'combat' || state.phase === 'dead') return state;
+  const s = cloneState(state);
+  const r = promoteSectInPlace(s);
+  if (!r.ok) return state;
+  for (const line of r.lines) addLog(s, line, 'event');
+  return s;
+}
+
+/** 捐献灵石换贡献（不耗精力） */
+export function contributeStones(state: GameState, stones: number): GameState {
+  if (state.dead || state.phase === 'event' || state.phase === 'combat' || state.phase === 'dead') return state;
+  const s = cloneState(state);
+  const r = contributeInPlace(s, stones);
+  if (!r.ok) return state;
+  for (const line of r.lines) addLog(s, line, 'event');
+  return s;
+}
+
+/** 贡献兑换 */
+export function exchangeSectReward(state: GameState, entryId: string): GameState {
+  if (state.dead || state.phase === 'event' || state.phase === 'combat' || state.phase === 'dead') return state;
+  const s = cloneState(state);
+  const r = exchangeInPlace(s, entryId);
+  if (!r.ok) return state;
+  for (const line of r.lines) addLog(s, line, 'event');
+  return s;
+}
+
+/** 可接取任务 */
+export function listSectTasks(state: GameState) {
+  return availableSectTasks(state);
+}
+
+/** 接取宗门任务（耗 1 精力） */
+export function acceptSectTask(state: GameState, templateId: string): GameState {
+  if (state.dead || state.phase === 'event' || state.phase === 'combat' || state.phase === 'dead') return state;
+  if (state.energy < 1) return state;
+  const s = cloneState(state);
+  const r = acceptSectTaskInPlace(s, templateId);
+  if (!r.ok) return state;
+  s.energy -= 1;
+  for (const line of r.lines) addLog(s, line, 'event');
+  autoAdvanceIfExhausted(s);
+  return s;
+}
+
+/** 执行当前进行中的宗门任务（耗 1 精力；战斗任务进入战斗） */
+export function doSectTask(state: GameState): GameState {
+  if (state.dead || state.phase === 'event' || state.phase === 'combat' || state.phase === 'dead') return state;
+  if (state.energy < 1) return state;
+  const active = activeSectTask(state);
+  if (!active) return state;
+  const { def } = active;
+  const s = cloneState(state);
+  const lines: string[] = [];
+
+  if (def.kind === 'donate') {
+    const cost = def.stonesCost ?? 0;
+    if (s.character.spiritStones < cost) return state;
+    s.character.spiritStones -= cost;
+    applyTaskOutcome(s, def, true, lines);
+    s.energy -= 1;
+    addLog(s, `【宗门任务·${def.name}】${lines.join(' ')}`, 'event');
+    checkDeath(s);
+    autoAdvanceIfExhausted(s);
+    return s;
+  }
+  if (def.kind === 'combat' && def.enemy) {
+    s.energy -= 1;
+    startCombatInternal(s, def.enemy, { type: 'sectTask', taskId: def.id }, { realmOffset: def.enemyRealmOffset ?? 0, kind: 'rogue' });
+    return s;
+  }
+  // check 任务
+  let rng = takeRng(s);
+  const check = def.check ?? { attr: 'comprehension' as const, dc: 45 };
+  const attrValue = effectiveAttributes(s.character)[check.attr];
+  const r = performCheck(rng, check, attrValue, 0);
+  rng = r.next;
+  putRng(s, rng);
+  const roll = r.roll;
+  applyTaskOutcome(s, def, roll.success, lines);
+  s.energy -= 1;
+  s.lastRoll = roll;
+  s.lastResolution = { title: `宗门任务 · ${def.name}`, lines: [...lines], roll };
+  addLog(s, `【宗门任务·${def.name}】${roll.success ? '完成' : '未竟'}：${lines.join(' ')}`, 'event');
+  checkDeath(s);
+  autoAdvanceIfExhausted(s);
+  return s;
+}
+
+/** 大比报名（耗 1 精力，进入战斗） */
+export function enterGrandExam(state: GameState): GameState {
+  if (state.dead || state.phase === 'event' || state.phase === 'combat' || state.phase === 'dead') return state;
+  const check = canEnterGrandExam(state);
+  if (!check.ok) return state;
+  const s = cloneState(state);
+  s.energy -= GRAND_EXAM.energyCost;
+  const rank = s.character.sectRank;
+  startCombatInternal(s, GRAND_EXAM.enemy, { type: 'grandExam' }, { realmOffset: rank >= 3 ? 1 : 0, kind: 'cultivator' });
+  return s;
+}
+
+/** 宗门信息摘要（UI 用） */
+export function sectExchangeEntries(state: GameState) {
+  const sect = sectOf(state.character.sectId);
+  if (!sect) return [];
+  return sect.exchange.map((e) => ({ entry: e, check: canExchange(state, e) }));
 }
 
 /** 死亡后进入下一世：保留少量传承 */

@@ -1,18 +1,28 @@
 import Phaser from 'phaser';
 import {
+  acceptSectTask,
   breakthroughChance,
   buyFromShop,
   canBreakthrough,
   combatPlayerAction,
+  contributeStones,
   cultivationRate,
   dismissBreakthroughFlash,
   dismissResolution,
   doAction,
+  doSectTask,
   endMonth,
+  enterGrandExam,
+  exchangeSectReward,
+  joinSect,
+  leaveSect,
+  listSectTasks,
   optionAvailable,
+  promoteSect,
   reincarnate,
   resolveEventOption,
   retreat,
+  sectExchangeEntries,
   socialize,
   takePill,
   type TurnAction,
@@ -33,6 +43,16 @@ import { saveGame } from '../core/save';
 import { currentTile, moveTo } from '../core/engine';
 import { neighborsOf, TILE_INFO } from '../core/world';
 import { factionOf, npcById, npcsAt } from '../core/npc';
+import {
+  activeSectTask,
+  canEnterGrandExam,
+  canJoinSect,
+  canJoinSectHere,
+  nextRankRequirement,
+  sectOf,
+  sectRankName,
+} from '../core/sect';
+import { SECTS, type SectDef, type SectTaskDef } from '../content/sects';
 import type { GameState, WorldTile } from '../core/types';
 import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT } from './theme';
 import { drawPanel, makeButton, wrapStyle } from './widgets';
@@ -49,9 +69,11 @@ export class GameScene extends Phaser.Scene {
   /** 当前打开社交面板的 NPC id（纯 UI 状态，不入存档） */
   private socialNpcId: number | null = null;
   private socialResult: string[] = [];
-  /** 当前打开的面板：行囊 / 坊市（纯 UI 状态，不入存档） */
-  private panel: 'none' | 'bag' | 'shop' = 'none';
+  /** 当前打开的面板：行囊 / 坊市 / 宗门（纯 UI 状态，不入存档） */
+  private panel: 'none' | 'bag' | 'shop' | 'sect' = 'none';
   private shopTab: ShopKind = 'technique';
+  private sectTab: 'overview' | 'tasks' | 'exchange' = 'overview';
+  private sectLeaveConfirm = false;
 
   constructor() {
     super('Game');
@@ -213,6 +235,10 @@ export class GameScene extends Phaser.Scene {
       this.renderShop();
       return;
     }
+    if (this.panel === 'sect') {
+      this.renderSect();
+      return;
+    }
     if (this.socialNpcId !== null && npcById(this.state.npcs, this.socialNpcId)) {
       this.renderSocial();
       return;
@@ -228,16 +254,23 @@ export class GameScene extends Phaser.Scene {
     const c = this.sideContainer!;
     const inTown = currentTile(this.state)?.type === 'town';
     const busy = this.state.phase === 'event' || this.state.phase === 'combat' || Boolean(this.state.breakthroughFlash);
-    const bag = makeButton(this, 70, 600, '行 囊', () => {
+    const bag = makeButton(this, 52, 600, '行囊', () => {
       this.panel = this.panel === 'bag' ? 'none' : 'bag';
       this.renderAll();
-    }, { width: 100, height: 28, fontSize: FONT_SIZE.sm, disabled: busy, border: COLORS.border, color: HEX.text, fill: 0x12203a });
+    }, { width: 72, height: 28, fontSize: FONT_SIZE.sm, disabled: busy, border: COLORS.border, color: HEX.text, fill: 0x12203a });
     c.add(bag);
-    const shop = makeButton(this, 186, 600, '坊 市', () => {
+    const hasSect = Boolean(this.state.character.sectId);
+    const sectBtn = makeButton(this, 124, 600, '宗门', () => {
+      this.panel = this.panel === 'sect' ? 'none' : 'sect';
+      this.sectLeaveConfirm = false;
+      this.renderAll();
+    }, { width: 72, height: 28, fontSize: FONT_SIZE.sm, disabled: busy, border: hasSect ? COLORS.gold : COLORS.border, color: hasSect ? HEX.gold : HEX.text, fill: hasSect ? 0x1a1408 : 0x12203a });
+    c.add(sectBtn);
+    const shop = makeButton(this, 196, 600, '坊市', () => {
       if (!inTown) return;
       this.panel = this.panel === 'shop' ? 'none' : 'shop';
       this.renderAll();
-    }, { width: 100, height: 28, fontSize: FONT_SIZE.sm, disabled: busy || !inTown, border: COLORS.gold, color: HEX.gold, fill: 0x1a1408 });
+    }, { width: 72, height: 28, fontSize: FONT_SIZE.sm, disabled: busy || !inTown, border: COLORS.gold, color: HEX.gold, fill: 0x1a1408 });
     c.add(shop);
   }
 
@@ -278,6 +311,12 @@ export class GameScene extends Phaser.Scene {
       `境界  ${realm.name}${realm.stages > 1 ? ' · 第' + c.stage + '层' : ''}`,
       `效率  ×${cultivationRate(this.state).toFixed(2)}`,
     ];
+    const mySect = sectOf(c.sectId);
+    if (mySect) {
+      lines.push('', '【宗门】');
+      lines.push(`${mySect.name} · ${sectRankName(mySect, c.sectRank)}`);
+      lines.push(`贡献 ${c.sectContribution}`);
+    }
     if (canBreakthrough(this.state)) {
       lines.push('', `★ 修为已满，可冲击${getRealm(c.realmId + 1).name}`);
       lines.push(`成功率 ${Math.round(breakthroughChance(this.state) * 100)}%`);
@@ -613,6 +652,334 @@ export class GameScene extends Phaser.Scene {
 
     const leave = makeButton(this, 560, 548, '离 开', () => {
       this.panel = 'none';
+      this.renderAll();
+    }, { width: 160, height: 36, fontSize: FONT_SIZE.sm, border: COLORS.border, color: HEX.text });
+    c.add(leave);
+  }
+
+  // ── 宗门面板（P6）──────────────────────────────────────────
+
+  private sectEntryName(entry: { kind: string; itemId?: string; stones?: number }): string {
+    if (entry.kind === 'stones') return `${entry.stones ?? 20} 灵石`;
+    if (entry.kind === 'technique') return TECHNIQUE_BY_ID[entry.itemId ?? '']?.name ?? entry.itemId ?? '法诀';
+    if (entry.kind === 'treasure') return TREASURE_BY_ID[entry.itemId ?? '']?.name ?? entry.itemId ?? '灵宝';
+    if (entry.kind === 'pill') return PILL_BY_ID[entry.itemId ?? '']?.name ?? entry.itemId ?? '丹药';
+    return entry.itemId ?? '物品';
+  }
+
+  private sectEntryKindLabel(kind: string): string {
+    switch (kind) {
+      case 'technique': return '法诀';
+      case 'treasure': return '灵宝';
+      case 'pill': return '丹药';
+      case 'stones': return '灵石';
+      default: return '物品';
+    }
+  }
+
+  private joinReqText(sd: SectDef): string {
+    const parts: string[] = [];
+    const r = sd.joinRequirement;
+    if (r.minRealm) parts.push(`${getRealm(r.minRealm).name}境`);
+    if (r.minAttr) {
+      for (const [k, v] of Object.entries(r.minAttr)) {
+        parts.push(`${ATTR_LABELS[k as keyof typeof ATTR_LABELS] ?? k}≥${v}`);
+      }
+    }
+    if (r.minStones) parts.push(`灵石≥${r.minStones}`);
+    return parts.length ? parts.join(' / ') : '无门槛';
+  }
+
+  private taskRewardText(def: SectTaskDef, success: boolean): string {
+    const out: { contribution: number; stones?: number; cultivation?: number; mood?: number; hp?: number } = success ? def.success : def.failure;
+    const parts: string[] = [];
+    if (out.contribution) parts.push(`贡献+${out.contribution}`);
+    if (out.stones) parts.push(`灵石+${out.stones}`);
+    if (out.cultivation) parts.push(`修为+${out.cultivation}`);
+    if (out.mood) parts.push(`心境+${out.mood}`);
+    if (out.hp) parts.push(`气血${out.hp}`);
+    return parts.join(' ') || '无';
+  }
+
+  private renderSect(): void {
+    const c = this.add.container(0, 0);
+    this.eventContainer = c;
+    const box = drawPanel(this, 300, 80, 628, 508, { fill: COLORS.panel, alpha: 0.96 });
+    c.add(box);
+    const ch = this.state.character;
+    const sect = sectOf(ch.sectId);
+
+    if (!sect) {
+      c.add(this.add.text(324, 94, '宗 门 · 未入宗', {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.md,
+        color: HEX.gold,
+      }));
+      c.add(this.add.text(324, 128, '择一宗门拜入：需身处对应山门（或城镇/村落），并满足入门要求。', {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.textDim,
+      }));
+      const energyOk = this.state.energy >= 1;
+      SECTS.forEach((sd, i) => {
+        const y = 158 + i * 74;
+        const req = canJoinSect(this.state, sd.id);
+        const here = canJoinSectHere(this.state, sd.id);
+        c.add(this.add.text(324, y, `${sd.name}  ${this.joinReqText(sd)}`, {
+          fontFamily: FONT_STACK,
+          fontSize: FONT_SIZE.sm,
+          color: req.ok && here ? HEX.gold : HEX.text,
+        }));
+        c.add(this.add.text(324, y + 18, sd.description, {
+          fontFamily: FONT_STACK,
+          fontSize: FONT_SIZE.sm,
+          color: HEX.textDim,
+          wordWrap: wrapStyle(500),
+        }));
+        let reason = '';
+        if (!req.ok) reason = req.reason;
+        else if (!here) reason = '需至山门/城镇';
+        else if (!energyOk) reason = '精力不足';
+        const canJoin = req.ok && here && energyOk;
+        const btn = makeButton(this, 850, y + 24, canJoin ? '拜 入' : reason, () => {
+          this.state = joinSect(this.state, sd.id);
+          this.sectTab = 'overview';
+          this.sectLeaveConfirm = false;
+          saveGame(this.state);
+          this.renderAll();
+        }, { width: 120, height: 32, fontSize: FONT_SIZE.sm, disabled: !canJoin });
+        c.add(btn);
+      });
+      const leave = makeButton(this, 560, 548, '离 开', () => {
+        this.panel = 'none';
+        this.renderAll();
+      }, { width: 160, height: 36, fontSize: FONT_SIZE.sm, border: COLORS.border, color: HEX.text });
+      c.add(leave);
+      return;
+    }
+
+    const rankName = sectRankName(sect, ch.sectRank);
+    const ss = this.state.sectState;
+    c.add(this.add.text(324, 94, `宗 门 · ${sect.name} · ${rankName}`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.md,
+      color: HEX.gold,
+    }));
+    const tabs: { key: 'overview' | 'tasks' | 'exchange'; label: string }[] = [
+      { key: 'overview', label: '概况' },
+      { key: 'tasks', label: '任务' },
+      { key: 'exchange', label: '兑换' },
+    ];
+    tabs.forEach((t, i) => {
+      const active = this.sectTab === t.key;
+      const btn = makeButton(this, 392 + i * 110, 138, t.label, () => {
+        this.sectTab = t.key;
+        this.sectLeaveConfirm = false;
+        this.renderAll();
+      }, { width: 96, height: 28, fontSize: FONT_SIZE.sm, border: active ? COLORS.gold : COLORS.border, color: active ? HEX.gold : HEX.textDim, fill: active ? 0x1a2740 : 0x0d1526 });
+      c.add(btn);
+    });
+    c.add(this.add.text(850, 96, `精力 ${this.state.energy}`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.textDim,
+    }));
+
+    if (this.sectTab === 'overview') {
+      c.add(this.add.text(324, 166, sect.description, {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.text,
+        wordWrap: wrapStyle(560),
+      }));
+      const need = nextRankRequirement(sect, ch.sectRank);
+      const needText = need === null ? '已至掌门' : `晋升需贡献 ${need}`;
+      const examLine = ss.examPending
+        ? (ss.lastExamYear === this.state.year ? '本届大比已参加' : '大比进行中：可报名参加')
+        : `下届大比：第 ${Math.floor(ss.examYear / MONTHS_PER_YEAR)} 年 ${(ss.examYear % MONTHS_PER_YEAR) + 1} 月`;
+      c.add(this.add.text(324, 212, [
+        `贡献 ${ch.sectContribution} · ${needText} · 月俸 +${sect.monthlyStipend ?? 0} 贡献（外门及以上）`,
+        examLine + (ss.lastExamResult ? ` · 往届结果：${ss.lastExamResult}` : ''),
+      ].join('\n'), {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.text,
+        lineSpacing: 6,
+      }));
+      c.add(this.add.text(324, 262, '职位：' + sect.ranks.map((r, i) => (i === ch.sectRank ? `【${r}】` : r)).join(' → '), {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.textDim,
+        wordWrap: wrapStyle(560),
+      }));
+
+      const canPromote = need !== null && ch.sectContribution >= need && ss.lastPromoteTurn !== this.state.turn;
+      const promote = makeButton(this, 430, 380, need === null ? '已至掌门' : `晋 升（需${need}）`, () => {
+        this.state = promoteSect(this.state);
+        saveGame(this.state);
+        this.renderAll();
+      }, { width: 144, height: 34, fontSize: FONT_SIZE.sm, disabled: !canPromote });
+      c.add(promote);
+      const donate10 = makeButton(this, 590, 380, '捐献 10 灵石', () => {
+        this.state = contributeStones(this.state, 10);
+        saveGame(this.state);
+        this.renderAll();
+      }, { width: 144, height: 34, fontSize: FONT_SIZE.sm, disabled: ch.spiritStones < 10 });
+      c.add(donate10);
+      const donate50 = makeButton(this, 750, 380, '捐献 50 灵石', () => {
+        this.state = contributeStones(this.state, 50);
+        saveGame(this.state);
+        this.renderAll();
+      }, { width: 144, height: 34, fontSize: FONT_SIZE.sm, disabled: ch.spiritStones < 50 });
+      c.add(donate50);
+
+      const examCheck = canEnterGrandExam(this.state);
+      const examLabel = examCheck.ok
+        ? '报名大比（1精力）'
+        : (ss.lastExamYear === this.state.year ? '本届已参加' : '报名大比');
+      const examBtn = makeButton(this, 430, 440, examLabel, () => {
+        this.state = enterGrandExam(this.state);
+        this.panel = 'none';
+        saveGame(this.state);
+        this.renderAll();
+      }, { width: 144, height: 34, fontSize: FONT_SIZE.sm, disabled: !examCheck.ok });
+      c.add(examBtn);
+      if (!examCheck.ok && examCheck.reason) {
+        c.add(this.add.text(324, 472, examCheck.reason, {
+          fontFamily: FONT_STACK,
+          fontSize: FONT_SIZE.sm,
+          color: HEX.textDim,
+        }));
+      }
+      if (this.sectLeaveConfirm) {
+        const yes = makeButton(this, 590, 440, '确认退出', () => {
+          this.state = leaveSect(this.state);
+          this.sectLeaveConfirm = false;
+          this.sectTab = 'overview';
+          saveGame(this.state);
+          this.renderAll();
+        }, { width: 110, height: 34, fontSize: FONT_SIZE.sm, border: COLORS.danger, color: HEX.danger });
+        const no = makeButton(this, 710, 440, '再想想', () => {
+          this.sectLeaveConfirm = false;
+          this.renderAll();
+        }, { width: 110, height: 34, fontSize: FONT_SIZE.sm, border: COLORS.border, color: HEX.text });
+        c.add([yes, no]);
+      } else {
+        const leaveBtn = makeButton(this, 590, 440, '退出宗门', () => {
+          this.sectLeaveConfirm = true;
+          this.renderAll();
+        }, { width: 144, height: 34, fontSize: FONT_SIZE.sm, border: COLORS.danger, color: HEX.danger });
+        c.add(leaveBtn);
+      }
+    }
+
+    if (this.sectTab === 'tasks') {
+      const active = activeSectTask(this.state);
+      if (active) {
+        const def = active.def;
+        c.add(this.add.text(324, 172, `进行中 · ${def.name}`, {
+          fontFamily: FONT_STACK,
+          fontSize: FONT_SIZE.sm,
+          color: HEX.gold,
+        }));
+        c.add(this.add.text(324, 196, def.description, {
+          fontFamily: FONT_STACK,
+          fontSize: FONT_SIZE.sm,
+          color: HEX.text,
+          wordWrap: wrapStyle(560),
+        }));
+        c.add(this.add.text(324, 236, `成功：${this.taskRewardText(def, true)}\n失败：${this.taskRewardText(def, false)}`, {
+          fontFamily: FONT_STACK,
+          fontSize: FONT_SIZE.sm,
+          color: HEX.textDim,
+          lineSpacing: 6,
+        }));
+        const needStones = def.kind === 'donate' ? (def.stonesCost ?? 0) : 0;
+        const canDo = this.state.energy >= 1 && ch.spiritStones >= needStones;
+        const doBtn = makeButton(this, 840, 200, '执行任务（1精力）', () => {
+          this.state = doSectTask(this.state);
+          saveGame(this.state);
+          this.renderAll();
+        }, { width: 130, height: 34, fontSize: FONT_SIZE.sm, disabled: !canDo });
+        c.add(doBtn);
+        if (def.kind === 'donate') {
+          c.add(this.add.text(324, 280, `需携带 ${needStones} 灵石（现有 ${ch.spiritStones}）。`, {
+            fontFamily: FONT_STACK,
+            fontSize: FONT_SIZE.sm,
+            color: HEX.textDim,
+          }));
+        }
+      } else {
+        const list = listSectTasks(this.state);
+        if (list.length === 0) {
+          const cooling = this.state.sectState.taskCooldownUntil > this.state.turn;
+          const msg = cooling
+            ? `任务冷却中（尚余 ${this.state.sectState.taskCooldownUntil - this.state.turn} 月）`
+            : '当前职位暂无可接任务。';
+          c.add(this.add.text(324, 180, msg, {
+            fontFamily: FONT_STACK,
+            fontSize: FONT_SIZE.sm,
+            color: HEX.textDim,
+          }));
+        }
+        list.forEach((def, i) => {
+          const y = 166 + i * 48;
+          c.add(this.add.text(324, y, `${def.name}  ·  ${this.taskRewardText(def, true)}`, {
+            fontFamily: FONT_STACK,
+            fontSize: FONT_SIZE.sm,
+            color: HEX.text,
+          }));
+          c.add(this.add.text(324, y + 18, def.description, {
+            fontFamily: FONT_STACK,
+            fontSize: FONT_SIZE.sm,
+            color: HEX.textDim,
+          }));
+          const canAccept = this.state.energy >= 1;
+          const btn = makeButton(this, 840, y + 18, '接 取', () => {
+            this.state = acceptSectTask(this.state, def.id);
+            saveGame(this.state);
+            this.renderAll();
+          }, { width: 100, height: 28, fontSize: FONT_SIZE.sm, disabled: !canAccept });
+          c.add(btn);
+        });
+      }
+    }
+
+    if (this.sectTab === 'exchange') {
+      const entries = sectExchangeEntries(this.state);
+      if (entries.length === 0) {
+        c.add(this.add.text(324, 180, '此宗门暂无可兑换之物。', {
+          fontFamily: FONT_STACK,
+          fontSize: FONT_SIZE.sm,
+          color: HEX.textDim,
+        }));
+      }
+      entries.forEach(({ entry, check }, i) => {
+        const y = 166 + i * 50;
+        const name = this.sectEntryName(entry);
+        c.add(this.add.text(324, y, `${name}（${this.sectEntryKindLabel(entry.kind)}）`, {
+          fontFamily: FONT_STACK,
+          fontSize: FONT_SIZE.sm,
+          color: check.ok ? HEX.text : HEX.textDim,
+        }));
+        const sub = entry.minRank ? `需${sect.ranks[entry.minRank]} · 贡献 ${entry.cost}` : `贡献 ${entry.cost}`;
+        c.add(this.add.text(324, y + 18, sub, {
+          fontFamily: FONT_STACK,
+          fontSize: FONT_SIZE.sm,
+          color: HEX.textDim,
+        }));
+        const btn = makeButton(this, 840, y + 18, check.ok ? `兑 换 ${entry.cost}` : check.reason, () => {
+          this.state = exchangeSectReward(this.state, entry.id);
+          saveGame(this.state);
+          this.renderAll();
+        }, { width: 120, height: 28, fontSize: FONT_SIZE.sm, disabled: !check.ok });
+        c.add(btn);
+      });
+    }
+
+    const leave = makeButton(this, 560, 548, '离 开', () => {
+      this.panel = 'none';
+      this.sectLeaveConfirm = false;
       this.renderAll();
     }, { width: 160, height: 36, fontSize: FONT_SIZE.sm, border: COLORS.border, color: HEX.text });
     c.add(leave);

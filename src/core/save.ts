@@ -1,6 +1,7 @@
 import { SAVE_KEY, SETTINGS_KEY, SAVE_VERSION, ENERGY_PER_MONTH, getRealm } from './constants';
 import { generateWorld, startPos } from './world';
 import { generateFactions, generateNpcs } from './npc';
+import { defaultSectState } from './sect';
 import type { GameSettings, GameState } from './types';
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -74,6 +75,12 @@ export function normalizeState(s: any): GameState {
   if (!s.character.flags || typeof s.character.flags !== 'object') s.character.flags = {};
   if (!s.pendingCombat) s.pendingCombat = null;
   if (s.phase === 'combat' && !s.pendingCombat) s.phase = 'playing';
+  if (!s.sectState || typeof s.sectState !== 'object') {
+    s.sectState = defaultSectState(typeof s.year === 'number' ? s.year : 0);
+  } else {
+    const base = defaultSectState(typeof s.year === 'number' ? s.year : 0);
+    s.sectState = { ...base, ...s.sectState, tasks: Array.isArray(s.sectState.tasks) ? s.sectState.tasks : [] };
+  }
   s.version = SAVE_VERSION;
   return s as GameState;
 }
@@ -89,6 +96,7 @@ export function parseSave(raw: string): GameState | null {
     if (env.version === 3) return normalizeState(migrateV3(s));
     if (env.version === 4) return normalizeState(migrateV4(s));
     if (env.version === 5) return normalizeState(migrateV5(s));
+    if (env.version === 6) return normalizeState(migrateV6(s));
     if (env.version !== SAVE_VERSION) return null;
     return normalizeState(s);
   } catch {
@@ -169,6 +177,15 @@ export function migrateV5(old: any): GameState {
   });
 }
 
+/** 把 v6 存档（无宗门字段）迁移到 v7：补全宗门状态 */
+export function migrateV6(old: any): GameState {
+  return normalizeState({
+    ...old,
+    version: SAVE_VERSION,
+    sectState: defaultSectState(typeof old.year === 'number' ? old.year : 0),
+  });
+}
+
 /** localStorage 封装（Node 测试环境下静默降级） */
 function storage(): Storage | null {
   try {
@@ -224,6 +241,11 @@ export function loadGame(): GameState | null {
     if (v5Raw) {
       const v5 = parseSave(v5Raw);
       if (v5) return v5;
+    }
+    const v6Raw = st.getItem('wanjie-save-v6');
+    if (v6Raw) {
+      const v6 = parseSave(v6Raw);
+      if (v6) return v6;
     }
     return null;
   } catch {

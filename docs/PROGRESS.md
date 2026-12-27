@@ -1,5 +1,23 @@
 # 进度台账 · 万劫问仙
 
+## 2026-12-28 · 会话 7（P6 宗门与势力）
+
+### 已完成
+- 宗门内容：`src/content/sects.ts`（青云宗/玄天剑宗/血河魔教/万宝商盟/散修联盟 5 宗门定义、6 级职位与贡献门槛、入门要求、贡献兑换表、4 个宗门任务模板）。
+- 宗门规则：`src/core/sect.ts`（纯函数：入宗校验/加入/退出、捐献灵石换贡献、晋升、任务接取/执行/战斗结算、贡献兑换、十年大比报名与胜负结算、月度势力漂移与关系演化、大比年标记）。
+- 引擎接入：`engine.ts` 公开 API `joinSect/leaveSect/promoteSect/contributeStones/acceptSectTask/doSectTask/enterGrandExam/exchangeSectReward/listSectTasks/sectExchangeEntries`；`cloneState`/`applyEffect`/`optionAvailable`/`advanceMonth`/`finishCombat` 支持宗门；存档 v7（`SAVE_VERSION=7`、`SAVE_KEY='wanjie-save-v7'`、`migrateV6`、兼容 v6 旧键）。
+- 势力事件与导演：`events.ts` 新增 7 模板（sect_offer、sect_join_join、sect_grand_exam、sect_mission_board、sect_rival_pressure、faction_feud、faction_rumor）；`storyteller.ts` 按入宗状态/职位/势力关系/大比年加权。
+- UI：左栏常驻「宗门」按钮；宗门面板（未入宗 5 宗门列表与门槛、已入宗概况/任务/兑换三页签、晋升/捐献/报名大比/退出）。
+- 测试与模拟：`tests/sect.test.ts`（21 项），全量 128/128 通过；`simulate.mjs` 新增 `sect` 策略与宗门统计；`scripts/e2e_sect.mjs` 并通过；`e2e_smoke.mjs` 适配战斗类事件；`package.json` 增加 `e2e:sect`。
+
+### 验证
+- `npm run typecheck` 通过；`npx vitest run` 128/128；`npm run build` 成功。
+- E2E：`e2e` / `e2e:social` / `e2e:combat` / `e2e:sect` 全部通过；截图 `09_sect_join.png`、`09_sect.png`、`09b_sect_task.png`、`09c_sect_promoted.png`、`09d_grand_exam.png`、`09e_sect_after_exam.png` 审阅通过。
+- 模拟：1000 局 balanced 重复率 6.3%、sect 类事件 26 万+；100 局 sect 入宗 100%、任务 70154、晋升 500、大比 100 胜 60；100 局 styles 三流派极差 1.19 < 2。
+
+### 下一步（P7 轮回与长线）
+- 先写 `docs/plans/P7-reincarnation.md`（传承点消费、天赋、前世回响、结局图鉴），再按计划开工。
+
 ## 2026-12-28 · 会话 6（P5 构筑与战斗）
 
 ### 已完成

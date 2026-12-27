@@ -79,11 +79,22 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] 截图审阅：`06_shop.png`、`06b_shop_pill.png`、`07_bag.png`、`08_combat.png`、`08b_combat_result.png`
 - [x] 提交并打 tag `p5`
 
-## P6 · 宗门与势力（待细化）
+## P6 · 宗门与势力 ✅（tag p6）
 
-**目标**：加入/贡献/晋升/任务/大比、势力演化。
+**目标**：加入/贡献/晋升/任务/大比、势力演化、势力事件进入导演。
 
-**验收**：宗门路径可玩通；势力事件进入导演。
+**交付**：`src/content/sects.ts`（5 宗门定义/层级/入门要求/贡献门槛/兑换表/4 任务模板）、`src/core/sect.ts`（宗门纯函数与月度演化：入宗/退出/晋升/捐献/任务/大比/兑换/势力漂移）、`GameScene` 宗门面板（未入宗列表/概况/任务/兑换三页签）与左栏常驻「宗门」按钮、存档 v7 迁移、`src/content/events.ts` 新增 7 个宗门/势力事件模板、导演权重对入宗/势力关系/大比年加权、`tests/sect.test.ts`、`scripts/e2e_sect.mjs`、模拟 `sect` 策略与宗门统计。
+
+**验收**：
+- [x] `npm run typecheck` 通过
+- [x] `npm run test` 128/128 通过（9 个测试文件）
+- [x] `node scripts/run-simulate.mjs 1000 balanced` 不回退（重复率 6.3% < 25%；宗门事件进入导演，sect 类事件 26 万+）
+- [x] `node scripts/run-simulate.mjs 100 styles` 三流派 avgRealm 2.76 / 3.48 / 2.29，极差 1.19 < 2
+- [x] `node scripts/run-simulate.mjs 100 sect` 宗门路径可玩通：入宗 100%、任务 70154 次、晋升 500 次、大比 100 次胜 60
+- [x] `npm run build` 成功
+- [x] `npm run e2e`、`e2e:social`、`e2e:combat`、`e2e:sect` 全部通过
+- [x] 截图审阅：`09_sect_join.png`、`09_sect.png`、`09b_sect_task.png`、`09c_sect_promoted.png`、`09d_grand_exam.png`、`09e_sect_after_exam.png`
+- [x] 提交并打 tag `p6`
 
 ## P7 · 轮回与长线（待细化）
 

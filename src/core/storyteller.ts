@@ -65,6 +65,20 @@ export function filterCandidates(state: GameState, templates: EventTemplate[] = 
     if (t.maxAge !== undefined && c.age > t.maxAge) return false;
     if (t.requiresFlag && !c.flags[t.requiresFlag]) return false;
     if (t.excludesFlag && c.flags[t.excludesFlag]) return false;
+    // P6 势力/宗门标签过滤
+    if (t.tags?.includes('need_sect') && !c.sectId) return false;
+    if (t.tags?.includes('no_sect') && c.sectId) return false;
+    if (t.tags?.includes('need_rank2') && (!c.sectId || c.sectRank < 2)) return false;
+    if (t.tags?.includes('need_rank3') && (!c.sectId || c.sectRank < 3)) return false;
+    if (t.tags?.includes('need_exam') && !state.sectState?.examPending) return false;
+    if (t.tags?.includes('need_faction_hostile')) {
+      const hostile = state.factions.some((f) => f.relation <= -20);
+      if (!hostile) return false;
+    }
+    if (t.tags?.includes('need_faction_friendly')) {
+      const friendly = state.factions.some((f) => f.relation >= 20);
+      if (!friendly) return false;
+    }
     const last = state.templateLastTurn[t.id];
     if (last !== undefined && state.turn - last < EVENT_COOLDOWN) return false;
     const sev = severityOf(t.category);
@@ -96,6 +110,18 @@ export function templateWeight(state: GameState, t: EventTemplate, tile: ReturnT
   if (t.category === 'heart_demon' && state.character.heartDemon >= 40) w *= 2;
   if (t.category === 'tribulation' && canBreakthrough(state)) w *= 2;
   if (t.tags?.includes('karma') && hasDueKarma(state)) w *= 2.5;
+  // P6：势力/宗门修正
+  if (t.tags?.includes('sect')) {
+    // 已入宗时宗门事件更常见；未入宗时保留招徒/入门类事件
+    if (state.character.sectId) w *= 1.4;
+    else if (t.id === 'sect_recruit' || t.id === 'sect_offer') w *= 1.5;
+  }
+  if (t.tags?.includes('faction')) {
+    const top = state.factions.reduce((a, b) => (b.power > a.power ? b : a), state.factions[0]);
+    if (top && top.relation >= 20) w *= 1.3;
+    if (top && top.relation <= -20) w *= 1.5;
+  }
+  if (t.id === 'sect_grand_exam' && state.sectState?.examPending) w *= 3;
   return w;
 }
 

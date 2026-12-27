@@ -150,6 +150,12 @@ export interface Effect {
   death?: boolean;
   /** 触发心魔事件 */
   triggerHeartDemon?: boolean;
+  /** 加入宗门（sect id） */
+  sectJoin?: string;
+  /** 退出宗门 */
+  sectLeave?: boolean;
+  /** 宗门贡献变化 */
+  sectContribution?: number;
 }
 
 export interface EventOption {
@@ -172,6 +178,12 @@ export interface EventOption {
     minAttr?: Partial<Attributes>;
     flag?: string;
   };
+  /** 需要宗门（sect id） */
+  requiresSect?: string;
+  /** 需要未入宗 */
+  requiresNoSect?: boolean;
+  /** 需要职位达到 */
+  requiresSectRank?: number;
   /** 选择后进入战斗：胜利应用 success，失败应用 failure */
   combat?: {
     enemy: string;
@@ -202,6 +214,7 @@ export interface EventTemplate {
   tileTypes?: TileType[];
   /** 模板标签（karma / heart_demon / sect / tribulation 等，导演权重用） */
   tags?: string[];
+  /** 仅在特定势力关系/大比年份加权（faction 等） */
   options: EventOption[];
 }
 
@@ -340,6 +353,12 @@ export interface GameState {
     combats: number;
     tribulations: number;
     karmaResolved: number;
+    sectJoined?: number;
+    sectLeft?: number;
+    sectPromoted?: number;
+    sectTasks?: number;
+    sectExams?: number;
+    examsWon?: number;
   };
   /** 结算：传承点 */
   legacyPoints: number;
@@ -367,6 +386,8 @@ export interface GameState {
   lastEventTurn: number;
   /** 进行中的战斗（无战斗时为 null） */
   pendingCombat: CombatState | null;
+  /** 宗门状态（P6） */
+  sectState: SectState;
 }
 
 export interface GameSettings {
@@ -409,8 +430,8 @@ export interface CombatState {
   beastShieldUsed?: boolean;
   /** 敌人来源（遭遇战 / 事件） */
   enemyKind?: 'beast' | 'rogue' | 'cultivator';
-  /** 事件战斗上下文：胜利/失败后应用的效果 id（由引擎解析） */
-  source?: { type: 'event'; templateId: string; optionId: string } | { type: 'wander' };
+  /** 战斗上下文：胜利/失败后应用的效果 id（由引擎解析） */
+  source?: { type: 'event'; templateId: string; optionId: string } | { type: 'wander' } | { type: 'sectTask'; taskId: string } | { type: 'grandExam' };
   /** 失败惩罚基准（记录进入战斗前的气血） */
   hpBefore?: number;
   /** 敌人境界相对玩家的偏移（胜利奖励与失败致死判定用） */
@@ -461,6 +482,27 @@ export interface SpiritBeast {
   luckBonus?: number;
   /** 突破成功率加成（百分点） */
   breakthroughBonus?: number;
+}
+
+export interface SectTaskState {
+  id: string;
+  templateId: string;
+  status: 'active' | 'done' | 'failed';
+  acceptedTurn: number;
+}
+
+export interface SectState {
+  /** 宗门任务记录（保留最近 20 条） */
+  tasks: SectTaskState[];
+  /** 任务冷却截止回合 */
+  taskCooldownUntil: number;
+  lastTaskTurn: number;
+  /** 下一次大比年份（year 为自开局起的年数） */
+  examYear: number;
+  examPending: boolean;
+  lastExamResult: string;
+  lastExamYear: number;
+  lastPromoteTurn: number;
 }
 
 export interface Sect {

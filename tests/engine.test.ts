@@ -12,7 +12,7 @@ import {
   breakthroughChance,
   canBreakthrough,
 } from '../src/core/engine';
-import { getRealm, ENERGY_MAX, ENERGY_PER_MONTH, MONTHS_PER_YEAR } from '../src/core/constants';
+import { getRealm, ENERGY_MAX, ENERGY_PER_MONTH, MONTHS_PER_YEAR, SAVE_VERSION } from '../src/core/constants';
 import { EVENT_TEMPLATES, getTemplate } from '../src/content/events';
 import { serializeSave, parseSave, migrateV1 } from '../src/core/save';
 
@@ -220,7 +220,7 @@ describe('engine · 月历与精力', () => {
       stats: { eventsResolved: 0, breakthroughs: 0, combats: 0, tribulations: 0 }, legacyPoints: 0, endingId: null,
     };
     const migrated = migrateV1(legacy);
-    expect(migrated.version).toBe(2);
+    expect(migrated.version).toBe(SAVE_VERSION);
     expect(migrated.month).toBe(1);
     expect(migrated.energy).toBe(ENERGY_PER_MONTH);
     expect(migrated.character.age).toBe(18);

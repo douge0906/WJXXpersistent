@@ -15,7 +15,9 @@ import {
 import { ENERGY_MAX, getRealm, MONTHS_PER_YEAR } from '../core/constants';
 import { getTemplate } from '../content/events';
 import { saveGame } from '../core/save';
-import type { GameState } from '../core/types';
+import { currentTile, moveTo } from '../core/engine';
+import { neighborsOf, TILE_INFO } from '../core/world';
+import type { GameState, WorldTile } from '../core/types';
 import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT } from './theme';
 import { drawPanel, makeButton, wrapStyle } from './widgets';
 
@@ -226,66 +228,176 @@ export class GameScene extends Phaser.Scene {
   private renderIdle(): void {
     const c = this.add.container(0, 0);
     this.eventContainer = c;
-    c.add(this.add.text(614, 104, '云 海 静 坐', {
+    const tile = currentTile(this.state);
+    const info = tile ? TILE_INFO[tile.type] : null;
+    const head = tile ? `${tile.name} · ${info?.label ?? ''}   灵气 ${tile.qi}   危险 ${tile.danger}` : '云 海 静 坐';
+    c.add(this.add.text(614, 82, head, {
       fontFamily: FONT_STACK,
-      fontSize: FONT_SIZE.lg,
+      fontSize: FONT_SIZE.md,
       color: HEX.gold,
     }).setOrigin(0.5));
-    const sub = this.state.energy > 0
-      ? `本月尚余 ${this.state.energy} 点精力：打坐、静养或游历各耗 1 点；也可闭关快进或结束本月。`
-      : '精力已尽，请结束本月或闭关。';
-    c.add(this.add.text(614, 150, sub, {
-      fontFamily: FONT_STACK,
-      fontSize: FONT_SIZE.sm,
-      color: HEX.textDim,
-      align: 'center',
-      wordWrap: wrapStyle(640),
-    }).setOrigin(0.5, 0));
 
-    if (this.state.lastResolution) {
-      const r = this.state.lastResolution;
-      const box = drawPanel(this, 314, 190, 600, 250, { fill: COLORS.panel, alpha: 0.9 });
-      c.add(box);
-      c.add(this.add.text(334, 206, `【${r.title}】`, {
-        fontFamily: FONT_STACK,
-        fontSize: FONT_SIZE.md,
-        color: HEX.gold,
-      }));
-      c.add(this.add.text(334, 244, r.lines.join('\n'), {
-        fontFamily: FONT_STACK,
-        fontSize: FONT_SIZE.sm,
-        color: HEX.text,
-        lineSpacing: 6,
-        wordWrap: wrapStyle(560),
-      }));
-      if (r.roll) c.add(this.dicePanel(334, 360, r.roll));
-    }
+    this.renderMap(c);
 
-    // 本月记事摘要
-    const recent = this.state.logs.slice(-5).reverse().map((l) => `· ${l.text}`).join('\n');
+    const recent = this.state.logs.slice(-2).reverse().map((l) => `· ${l.text}`).join('\n');
     if (recent) {
-      c.add(this.add.text(314, 470, recent, {
+      c.add(this.add.text(306, 516, recent, {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
         color: HEX.textDim,
         lineSpacing: 4,
-        wordWrap: wrapStyle(600),
+        wordWrap: wrapStyle(616),
       }));
+    }
+    c.add(this.add.text(614, 580, '点击相邻地格移动（耗 1 精力）；点击脚下地格可在此游历。', {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.textDim,
+    }).setOrigin(0.5));
+  }
+
+  private static readonly TILE_FILL: Record<WorldTile['type'], number> = {
+    town: 0x4a3a22,
+    village: 0x3d3a2a,
+    sect: 0x2a3a55,
+    spirit: 0x1f4a4a,
+    herb: 0x2a4a2a,
+    secret: 0x3f2a55,
+    river: 0x1f3355,
+    wild: 0x2c2f38,
+  };
+
+  private renderMap(c: Phaser.GameObjects.Container): void {
+    const world = this.state.world ?? [];
+    if (world.length === 0) return;
+    const g = this.add.graphics();
+    c.add(g);
+    const cellW = 96;
+    const cellH = 92;
+    const gap = 8;
+    const x0 = 306;
+    const y0 = 112;
+    const adjacent = new Set(neighborsOf(world, this.state.pos));
+    const canAct = this.state.energy > 0 && !this.state.dead && this.state.phase === 'playing';
+
+    for (const t of world) {
+      const x = x0 + t.x * (cellW + gap);
+      const y = y0 + t.y * (cellH + gap);
+      const isHere = t.id === this.state.pos;
+      const isNeighbor = adjacent.has(t.id);
+      g.fillStyle(GameScene.TILE_FILL[t.type], 1);
+      g.fillRoundedRect(x, y, cellW, cellH, 6);
+      // 灵气条：右上角 qi 个小方块
+      for (let i = 0; i < t.qi; i++) {
+        g.fillStyle(0x4fd1c5, 0.9);
+        g.fillRect(x + cellW - 10 - i * 8, y + 6, 5, 5);
+      }
+      // 危险条：左下角 danger 个小方块
+      for (let i = 0; i < t.danger; i++) {
+        g.fillStyle(0xc0392b, 0.9);
+        g.fillRect(x + 6 + i * 8, y + cellH - 11, 5, 5);
+      }
+      // 地标图形
+      this.drawTileGlyph(g, t, x + cellW / 2, y + 34);
+      // 边框：当前格金色，可走邻格淡金，其余暗色
+      if (isHere) {
+        g.lineStyle(2, COLORS.gold, 1);
+      } else if (isNeighbor && canAct) {
+        g.lineStyle(1, 0xb89b5a, 0.9);
+      } else {
+        g.lineStyle(1, COLORS.border, 0.5);
+      }
+      g.strokeRoundedRect(x, y, cellW, cellH, 6);
+
+      c.add(this.add.text(x + cellW / 2, y + 62, t.name, {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: isHere ? HEX.gold : HEX.text,
+      }).setOrigin(0.5));
+
+      if (isHere || isNeighbor) {
+        const zone = this.add.rectangle(x + cellW / 2, y + cellH / 2, cellW, cellH, 0xffffff, 0.001);
+        if (canAct) {
+          zone.setInteractive({ useHandCursor: true });
+          zone.on('pointerover', () => g.lineStyle(2, COLORS.orange, 1));
+          zone.on('pointerdown', () => {
+            if (isHere) {
+              this.state = doAction(this.state, 'wander');
+            } else {
+              this.state = moveTo(this.state, t.id);
+            }
+            saveGame(this.state);
+            this.renderAll();
+          });
+        }
+        c.add(zone);
+      }
     }
   }
 
-  private dicePanel(x: number, y: number, roll: NonNullable<GameState['lastRoll']>): Phaser.GameObjects.Text {
-    const t = [
-      `D100 = ${roll.roll}   加值 ${roll.totalBonus >= 0 ? '+' : ''}${roll.totalBonus}`,
-      `总值 ${roll.total} vs DC ${roll.dc} → ${roll.success ? '成功' : '失败'}`,
-    ].join('\n');
-    return this.add.text(x, y, t, {
-      fontFamily: FONT_STACK,
-      fontSize: FONT_SIZE.sm,
-      color: roll.success ? HEX.green : HEX.danger,
-      lineSpacing: 4,
-    });
+  private drawTileGlyph(g: Phaser.GameObjects.Graphics, t: WorldTile, cx: number, cy: number): void {
+    switch (t.type) {
+      case 'town':
+        g.fillStyle(0xd9b06a, 1);
+        g.fillRect(cx - 14, cy - 4, 28, 12);
+        g.fillStyle(0x8a5a2b, 1);
+        g.fillTriangle(cx - 18, cy - 4, cx, cy - 16, cx + 18, cy - 4);
+        break;
+      case 'village':
+        g.fillStyle(0xb99a6a, 1);
+        g.fillRect(cx - 10, cy - 2, 20, 10);
+        g.fillStyle(0x7a5a3a, 1);
+        g.fillTriangle(cx - 13, cy - 2, cx, cy - 12, cx + 13, cy - 2);
+        break;
+      case 'sect':
+        g.fillStyle(0x9ecbff, 1);
+        g.fillRect(cx - 12, cy - 2, 24, 10);
+        g.fillRect(cx - 8, cy - 12, 16, 10);
+        g.fillTriangle(cx - 12, cy - 12, cx, cy - 20, cx + 12, cy - 12);
+        break;
+      case 'spirit':
+        g.fillStyle(0x7fe3d8, 1);
+        g.fillTriangle(cx, cy - 16, cx - 8, cy + 6, cx + 8, cy + 6);
+        g.fillStyle(0xffffff, 0.85);
+        g.fillCircle(cx, cy - 2, 3);
+        break;
+      case 'herb':
+        g.fillStyle(0x7cc47f, 1);
+        g.fillTriangle(cx - 12, cy + 8, cx - 2, cy - 12, cx + 2, cy + 8);
+        g.fillTriangle(cx - 2, cy + 8, cx + 8, cy - 8, cx + 14, cy + 8);
+        break;
+      case 'secret':
+        g.lineStyle(2, 0xd0a8ff, 1);
+        g.strokeCircle(cx, cy, 13);
+        g.fillStyle(0x2a1a3f, 1);
+        g.fillCircle(cx, cy, 8);
+        g.fillStyle(0xd0a8ff, 1);
+        g.fillCircle(cx, cy, 3);
+        break;
+      case 'river':
+        g.lineStyle(2, 0x7fb0e0, 1);
+        g.beginPath();
+        g.moveTo(cx - 16, cy - 4);
+        g.lineTo(cx - 6, cy - 10);
+        g.lineTo(cx + 4, cy - 4);
+        g.lineTo(cx + 14, cy - 10);
+        g.strokePath();
+        g.beginPath();
+        g.moveTo(cx - 16, cy + 4);
+        g.lineTo(cx - 6, cy - 2);
+        g.lineTo(cx + 4, cy + 4);
+        g.lineTo(cx + 14, cy - 2);
+        g.strokePath();
+        break;
+      case 'wild':
+        g.fillStyle(0x6b7488, 1);
+        g.fillTriangle(cx - 16, cy + 8, cx - 4, cy - 14, cx + 8, cy + 8);
+        g.fillStyle(0x4d5568, 1);
+        g.fillTriangle(cx - 2, cy + 8, cx + 10, cy - 8, cx + 20, cy + 8);
+        break;
+    }
   }
+
 
   private renderEvent(): void {
     const pe = this.state.pendingEvent!;

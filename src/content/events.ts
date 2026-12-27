@@ -13,6 +13,7 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
     title: '山涧灵草',
     text: '晨雾未散，你在山涧石缝间发现一株叶片泛着微光的灵草。',
     weight: 12,
+    tileTypes: ['herb', 'wild', 'river'],
     options: [
       {
         id: 'pick',
@@ -36,6 +37,7 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
     title: '坊市摆摊',
     text: '坊市里人来人往。你摆开一块旧布，把平日里攒下的零碎物件摊在上面。',
     weight: 12,
+    tileTypes: ['town', 'village'],
     options: [
       {
         id: 'haggle',
@@ -59,6 +61,7 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
     title: '夜观星象',
     text: '夜里你坐在院中，看见一道流星划破长空，心中忽有所感。',
     weight: 10,
+    tileTypes: ['spirit', 'sect', 'wild'],
     options: [
       {
         id: 'insight',
@@ -82,6 +85,7 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
     title: '山道茶棚',
     text: '山道边有间茶棚，卖茶的老翁说书讲古，讲的是百年前一位剑修飞升的故事。',
     weight: 10,
+    tileTypes: ['town', 'river', 'wild'],
     options: [
       {
         id: 'listen',
@@ -109,6 +113,7 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
     title: '荒山遗迹',
     text: '暴雨冲开了荒山一处塌陷的石门，门后隐约有微光。',
     weight: 7,
+    tileTypes: ['secret', 'wild'],
     options: [
       {
         id: 'enter',
@@ -140,6 +145,7 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
     title: '行脚商人',
     text: '一名背着旧木箱的行脚商人拦住你，箱子里似乎装着些稀奇物件。',
     weight: 8,
+    tileTypes: ['town', 'village', 'river'],
     options: [
       {
         id: 'buy',
@@ -173,6 +179,7 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
     title: '白发老者',
     text: '一位白发老者坐在路边，闭目养神，身前放着一只缺了口的陶碗。',
     weight: 7,
+    tileTypes: ['town', 'village', 'wild'],
     options: [
       {
         id: 'give',
@@ -200,6 +207,7 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
     title: '灵泉偶遇',
     text: '你在深山中发现一眼温泉，泉水清澈，泛着淡淡灵气。',
     weight: 7,
+    tileTypes: ['spirit', 'river', 'herb'],
     options: [
       {
         id: 'soak',
@@ -225,6 +233,7 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
     title: '路遇劫修',
     text: '山道上窜出两名散修，手持法器，要你留下买路钱。',
     weight: 7,
+    tileTypes: ['wild', 'river', 'village'],
     options: [
       {
         id: 'fight',
@@ -282,6 +291,7 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
     title: '山兽袭扰',
     text: '一头毛色漆黑的野猪从林中冲出，直奔你而来。',
     weight: 7,
+    tileTypes: ['wild', 'herb', 'secret'],
     options: [
       {
         id: 'kill',
@@ -308,6 +318,7 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
     text: '一名同辈修士冷着脸拦在你面前，说你抢了他的机缘。',
     weight: 6,
     minRealm: 1,
+    tileTypes: ['sect', 'town'],
     options: [
       {
         id: 'argue',

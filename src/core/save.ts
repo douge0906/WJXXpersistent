@@ -1,4 +1,5 @@
 import { SAVE_KEY, SETTINGS_KEY, SAVE_VERSION, ENERGY_PER_MONTH, getRealm } from './constants';
+import { generateWorld, startPos } from './world';
 import type { GameSettings, GameState } from './types';
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -51,15 +52,32 @@ export function parseSave(raw: string): GameState | null {
     const s = env.state as any;
     if (!s.character || typeof s.seed !== 'number') return null;
     if (env.version === 1) return migrateV1(s);
+    if (env.version === 2) return migrateV2(s);
     if (env.version !== SAVE_VERSION) return null;
     if (typeof s.month !== 'number') s.month = ((s.year ?? 0) % 12) + 1;
     if (typeof s.energy !== 'number') s.energy = ENERGY_PER_MONTH;
     if (typeof s.retreatYears !== 'number') s.retreatYears = 0;
     if (typeof s.character.month !== 'number') s.character.month = (s.month - 1) % 12;
+    if (!Array.isArray(s.world) || s.world.length === 0) {
+      s.world = generateWorld(s.seed);
+      s.pos = startPos(s.world);
+    }
+    if (typeof s.pos !== 'number') s.pos = startPos(s.world);
     return s as GameState;
   } catch {
     return null;
   }
+}
+
+/** 把 v2 存档（无世界地图）迁移到 v3：按 seed 重新生成地图并放到出生格 */
+export function migrateV2(old: any): GameState {
+  const world = generateWorld(old.seed ?? 0);
+  return {
+    ...old,
+    version: SAVE_VERSION,
+    world,
+    pos: startPos(world),
+  } as GameState;
 }
 
 /** localStorage 封装（Node 测试环境下静默降级） */
@@ -97,6 +115,11 @@ export function loadGame(): GameState | null {
     if (legacyRaw) {
       const legacy = parseSave(legacyRaw);
       if (legacy) return legacy;
+    }
+    const v2Raw = st.getItem('wanjie-save-v2');
+    if (v2Raw) {
+      const v2 = parseSave(v2Raw);
+      if (v2) return v2;
     }
     return null;
   } catch {

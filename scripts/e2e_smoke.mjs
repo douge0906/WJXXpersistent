@@ -54,12 +54,25 @@ try {
   const s0 = await getState(page);
   if (!s0) throw new Error('未读到游戏状态钩子');
   if (s0.month !== 1 || s0.energy !== 3) throw new Error(`开局月/精力异常: ${JSON.stringify({ month: s0.month, energy: s0.energy })}`);
+  if (!Array.isArray(s0.world) || s0.world.length !== 24) throw new Error(`世界地图格数异常: ${s0.world?.length}`);
+  const startTile = s0.world[s0.pos];
+  if (!startTile) throw new Error('玩家出生地缺失');
+
+  // 点击相邻地格移动（地图网格 x0=306 y0=112 cellW=96 cellH=92 gap=8）
+  const neighbors = s0.world.filter((t) => Math.abs(t.x - startTile.x) + Math.abs(t.y - startTile.y) === 1);
+  const target = neighbors[0];
+  await page.mouse.click(306 + target.x * 104 + 48, 112 + target.y * 100 + 46);
+  await page.waitForTimeout(250);
+  const sMove = await getState(page);
+  if (sMove.pos !== target.id) throw new Error(`地图移动失败: pos ${sMove.pos} != ${target.id}`);
+  if (sMove.energy !== s0.energy - 1) throw new Error(`移动后精力应为 ${s0.energy - 1}，实际 ${sMove.energy}`);
+  await page.screenshot({ path: resolve(outDir, '03b_game_map.png') });
 
   // 打坐修炼（344,632）：耗 1 精力、修为上升
   await page.mouse.click(344, 632);
   await page.waitForTimeout(250);
   const s1 = await getState(page);
-  if (s1.energy !== 2) throw new Error(`修炼后精力应为 2，实际 ${s1.energy}`);
+  if (s1.energy !== 1) throw new Error(`修炼后精力应为 1，实际 ${s1.energy}`);
   if (!(s1.character.cultivation > s0.character.cultivation)) throw new Error('修炼后修为未上升');
 
   // 反复游历直到出现事件（704,632；精力尽则结束本月 884,684）

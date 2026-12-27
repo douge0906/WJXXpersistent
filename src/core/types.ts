@@ -92,6 +92,21 @@ export interface Character {
   flags: Record<string, boolean | number | string>;
 }
 
+export type TileType = 'town' | 'village' | 'sect' | 'spirit' | 'herb' | 'secret' | 'river' | 'wild';
+
+/** 世界地图上的一个地格 */
+export interface WorldTile {
+  id: number;
+  x: number;
+  y: number;
+  type: TileType;
+  name: string;
+  /** 灵气 0-3：每点提升修炼效率 15% */
+  qi: number;
+  /** 危险 0-3：提高危机事件权重 */
+  danger: number;
+}
+
 export type EventCategory = 'daily' | 'adventure' | 'crisis' | 'sect' | 'heart_demon' | 'tribulation';
 
 export interface CheckSpec {
@@ -169,6 +184,8 @@ export interface EventTemplate {
   requiresFlag?: string;
   /** 需要排除的标记 */
   excludesFlag?: string;
+  /** 仅在指定地格类型更容易出现（不填 = 不限） */
+  tileTypes?: TileType[];
   options: EventOption[];
 }
 
@@ -255,6 +272,10 @@ export interface GameState {
   legacyPoints: number;
   /** 最终结局 id */
   endingId: string | null;
+  /** 世界地图（24 格，由 seed 决定） */
+  world: WorldTile[];
+  /** 玩家当前所在地格 id */
+  pos: number;
 }
 
 export interface GameSettings {

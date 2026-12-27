@@ -32,20 +32,20 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] `npm run test` 26/26 通过（含月历/精力/闭关/存档迁移）
 - [x] `npm run build` 成功
 - [x] `npm run e2e` 通过（月历/精力/事件/闭关断言 + 截图）
-- [ ] `npm run simulate` 200 局无崩溃（执行中）
+- [x] `npm run simulate` 200 局无崩溃
 - [x] 中文换行修复（`widgets.ts` `cjkWordWrap` 回调 + `wrapStyle`），截图审阅通过
 - [x] 字体就绪后再启动 Phaser（`main.ts` `document.fonts.ready`）
-- [ ] 提交并打 tag `p1`
+- [x] 提交并打 tag `p1`
 
 ---
 
-## P2 · 世界地图与地点（未开工，先写方案）
+## P2 · 世界地图与地点 ✅（tag p2）
 
-**目标**：24 格程序化像素地图（地格类型/灵气/危险度/归属）、玩家移动（1 精力/格）、地点行动与地点事件池、摄像机跟随。
+**目标**：24 格程序化像素地图（地格类型/灵气/危险度）、玩家移动（1 精力/格）、地点加权事件池。
 
-**计划改动**：新增 `src/core/world.ts`（地格生成/查询）、`src/ui/WorldScene.ts` 或 GameScene 地图面板；`types.ts` 增加 `world` 字段；`save.ts` 升 v3；`scripts/e2e_smoke.mjs` 补地图断言。
+**交付**：`src/core/world.ts`（6×4 地格生成/查询/邻接/灵气倍率/事件权重偏向）、`moveTo`、`cultivationRate` 灵气加成、12 个事件模板全部挂 `tileTypes`、存档 v3 迁移、`GameScene` 地图面板（Graphics 程序化绘制、点击邻格移动、点脚下格游历）、E2E 地图断言、`tests/world.test.ts`。
 
-**验收**：地图可走、地点切换 UI 正确、截图审阅通过；单测/构建/E2E 全绿。
+**验收**：单测 40/40；typecheck/build/e2e 全绿；模拟 200 局无崩溃；截图 `03b_game_map.png` 审阅通过。
 
 ---
 

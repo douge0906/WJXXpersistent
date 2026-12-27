@@ -15,7 +15,16 @@ import {
 } from './constants';
 import { createCharacter, rollCharacter, type CharacterDraft } from './character';
 import { performCheck, randInt, rollD100, weightedPick, type RngState } from './rng';
-import type { Character, DiceRoll, Effect, EventOption, EventTemplate, GameState, LogEntry } from './types';
+import {
+  eventWeightBias,
+  generateWorld,
+  isAdjacent,
+  startPos,
+  tileAt,
+  tileLabel,
+  tileQiMultiplier,
+} from './world';
+import type { Character, DiceRoll, Effect, EventOption, EventTemplate, GameState, LogEntry, WorldTile } from './types';
 
 export const SAVE_VERSION_LOCAL = SAVE_VERSION;
 const EVENT_COOLDOWN = 6;
@@ -38,6 +47,7 @@ function cloneState(s: GameState): GameState {
     logs: [...s.logs],
     stats: { ...s.stats },
     pendingEvent: s.pendingEvent ? { ...s.pendingEvent } : null,
+    world: s.world ? s.world.map((t) => ({ ...t })) : [],
     lastRoll: s.lastRoll ? { ...s.lastRoll } : null,
     lastResolution: s.lastResolution
       ? { ...s.lastResolution, lines: [...s.lastResolution.lines], roll: s.lastResolution.roll ? { ...s.lastResolution.roll } : null }
@@ -67,6 +77,7 @@ export function makeDraft(seed: number, counter: number): { draft: CharacterDraf
 /** 用草稿正式开局 */
 export function startGame(seed: number, counter: number, draft: CharacterDraft): GameState {
   const character = createCharacter(draft);
+  const world = generateWorld(seed);
   const state: GameState = {
     version: SAVE_VERSION_LOCAL,
     seed,
@@ -90,19 +101,46 @@ export function startGame(seed: number, counter: number, draft: CharacterDraft):
     stats: { eventsResolved: 0, breakthroughs: 0, combats: 0, tribulations: 0 },
     legacyPoints: 0,
     endingId: null,
+    world,
+    pos: startPos(world),
   };
   addLog(state, `${character.name}，${character.origin}出身，${character.spiritRoot.name}。十六岁这年，你踏上了问仙之路。`, 'system');
   return state;
 }
 
-/** 修炼效率（含灵根、悟性、心境） */
+/** 玩家当前所在地格 */
+export function currentTile(state: GameState): WorldTile | undefined {
+  return tileAt(state.world ?? [], state.pos ?? -1);
+}
+
+/** 修炼效率（含灵根、悟性、心境、所在地灵气） */
 export function cultivationRate(state: GameState): number {
   const c = state.character;
   const root = c.spiritRoot.speed;
   const comp = 0.8 + c.attributes.comprehension / 250; // 0.8 - 1.2
   const mood = 0.8 + c.attributes.mood / 250;
   const demon = 1 - c.heartDemon / 250;
-  return Math.max(0.2, root * comp * mood * demon);
+  const qi = tileQiMultiplier(currentTile(state));
+  return Math.max(0.2, root * comp * mood * demon * qi);
+}
+
+/** 移动到相邻地格：耗 1 精力；不合法或精力不足时原样返回 */
+export function moveTo(state: GameState, tileId: number): GameState {
+  if (state.dead || state.phase === 'event' || state.phase === 'dead') return state;
+  if (state.energy < ENERGY_COST.wander) return state;
+  if (!isAdjacent(state.world ?? [], state.pos, tileId)) return state;
+  const s = cloneState(state);
+  s.pos = tileId;
+  s.energy -= ENERGY_COST.wander;
+  const t = tileAt(s.world, tileId);
+  if (t) addLog(s, `行至${t.name}（${tileLabelOf(s, tileId)}），灵气 ${t.qi}，危险 ${t.danger}。`, 'system');
+  checkDeath(s);
+  autoAdvanceIfExhausted(s);
+  return s;
+}
+
+function tileLabelOf(state: GameState, tileId: number): string {
+  return tileLabel(tileAt(state.world ?? [], tileId));
 }
 
 /** 突破成功率预览 */
@@ -187,7 +225,11 @@ function pickEvent(state: GameState, rng: RngState): { template: EventTemplate; 
     return true;
   });
   if (candidates.length === 0) return null;
-  const items = candidates.map((t) => ({ weight: t.weight, t }));
+  const tile = currentTile(state);
+  const items = candidates.map((t) => {
+    const tileMatch = t.tileTypes ? (tile && t.tileTypes.includes(tile.type) ? 2.0 : 0.25) : 1;
+    return { weight: t.weight * tileMatch * eventWeightBias(t.category, tile), t };
+  });
   const picked = weightedPick(rng, items);
   return { template: items[picked.index].t, next: picked.next };
 }

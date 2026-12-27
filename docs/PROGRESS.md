@@ -1,6 +1,20 @@
 # 进度台账 · 万劫问仙
 
 
+## 2026-12-28 · 会话 3（P2 世界地图收尾 + 平衡立项）
+
+### 已完成
+- P2 世界地图：`src/core/world.ts`、`moveTo`、灵气倍率、存档 v3 迁移、GameScene 地图面板、E2E 地图断言、`tests/world.test.ts`。
+- 补全 12 个事件模板的 `tileTypes`，地点加权分支生效。
+- 文档：`docs/plans/P2-world-map.md` 验收全勾、`ROADMAP.md` P1/P2 状态更新。
+- 验证：`tsc --noEmit` 通过；`vitest` 40/40；`vite-run build` 成功；`e2e_smoke` OK；模拟 200 局无崩溃（avgAge 922，avgMonths 10866，avgEvents 5460）。
+- 提交并打 tag `p2`。
+
+### 发现（待立项处理，先方案后动手）
+- 数值严重失衡：200 局模拟 100% 寿终、化神 74%、炼虚 14%，平均 10866 月 / 5460 事件；远超 MASTERPLAN 验收曲线（筑基 65–75%、结丹 30–40%、元婴 12–18%、化神 4–6%）。
+- 公示骰 UI（lastRoll/lastResolution）在 GameScene 中尚未渲染，需补回。
+- 根因初步：闭关逐月 85% 效率 + 每次 3 精力相当于每月 3 次打坐；修为需求偏低；事件收益偏高。
+
 ## 2026-12-28 · 会话 2（P1 收尾）
 
 ### 已完成

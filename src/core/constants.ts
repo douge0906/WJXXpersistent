@@ -41,8 +41,8 @@ export const ATTR_RANGES = {
   mood: [35, 85] as [number, number],
 };
 
-export const SAVE_VERSION = 2;
-export const SAVE_KEY = 'wanjie-save-v2';
+export const SAVE_VERSION = 3;
+export const SAVE_KEY = 'wanjie-save-v3';
 export const SETTINGS_KEY = 'wanjie-settings-v1';
 
 /** 时间粒度：1 回合 = 1 月，12 月 = 1 岁 */

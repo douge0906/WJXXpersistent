@@ -109,6 +109,9 @@ export interface WorldTile {
 
 export type EventCategory = 'daily' | 'adventure' | 'crisis' | 'sect' | 'heart_demon' | 'tribulation';
 
+/** 事件严重度（导演分级） */
+export type Severity = 'calm' | 'stir' | 'storm';
+
 export interface CheckSpec {
   /** 检定属性 */
   attr: 'comprehension' | 'physique' | 'luck' | 'mood';
@@ -186,6 +189,8 @@ export interface EventTemplate {
   excludesFlag?: string;
   /** 仅在指定地格类型更容易出现（不填 = 不限） */
   tileTypes?: TileType[];
+  /** 模板标签（karma / heart_demon / sect / tribulation 等，导演权重用） */
+  tags?: string[];
   options: EventOption[];
 }
 
@@ -267,6 +272,8 @@ export interface Npc {
   memories: NpcMemory[];
   lastMetTurn: number;
   met: boolean;
+  /** 上次赠礼回合（赠礼冷却用） */
+  lastGiftTurn?: number;
 }
 
 export interface KarmaEntry {
@@ -337,6 +344,16 @@ export interface GameState {
   npcs: Npc[];
   /** 因果账本 */
   karma: KarmaEntry[];
+  /** 事件导演：紧张度 0-100（每月衰减，风暴事件推高） */
+  tension: number;
+  /** 事件导演：上一事件严重度（禁止连续 storm） */
+  lastSeverity: Severity | null;
+  /** 事件导演：最近 8 个事件模板 id（防重/统计） */
+  recentEvents: string[];
+  /** 事件导演：连续 calm 次数（连续 2 次后强制 stir+） */
+  calmStreak: number;
+  /** 事件导演：上次事件发生的回合（平静保底用） */
+  lastEventTurn: number;
 }
 
 export interface GameSettings {

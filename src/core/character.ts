@@ -78,6 +78,7 @@ export function rollCharacter(state: RngState): { draft: CharacterDraft; next: R
 /** 用草稿创建角色（初始 16 岁，凡人境） */
 export function createCharacter(draft: CharacterDraft): Character {
   const realm = getRealm(0);
+  const maxHp = 100 + Math.floor((draft.attributes.physique - 50) / 2);
   return {
     name: draft.name,
     origin: draft.origin,
@@ -92,8 +93,8 @@ export function createCharacter(draft: CharacterDraft): Character {
     spiritStones: draft.spiritStones,
     heartDemon: 0,
     karma: 0,
-    hp: 100,
-    maxHp: 100 + Math.floor((draft.attributes.physique - 50) / 2),
+    hp: maxHp,
+    maxHp,
     techniques: [],
     treasures: [],
     spiritBeast: null,

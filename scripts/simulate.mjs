@@ -1,6 +1,7 @@
 // 模拟脚本：按月历 + 精力模型跑 N 局，支持多种策略，统计境界分布、终龄、事件数、死因
 import { makeDraft, startGame, doAction, endMonth, retreat, resolveEventOption, canBreakthrough, attemptBreakthrough, socialize } from '../src/core/engine.ts';
 import { getTemplate } from '../src/content/events.ts';
+import { getEnding } from '../src/content/endings.ts';
 import { getRealm } from '../src/core/constants.ts';
 
 const pickOption = (s) => {
@@ -66,7 +67,7 @@ function stepWanderer(s) {
 
 const STRATEGIES = { balanced: stepBalanced, hermit: stepHermit, wanderer: stepWanderer };
 
-function playOne(seed, strategy) {
+function playOne(seed, strategy, eventIds) {
   const r = makeDraft(seed, 0);
   let s = startGame(seed, r.counter, r.draft);
   const step = STRATEGIES[strategy];
@@ -74,6 +75,7 @@ function playOne(seed, strategy) {
   while (!s.dead && guard < 300000) {
     guard++;
     if (s.phase === 'event' && s.pendingEvent) {
+      eventIds?.push(s.pendingEvent.templateId);
       s = pickOption(s);
       continue;
     }
@@ -85,11 +87,26 @@ function playOne(seed, strategy) {
 const order = ['凡人', '炼气', '筑基', '结丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫'];
 const N = Number(process.argv[2] ?? 200);
 const strategy = process.argv[3] ?? 'balanced';
+const seedStart = Number(process.argv[4] ?? 0);
 
 const stats = { strategy, n: N, dead: 0, maxRealm: {}, reach: {}, reasons: {}, avgAge: 0, avgEvents: 0, avgMonths: 0, avgRetreat: 0, karmaCreated: 0, karmaResolved: 0 };
 let karmaResolvedTotal = 0, karmaCreatedTotal = 0;
+const endingsDist = {};
+let windowEvents = 0, windowRepeats = 0;
 for (let i = 0; i < N; i++) {
-  const s = playOne(1000 + i, strategy);
+  const eventIds = [];
+  const s = playOne(1000 + seedStart + i, strategy, eventIds);
+  // 20 回合窗口重复率：滑动窗口内出现 ≥2 次的模板占比（按事件序列计算）
+  for (let w = 0; w + 20 <= eventIds.length; w += 20) {
+    const win = eventIds.slice(w, w + 20);
+    const counts = {};
+    for (const id of win) counts[id] = (counts[id] || 0) + 1;
+    const repeats = win.filter((id) => counts[id] > 1).length;
+    windowEvents += win.length;
+    windowRepeats += repeats;
+  }
+  const endingTitle = s.endingId ? (getEnding(s.endingId)?.title ?? s.endingId) : '未结算';
+  endingsDist[endingTitle] = (endingsDist[endingTitle] || 0) + 1;
   if (s.dead) stats.dead++;
   const realm = getRealm(s.character.realmId).name;
   stats.maxRealm[realm] = (stats.maxRealm[realm] || 0) + 1;
@@ -113,4 +130,6 @@ stats.avgAge = Math.round(stats.avgAge / N);
 stats.avgEvents = Math.round((stats.avgEvents / N) * 10) / 10;
 stats.avgMonths = Math.round(stats.avgMonths / N);
 stats.avgRetreat = Math.round((stats.avgRetreat / N) * 10) / 10;
+stats.repeat20Rate = windowEvents === 0 ? '0%' : (Math.round((windowRepeats / windowEvents) * 1000) / 10) + '%';
+stats.endings = endingsDist;
 console.log(JSON.stringify(stats, null, 2));

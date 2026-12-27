@@ -1,4 +1,4 @@
-import { EVENT_TEMPLATES, getTemplate } from '../content/events';
+import { getTemplate } from '../content/events';
 import {
   breakthroughSuccessChance,
   CULTIVATE_BASE,
@@ -16,7 +16,6 @@ import {
 import { createCharacter, rollCharacter, type CharacterDraft } from './character';
 import { performCheck, randInt, rollD100, weightedPick, type RngState } from './rng';
 import {
-  eventWeightBias,
   generateWorld,
   isAdjacent,
   startPos,
@@ -26,10 +25,11 @@ import {
 } from './world';
 import { generateFactions, generateNpcs } from './npc';
 import { applySocial, tickWorld, type SocialAction } from './social';
+import { decayTension, registerEventOutcome, shouldGuaranteeEvent, weightedCandidates } from './storyteller';
+import { resolveEnding } from '../content/endings';
 import type { Character, DiceRoll, Effect, EventOption, EventTemplate, GameState, LogEntry, WorldTile } from './types';
 
 export const SAVE_VERSION_LOCAL = SAVE_VERSION;
-const EVENT_COOLDOWN = 6;
 
 export type TurnAction = 'cultivate' | 'rest' | 'wander' | 'breakthrough';
 
@@ -46,6 +46,7 @@ function cloneState(s: GameState): GameState {
     },
     usedTemplates: [...s.usedTemplates],
     templateLastTurn: { ...s.templateLastTurn },
+    recentEvents: [...(s.recentEvents ?? [])],
     logs: [...s.logs],
     stats: { ...s.stats },
     pendingEvent: s.pendingEvent ? { ...s.pendingEvent } : null,
@@ -113,6 +114,11 @@ export function startGame(seed: number, counter: number, draft: CharacterDraft):
     factions,
     npcs,
     karma: [],
+    tension: 0,
+    lastSeverity: null,
+    recentEvents: [],
+    calmStreak: 0,
+    lastEventTurn: 0,
   };
   addLog(state, `${character.name}，${character.origin}出身，${character.spiritRoot.name}。十六岁这年，你踏上了问仙之路。`, 'system');
   return state;
@@ -179,6 +185,8 @@ function checkDeath(state: GameState): void {
   if (state.dead) {
     state.phase = 'dead';
     state.legacyPoints = computeLegacyPoints(state);
+    const ending = resolveEnding(state);
+    state.endingId = ending.id;
     addLog(state, `${state.deathReason}。${c.name}享年 ${c.age} 岁，止步${getRealm(c.realmId).name}境。`, 'death');
   }
 }
@@ -219,28 +227,11 @@ function applyEffect(state: GameState, eff: Effect | undefined, lines: string[])
   if (eff.log) lines.push(eff.log);
 }
 
-/** 选出一个可触发的事件模板 */
+/** 选出一个可触发的事件模板（由事件导演决定过滤与权重） */
 function pickEvent(state: GameState, rng: RngState): { template: EventTemplate; next: RngState } | null {
-  const c = state.character;
-  const candidates = EVENT_TEMPLATES.filter((t) => {
-    if (t.once && state.usedTemplates.includes(t.id)) return false;
-    if (t.minRealm !== undefined && c.realmId < t.minRealm) return false;
-    if (t.maxRealm !== undefined && c.realmId > t.maxRealm) return false;
-    if (t.minAge !== undefined && c.age < t.minAge) return false;
-    if (t.maxAge !== undefined && c.age > t.maxAge) return false;
-    if (t.requiresFlag && !c.flags[t.requiresFlag]) return false;
-    if (t.excludesFlag && c.flags[t.excludesFlag]) return false;
-    const last = state.templateLastTurn[t.id];
-    if (last !== undefined && state.turn - last < EVENT_COOLDOWN) return false;
-    return true;
-  });
-  if (candidates.length === 0) return null;
-  const tile = currentTile(state);
-  const items = candidates.map((t) => {
-    const tileMatch = t.tileTypes ? (tile && t.tileTypes.includes(tile.type) ? 2.0 : 0.25) : 1;
-    return { weight: t.weight * tileMatch * eventWeightBias(t.category, tile), t };
-  });
-  const picked = weightedPick(rng, items);
+  const items = weightedCandidates(state);
+  if (items.length === 0) return null;
+  const picked = weightedPick(rng, items.map((it) => ({ weight: it.weight, t: it.t })));
   return { template: items[picked.index].t, next: picked.next };
 }
 
@@ -273,6 +264,7 @@ export function advanceMonth(state: GameState): boolean {
     c.age += 1;
   }
   state.energy = Math.min(ENERGY_MAX, state.energy + ENERGY_PER_MONTH);
+  decayTension(state);
   tickWorld(state);
   checkDeath(state);
   return state.dead;
@@ -340,12 +332,13 @@ export function doAction(state: GameState, action: TurnAction): GameState {
     autoAdvanceIfExhausted(s);
     return s;
   }
-  // wander：耗 1 精力，按概率触发事件
+  // wander：耗 1 精力，按概率触发事件；平静保底时必出
   s.energy -= cost;
   let rng = takeRng(s);
   const chance = rollD100(rng);
   rng = chance.next;
-  const triggered = chance.value <= Math.round(WANDER_EVENT_CHANCE * 100);
+  const guaranteed = shouldGuaranteeEvent(s);
+  const triggered = guaranteed || chance.value <= Math.round(WANDER_EVENT_CHANCE * 100);
   const picked = triggered ? pickEvent(s, rng) : null;
   if (picked) rng = picked.next;
   putRng(s, rng);
@@ -445,6 +438,7 @@ export function resolveEventOption(state: GameState, optionId: string): GameStat
   s.stats.eventsResolved += 1;
   s.templateLastTurn[template.id] = s.turn;
   if (template.once) s.usedTemplates.push(template.id);
+  registerEventOutcome(s, template);
   s.lastRoll = roll;
   s.lastResolution = { title: template.title, lines: [...lines], roll };
   addLog(s, `【${template.title}】${option.label}：${lines.join(' ')}`, 'event');
@@ -515,6 +509,14 @@ export function dismissBreakthroughFlash(state: GameState): GameState {
   if (!state.breakthroughFlash) return state;
   const s = cloneState(state);
   s.breakthroughFlash = null;
+  return s;
+}
+
+/** 关闭事件结算（公示骰面板） */
+export function dismissResolution(state: GameState): GameState {
+  if (!state.lastResolution) return state;
+  const s = cloneState(state);
+  s.lastResolution = null;
   return s;
 }
 

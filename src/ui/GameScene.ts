@@ -4,6 +4,7 @@ import {
   canBreakthrough,
   cultivationRate,
   dismissBreakthroughFlash,
+  dismissResolution,
   doAction,
   endMonth,
   optionAvailable,
@@ -13,8 +14,9 @@ import {
   socialize,
   type TurnAction,
 } from '../core/engine';
-import { ENERGY_MAX, getRealm, MONTHS_PER_YEAR } from '../core/constants';
+import { ATTR_LABELS, ENERGY_MAX, getRealm, MONTHS_PER_YEAR } from '../core/constants';
 import { getTemplate } from '../content/events';
+import { getEnding } from '../content/endings';
 import { saveGame } from '../core/save';
 import { currentTile, moveTo } from '../core/engine';
 import { neighborsOf, TILE_INFO } from '../core/world';
@@ -173,6 +175,10 @@ export class GameScene extends Phaser.Scene {
     }
     if (this.state.phase === 'event' && this.state.pendingEvent) {
       this.renderEvent();
+      return;
+    }
+    if (this.state.lastResolution) {
+      this.renderResolution();
       return;
     }
     if (this.socialNpcId !== null && npcById(this.state.npcs, this.socialNpcId)) {
@@ -597,6 +603,41 @@ export class GameScene extends Phaser.Scene {
     c.add(btn);
   }
 
+  private renderResolution(): void {
+    const res = this.state.lastResolution!;
+    const c = this.add.container(0, 0);
+    this.eventContainer = c;
+    const box = drawPanel(this, 330, 110, 620, 440, { fill: COLORS.panel, alpha: 0.97, stroke: COLORS.gold });
+    c.add(box);
+    c.add(this.add.text(640, 138, res.title, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.md,
+      color: HEX.gold,
+    }).setOrigin(0.5, 0));
+    const body: string[] = [];
+    if (res.roll) {
+      const r = res.roll;
+      const verdict = r.success ? (r.crit ? '大成功' : '成功') : (r.fumble ? '大失败' : '失败');
+      body.push(`检定：${ATTR_LABELS[r.attr as keyof typeof ATTR_LABELS] ?? r.attr}  DC ${r.dc}`);
+      body.push(`骰面 ${r.roll} + 加值 ${r.totalBonus} = 总值 ${r.total} → ${verdict}`);
+    }
+    body.push(...res.lines);
+    c.add(this.add.text(640, 186, body.join('\n'), {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.text,
+      align: 'center',
+      lineSpacing: 8,
+      wordWrap: wrapStyle(560),
+    }).setOrigin(0.5, 0));
+    const btn = makeButton(this, 640, 500, '继 续', () => {
+      this.state = dismissResolution(this.state);
+      saveGame(this.state);
+      this.renderAll();
+    }, { width: 160, height: 40 });
+    c.add(btn);
+  }
+
   private renderDeath(): void {
     const c = this.state.character;
     const ctn = this.add.container(0, 0);
@@ -608,9 +649,11 @@ export class GameScene extends Phaser.Scene {
       fontSize: FONT_SIZE.lg,
       color: HEX.danger,
     }).setOrigin(0.5));
+    const ending = getEnding(this.state.endingId);
     const lines = [
       `${c.name}，享年 ${c.age} 岁，止步${getRealm(c.realmId).name}境。`,
       `死因：${this.state.deathReason}。`,
+      ...(ending ? [`结局【${ending.title}】：${ending.description}`] : []),
       `一生历事 ${this.state.stats.eventsResolved} 件，突破 ${this.state.stats.breakthroughs} 次，因果 ${c.karma}。`,
       `闭关 ${this.state.retreatYears} 年，历 ${Math.floor(this.state.year / MONTHS_PER_YEAR)} 载 ${this.state.month} 月。`,
       `传承点：${this.state.legacyPoints}`,

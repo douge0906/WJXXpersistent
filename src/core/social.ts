@@ -1,4 +1,4 @@
-import { getRealm } from './constants';
+import { getRealm, SOCIAL_GIFT_COOLDOWN } from './constants';
 import { hash01, npcById, npcsAt } from './npc';
 import { randInt, type RngState } from './rng';
 import { neighborsOf } from './world';
@@ -153,7 +153,8 @@ export function socialAvailable(state: GameState, npc: Npc, action: SocialAction
   if (!npc.alive) return false;
   switch (action) {
     case 'gift':
-      return state.character.spiritStones >= 5;
+      return state.character.spiritStones >= 5
+        && (npc.lastGiftTurn === undefined || state.turn - npc.lastGiftTurn >= SOCIAL_GIFT_COOLDOWN);
     case 'askHelp':
       return npc.gratitude + npc.trust >= 40;
     case 'pact':
@@ -193,6 +194,7 @@ export function applySocial(
     const d = randInt(r, 10, 14);
     r = d.next;
     c.spiritStones -= 5;
+    npc.lastGiftTurn = state.turn;
     npc.gratitude = Math.min(100, npc.gratitude + d.value);
     npc.trust = Math.min(100, npc.trust + 4);
     addMemory(npc, state.turn, `${c.name}赠礼 5 灵石`, 2);

@@ -94,6 +94,14 @@ try {
   await page.waitForTimeout(300);
   const s3 = await getState(page);
   if (s3.phase !== 'playing') throw new Error(`事件结算后应回到 playing，实际 ${s3.phase}`);
+  if (s3.lastResolution) {
+    await page.screenshot({ path: resolve(outDir, '04b_resolution.png') });
+    // 公示骰面板「继续」（640,500）
+    await page.mouse.click(640, 500);
+    await page.waitForTimeout(250);
+    const s3b = await getState(page);
+    if (s3b.lastResolution) throw new Error('结算面板继续后 lastResolution 未清空');
+  }
 
   // 闭关 1 年（344,684）：月份/修为应推进（修为满则提前出关，未必跨年）
   const yearBefore = s3.year;

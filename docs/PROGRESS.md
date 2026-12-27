@@ -1,5 +1,25 @@
 # 进度台账 · 万劫问仙
 
+## 2026-12-28 · 会话 5（P4 事件导演与内容收尾）
+
+### 已完成
+- 事件导演：`src/core/storyteller.ts`（严重度映射、紧张度推进/衰减、硬规则过滤、权重公式、保底判定）、`GameState` 新增 `tension/lastSeverity/recentEvents/calmStreak/lastEventTurn`，存档 v5 与 v4 迁移（兼容读旧键）。
+- 内容：`src/content/events.ts` 扩到 30 个模板（daily 7 / adventure 7 / crisis 7 / sect 3 / heart_demon 3 / tribulation 3），全部选项带 hint；`src/content/endings.ts` 11 个结局（飞升/长生/宗师/元婴/金丹/筑基/炼气/凡尘/心魔/因果/杀劫）。
+- 数值校准：`REALMS.cultivationNeeded` 重标定为 `[60, 7300, 8800, 13000, 25500, 145000, 380000, 850000, 2000000, 5000000]`，`character.ts` 创建时 `hp = maxHp`；1000 局模拟到达率 筑基 72% / 结丹 30% / 元婴 16% / 化神 5%，对齐 MASTERPLAN 曲线。
+- P3 遗留修复：赠礼冷却 `SOCIAL_GIFT_COOLDOWN = 6`（`social.ts`）；`wander` 使用导演保底；`advanceMonth` 调 `decayTension`；`resolveEventOption` 调 `registerEventOutcome`；死亡写入 `endingId`。
+- UI：`GameScene` 渲染公示骰（`renderResolution`：检定属性/骰面/加值/DC/成败/结果文案 + 继续按钮）与死亡结局（`renderDeath` 展示结局标题与描述）。
+- 测试：新增 `tests/storyteller.test.ts`（15 项）、`tests/content.test.ts`（6 项）；全量 78/78 通过。
+- E2E：`e2e_smoke` 增加公示骰断言与 `04b_resolution.png` 截图；`e2e_social` 通过。
+- 模拟：`scripts/simulate.mjs` 增加 20 事件窗口重复率（9.9%）与结局分布统计；1000 局耗时约 2.5 分钟无崩溃。
+- 文档：`docs/plans/P4-storyteller.md` 验收全勾，`ROADMAP.md` P1/P4 状态更新，`MASTERPLAN.md` 阶段表 P1–P4 标 ✅。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 78/78；`npm run build` 成功（dist 1.287MB / gzip 361.6KB）。
+- `node scripts/e2e_smoke.mjs` OK、`node scripts/e2e_social.mjs` OK；截图 `04b_resolution.png` 审阅通过。
+
+### 下一步（P5 构筑与战斗）
+- 先写 `docs/plans/P5-build-combat.md`（法诀/灵宝/灵兽/丹药、坊市商店、回合制战斗），再按计划开工。
+
 ## 2026-12-28 · 会话 4（P3 NPC 与因果账本收尾）
 
 ### 已完成

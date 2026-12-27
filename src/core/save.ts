@@ -55,6 +55,7 @@ export function parseSave(raw: string): GameState | null {
     if (env.version === 1) return migrateV1(s);
     if (env.version === 2) return migrateV2(s);
     if (env.version === 3) return migrateV3(s);
+    if (env.version === 4) return migrateV4(s);
     if (env.version !== SAVE_VERSION) return null;
     if (typeof s.month !== 'number') s.month = ((s.year ?? 0) % 12) + 1;
     if (typeof s.energy !== 'number') s.energy = ENERGY_PER_MONTH;
@@ -70,6 +71,11 @@ export function parseSave(raw: string): GameState | null {
     if (!Array.isArray(s.karma)) s.karma = [];
     if (!s.stats) s.stats = { eventsResolved: 0, breakthroughs: 0, combats: 0, tribulations: 0, karmaResolved: 0 };
     if (typeof s.stats.karmaResolved !== 'number') s.stats.karmaResolved = 0;
+    if (typeof s.tension !== 'number') s.tension = 0;
+    if (s.lastSeverity !== 'calm' && s.lastSeverity !== 'stir' && s.lastSeverity !== 'storm') s.lastSeverity = null;
+    if (!Array.isArray(s.recentEvents)) s.recentEvents = [];
+    if (typeof s.calmStreak !== 'number') s.calmStreak = 0;
+    if (typeof s.lastEventTurn !== 'number') s.lastEventTurn = 0;
     return s as GameState;
   } catch {
     return null;
@@ -102,6 +108,35 @@ export function migrateV3(old: any): GameState {
     karma: [],
     stats: { ...(old.stats ?? {}), karmaResolved: 0 },
   } as GameState;
+}
+
+/** 把 v4 存档（无导演状态）迁移到 v5：补全导演字段 */
+export function migrateV4(old: any): GameState {
+  const s = {
+    ...old,
+    version: SAVE_VERSION,
+    tension: 0,
+    lastSeverity: null,
+    recentEvents: [],
+    calmStreak: 0,
+    lastEventTurn: typeof old.turn === 'number' ? old.turn : 0,
+  } as GameState;
+  // 复用 v5 的兜底补全逻辑
+  if (typeof s.month !== 'number') s.month = ((s.year ?? 0) % 12) + 1;
+  if (typeof s.energy !== 'number') s.energy = ENERGY_PER_MONTH;
+  if (typeof s.retreatYears !== 'number') s.retreatYears = 0;
+  if (typeof s.character.month !== 'number') s.character.month = (s.month - 1) % 12;
+  if (!Array.isArray(s.world) || s.world.length === 0) {
+    s.world = generateWorld(s.seed ?? 0);
+    s.pos = startPos(s.world);
+  }
+  if (typeof s.pos !== 'number') s.pos = startPos(s.world);
+  if (!Array.isArray(s.factions) || s.factions.length === 0) s.factions = generateFactions(s.world, s.seed ?? 0);
+  if (!Array.isArray(s.npcs) || s.npcs.length === 0) s.npcs = generateNpcs(s.world, s.factions, s.seed ?? 0);
+  if (!Array.isArray(s.karma)) s.karma = [];
+  if (!s.stats) s.stats = { eventsResolved: 0, breakthroughs: 0, combats: 0, tribulations: 0, karmaResolved: 0 };
+  if (typeof s.stats.karmaResolved !== 'number') s.stats.karmaResolved = 0;
+  return s;
 }
 
 /** localStorage 封装（Node 测试环境下静默降级） */
@@ -149,6 +184,11 @@ export function loadGame(): GameState | null {
     if (v3Raw) {
       const v3 = parseSave(v3Raw);
       if (v3) return v3;
+    }
+    const v4Raw = st.getItem('wanjie-save-v4');
+    if (v4Raw) {
+      const v4 = parseSave(v4Raw);
+      if (v4) return v4;
     }
     return null;
   } catch {

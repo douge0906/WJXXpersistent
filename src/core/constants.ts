@@ -49,8 +49,8 @@ export const ATTR_LABELS: Record<keyof typeof ATTR_RANGES, string> = {
   mood: '心境',
 };
 
-export const SAVE_VERSION = 5;
-export const SAVE_KEY = 'wanjie-save-v5';
+export const SAVE_VERSION = 6;
+export const SAVE_KEY = 'wanjie-save-v6';
 export const SETTINGS_KEY = 'wanjie-settings-v1';
 
 /** 事件导演参数 */

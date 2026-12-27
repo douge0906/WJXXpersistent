@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import {
   breakthroughChance,
+  buyFromShop,
   canBreakthrough,
+  combatPlayerAction,
   cultivationRate,
   dismissBreakthroughFlash,
   dismissResolution,
@@ -12,11 +14,21 @@ import {
   resolveEventOption,
   retreat,
   socialize,
+  takePill,
   type TurnAction,
 } from '../core/engine';
 import { ATTR_LABELS, ENERGY_MAX, getRealm, MONTHS_PER_YEAR } from '../core/constants';
 import { getTemplate } from '../content/events';
 import { getEnding } from '../content/endings';
+import {
+  BEAST_BY_ID,
+  PILL_BY_ID,
+  TECHNIQUE_BY_ID,
+  TREASURE_BY_ID,
+  shopEntries,
+  type ShopKind,
+} from '../content/items';
+import { canBuy, combatPills } from '../core/items';
 import { saveGame } from '../core/save';
 import { currentTile, moveTo } from '../core/engine';
 import { neighborsOf, TILE_INFO } from '../core/world';
@@ -32,9 +44,14 @@ export class GameScene extends Phaser.Scene {
   private logText!: Phaser.GameObjects.Text;
   private eventContainer?: Phaser.GameObjects.Container;
   private actionContainer?: Phaser.GameObjects.Container;
+  /** 左栏常驻按钮（行囊/坊市） */
+  private sideContainer?: Phaser.GameObjects.Container;
   /** 当前打开社交面板的 NPC id（纯 UI 状态，不入存档） */
   private socialNpcId: number | null = null;
   private socialResult: string[] = [];
+  /** 当前打开的面板：行囊 / 坊市（纯 UI 状态，不入存档） */
+  private panel: 'none' | 'bag' | 'shop' = 'none';
+  private shopTab: ShopKind = 'technique';
 
   constructor() {
     super('Game');
@@ -86,6 +103,8 @@ export class GameScene extends Phaser.Scene {
 
     // 底部行动栏
     this.actionContainer = this.add.container(0, 0);
+    // 左栏常驻按钮
+    this.sideContainer = this.add.container(0, 0);
 
     this.renderAll();
 
@@ -162,6 +181,7 @@ export class GameScene extends Phaser.Scene {
     this.renderTop();
     this.renderLeft();
     this.renderLog();
+    this.renderSide();
     this.eventContainer?.destroy(true);
     this.eventContainer = undefined;
     this.actionContainer?.removeAll(true);
@@ -177,8 +197,20 @@ export class GameScene extends Phaser.Scene {
       this.renderEvent();
       return;
     }
+    if (this.state.phase === 'combat' && this.state.pendingCombat) {
+      this.renderCombat();
+      return;
+    }
     if (this.state.lastResolution) {
       this.renderResolution();
+      return;
+    }
+    if (this.panel === 'bag') {
+      this.renderBag();
+      return;
+    }
+    if (this.panel === 'shop') {
+      this.renderShop();
       return;
     }
     if (this.socialNpcId !== null && npcById(this.state.npcs, this.socialNpcId)) {
@@ -187,6 +219,26 @@ export class GameScene extends Phaser.Scene {
     }
     this.renderIdle();
     this.setActionButtons();
+  }
+
+  /** 左栏底部常驻按钮：行囊（随时）/ 坊市（城镇） */
+  private renderSide(): void {
+    this.sideContainer?.removeAll(true);
+    if (this.state.dead) return;
+    const c = this.sideContainer!;
+    const inTown = currentTile(this.state)?.type === 'town';
+    const busy = this.state.phase === 'event' || this.state.phase === 'combat' || Boolean(this.state.breakthroughFlash);
+    const bag = makeButton(this, 70, 600, '行 囊', () => {
+      this.panel = this.panel === 'bag' ? 'none' : 'bag';
+      this.renderAll();
+    }, { width: 100, height: 28, fontSize: FONT_SIZE.sm, disabled: busy, border: COLORS.border, color: HEX.text, fill: 0x12203a });
+    c.add(bag);
+    const shop = makeButton(this, 186, 600, '坊 市', () => {
+      if (!inTown) return;
+      this.panel = this.panel === 'shop' ? 'none' : 'shop';
+      this.renderAll();
+    }, { width: 100, height: 28, fontSize: FONT_SIZE.sm, disabled: busy || !inTown, border: COLORS.gold, color: HEX.gold, fill: 0x1a1408 });
+    c.add(shop);
   }
 
   private renderTop(): void {
@@ -236,7 +288,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private renderLog(): void {
-    const logs = this.state.logs.slice(-20).reverse();
+    const logs = this.state.logs.slice(-12).reverse();
     this.logText.setText(logs.map((l) => `· ${l.text}`).join('\n'));
   }
 
@@ -442,6 +494,209 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+
+  private renderBag(): void {
+    const c = this.add.container(0, 0);
+    this.eventContainer = c;
+    const box = drawPanel(this, 300, 80, 628, 508, { fill: COLORS.panel, alpha: 0.96 });
+    c.add(box);
+    const ch = this.state.character;
+    c.add(this.add.text(324, 96, `行 囊 · 灵石 ${ch.spiritStones}`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.md,
+      color: HEX.gold,
+    }));
+    const lines: string[] = [];
+    lines.push(`法诀：${ch.techniques.length ? ch.techniques.map((id) => `${TECHNIQUE_BY_ID[id]?.name ?? id}（${TECHNIQUE_BY_ID[id]?.grade ?? '?'}）`).join('、') : '无'}`);
+    lines.push(`灵宝：${ch.treasures.length ? ch.treasures.map((id) => `${TREASURE_BY_ID[id]?.name ?? id}（${TREASURE_BY_ID[id]?.grade ?? '?'}）`).join('、') : '无'}`);
+    lines.push(`灵兽：${ch.spiritBeast ? (BEAST_BY_ID[ch.spiritBeast]?.name ?? ch.spiritBeast) : '无'}`);
+    lines.push(`气血：${ch.hp}/${ch.maxHp}`);
+    c.add(this.add.text(324, 140, lines.join('\n'), {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.text,
+      lineSpacing: 6,
+      wordWrap: wrapStyle(580),
+    }));
+
+    // 丹药列表 + 服用按钮
+    const pillIds = Object.keys(ch.pills ?? {}).filter((id) => (ch.pills[id] ?? 0) > 0);
+    c.add(this.add.text(324, 250, '丹 药（战斗用丹在战斗中服用）', {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.gold,
+    }));
+    if (pillIds.length === 0) {
+      c.add(this.add.text(324, 280, '· 尚无丹药。可在城镇坊市购买。', {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.textDim,
+      }));
+    }
+    pillIds.slice(0, 5).forEach((pid, i) => {
+      const def = PILL_BY_ID[pid];
+      if (!def) return;
+      const y = 286 + i * 46;
+      c.add(this.add.text(324, y + 6, `${def.name} ×${ch.pills[pid]}  ${def.description}`, {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.text,
+      }));
+      if (def.use !== 'combat') {
+        const btn = makeButton(this, 840, y + 16, '服 用', () => {
+          this.state = takePill(this.state, pid);
+          saveGame(this.state);
+          this.renderAll();
+        }, { width: 90, height: 30, fontSize: FONT_SIZE.sm });
+        c.add(btn);
+      }
+    });
+
+    const leave = makeButton(this, 560, 548, '离 开', () => {
+      this.panel = 'none';
+      this.renderAll();
+    }, { width: 160, height: 36, fontSize: FONT_SIZE.sm, border: COLORS.border, color: HEX.text });
+    c.add(leave);
+  }
+
+  private renderShop(): void {
+    const c = this.add.container(0, 0);
+    this.eventContainer = c;
+    const box = drawPanel(this, 300, 80, 628, 508, { fill: COLORS.panel, alpha: 0.96 });
+    c.add(box);
+    const ch = this.state.character;
+    c.add(this.add.text(324, 94, `坊 市 · 灵石 ${ch.spiritStones}`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.md,
+      color: HEX.gold,
+    }));
+    const tabs: { key: ShopKind; label: string }[] = [
+      { key: 'technique', label: '法诀' },
+      { key: 'treasure', label: '灵宝' },
+      { key: 'beast', label: '灵兽' },
+      { key: 'pill', label: '丹药' },
+    ];
+    tabs.forEach((t, i) => {
+      const active = this.shopTab === t.key;
+      const btn = makeButton(this, 392 + i * 110, 138, t.label, () => {
+        this.shopTab = t.key;
+        this.renderAll();
+      }, { width: 96, height: 28, fontSize: FONT_SIZE.sm, border: active ? COLORS.gold : COLORS.border, color: active ? HEX.gold : HEX.textDim, fill: active ? 0x1a2740 : 0x0d1526 });
+      c.add(btn);
+    });
+
+    const entries = shopEntries().filter((e) => e.kind === this.shopTab);
+    entries.forEach((e, i) => {
+      const y = 170 + i * 42;
+      const chk = canBuy(this.state, e);
+      const owned = chk.reason === '已拥有';
+      c.add(this.add.text(324, y + 4, `${e.name}（${e.grade}）`, {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: owned ? HEX.textDim : HEX.text,
+      }));
+      c.add(this.add.text(324, y + 20, e.description, {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.textDim,
+      }));
+      const btn = makeButton(this, 850, y + 14, owned ? '已拥有' : `${e.price} 灵石`, () => {
+        this.state = buyFromShop(this.state, e.id);
+        saveGame(this.state);
+        this.renderAll();
+      }, { width: 108, height: 28, fontSize: FONT_SIZE.sm, disabled: !chk.ok });
+      c.add(btn);
+    });
+    if (entries.length === 0) {
+      c.add(this.add.text(324, 180, '此处无货。', { fontFamily: FONT_STACK, fontSize: FONT_SIZE.sm, color: HEX.textDim }));
+    }
+
+    const leave = makeButton(this, 560, 548, '离 开', () => {
+      this.panel = 'none';
+      this.renderAll();
+    }, { width: 160, height: 36, fontSize: FONT_SIZE.sm, border: COLORS.border, color: HEX.text });
+    c.add(leave);
+  }
+
+  private renderCombat(): void {
+    const cs = this.state.pendingCombat!;
+    const c = this.add.container(0, 0);
+    this.eventContainer = c;
+    const box = drawPanel(this, 300, 80, 628, 508, { fill: COLORS.panel, alpha: 0.96, stroke: COLORS.danger });
+    c.add(box);
+    c.add(this.add.text(614, 96, `战 斗 · 第 ${cs.turn} 回合`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.md,
+      color: HEX.gold,
+    }).setOrigin(0.5, 0));
+    c.add(this.add.text(324, 132, `敌  ${cs.enemy.name}   气血 ${cs.enemy.hp}/${cs.enemy.maxHp}${(cs.enemyShield ?? 0) > 0 ? `  护盾 ${cs.enemyShield}` : ''}`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.danger,
+    }));
+    c.add(this.add.text(324, 154, `我  气血 ${cs.player.hp}/${cs.player.maxHp}   灵力 ${cs.player.mana}/${cs.player.maxMana}${(cs.shield ?? 0) > 0 ? `  护盾 ${cs.shield}` : ''}`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.text,
+    }));
+    const recentLog = cs.log.slice(-8).join('\n');
+    c.add(this.add.text(324, 180, recentLog, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.textDim,
+      lineSpacing: 4,
+      wordWrap: wrapStyle(580),
+    }));
+
+    // 基础行动
+    const basics: { label: string; action: { type: 'attack' | 'defend' | 'flee' } }[] = [
+      { label: '攻 击', action: { type: 'attack' } },
+      { label: '防 御', action: { type: 'defend' } },
+      { label: '逃 跑', action: { type: 'flee' } },
+    ];
+    basics.forEach((b, i) => {
+      const btn = makeButton(this, 430 + i * 170, 400, b.label, () => {
+        this.state = combatPlayerAction(this.state, b.action);
+        saveGame(this.state);
+        this.renderAll();
+      }, { width: 150, height: 34, fontSize: FONT_SIZE.sm, border: b.action.type === 'flee' ? COLORS.border : COLORS.gold, color: b.action.type === 'flee' ? HEX.textDim : HEX.gold });
+      c.add(btn);
+    });
+
+    // 法诀
+    const techs = cs.player.techniques.map((id) => TECHNIQUE_BY_ID[id]).filter((t) => t && t.combatEffect);
+    c.add(this.add.text(324, 430, '法 诀', { fontFamily: FONT_STACK, fontSize: FONT_SIZE.sm, color: HEX.gold }));
+    if (techs.length === 0) {
+      c.add(this.add.text(380, 430, '尚未习得攻伐法诀（可在城镇坊市购买）', { fontFamily: FONT_STACK, fontSize: FONT_SIZE.sm, color: HEX.textDim }));
+    }
+    techs.slice(0, 4).forEach((t, i) => {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const eff = t!.combatEffect!;
+      const disabled = cs.player.mana < eff.manaCost;
+      const btn = makeButton(this, 470 + col * 300, 456 + row * 36, `${t!.name}（耗${eff.manaCost}灵）`, () => {
+        this.state = combatPlayerAction(this.state, { type: 'technique', techniqueId: t!.id });
+        saveGame(this.state);
+        this.renderAll();
+      }, { width: 280, height: 30, fontSize: FONT_SIZE.sm, disabled });
+      c.add(btn);
+    });
+
+    // 丹药
+    const pills = combatPills(this.state.character);
+    c.add(this.add.text(324, 530, '丹 药', { fontFamily: FONT_STACK, fontSize: FONT_SIZE.sm, color: HEX.gold }));
+    if (pills.length === 0) {
+      c.add(this.add.text(380, 530, '无', { fontFamily: FONT_STACK, fontSize: FONT_SIZE.sm, color: HEX.textDim }));
+    }
+    pills.slice(0, 3).forEach((p, i) => {
+      const btn = makeButton(this, 470 + i * 170, 546, `${p.def.name} ×${p.count}`, () => {
+        this.state = combatPlayerAction(this.state, { type: 'pill', pillId: p.def.id });
+        saveGame(this.state);
+        this.renderAll();
+      }, { width: 150, height: 30, fontSize: FONT_SIZE.sm, border: COLORS.orange, color: HEX.orange });
+      c.add(btn);
+    });
+  }
 
   private renderSocial(): void {
     const npc = npcById(this.state.npcs, this.socialNpcId!);

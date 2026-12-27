@@ -63,11 +63,21 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 
 **验收**：单局 20 回合内重复率 9.9% <25%；全部模板有合法选项；1000 局到达率 筑基 72%/结丹 30%/元婴 16%/化神 5%。
 
-## P5 · 构筑与战斗（待细化）
+## P5 · 构筑与战斗 ✅（tag p5）
 
 **目标**：法诀/灵宝/灵兽/丹药、坊市商店、回合制战斗与 UI。
 
-**验收**：三流派模拟终局境界差 <2；战斗单测全绿。
+**交付**：`src/content/items.ts`（法诀 8 / 灵宝 8 / 灵兽 6 / 丹药 6 / 敌人模板）、`src/core/items.ts`（属性汇总/购买/服丹）、`src/core/combat.ts`（回合制战斗：攻击/防御/法诀/丹药/逃跑、灵兽护主、奖励与惩罚）、事件与游历接入战斗、`GameScene` 行囊/坊市/战斗面板、存档 v6 迁移、`tests/{items,combat}.test.ts`、`scripts/e2e_combat.mjs`、三流派模拟。
+
+**验收**：
+- [x] `npm run typecheck` 通过
+- [x] `npm run test` 107/107 通过
+- [x] `npm run simulate 300 balanced` 不回退（筑基 84% / 结丹 36% / 元婴 18% / 化神 4%，重复率 8.1%）
+- [x] `npm run simulate 100 styles` 三流派 avgRealm 极差 0.99 < 2
+- [x] `npm run build` 成功
+- [x] `npm run e2e`、`npm run e2e:social`、`npm run e2e:combat` 全部通过
+- [x] 截图审阅：`06_shop.png`、`06b_shop_pill.png`、`07_bag.png`、`08_combat.png`、`08b_combat_result.png`
+- [x] 提交并打 tag `p5`
 
 ## P6 · 宗门与势力（待细化）
 

@@ -27,7 +27,18 @@ import { generateFactions, generateNpcs } from './npc';
 import { applySocial, tickWorld, type SocialAction } from './social';
 import { decayTension, registerEventOutcome, shouldGuaranteeEvent, weightedCandidates } from './storyteller';
 import { resolveEnding } from '../content/endings';
-import type { Character, DiceRoll, Effect, EventOption, EventTemplate, GameState, LogEntry, WorldTile } from './types';
+import { BEAST_BY_ID, ENEMY_TEMPLATES, TECHNIQUE_BY_ID, TREASURE_BY_ID, shopEntries } from '../content/items';
+import { breakthroughBonusOf, buyEntry as buyShopEntry, effectiveAttributes, grantBeast, grantTechnique, grantTreasure, useDailyPill } from './items';
+import {
+  combatDefeatPenalty,
+  combatVictoryReward,
+  createCombatState,
+  stepCombat,
+  WANDER_ENCOUNTER_CHANCE,
+  WANDER_ENCOUNTER_MIN_DANGER,
+  type CombatAction,
+} from './combat';
+import type { Character, CombatState, DiceRoll, Effect, EventOption, EventTemplate, GameState, LogEntry, WorldTile } from './types';
 
 export const SAVE_VERSION_LOCAL = SAVE_VERSION;
 
@@ -42,8 +53,18 @@ function cloneState(s: GameState): GameState {
       spiritRoot: { ...s.character.spiritRoot },
       techniques: [...s.character.techniques],
       treasures: [...s.character.treasures],
+      pills: { ...(s.character.pills ?? {}) },
       flags: { ...s.character.flags },
     },
+    pendingCombat: s.pendingCombat
+      ? {
+          ...s.pendingCombat,
+          player: { ...s.pendingCombat.player, techniques: [...s.pendingCombat.player.techniques], treasures: [...s.pendingCombat.player.treasures] },
+          enemy: { ...s.pendingCombat.enemy, techniques: [...s.pendingCombat.enemy.techniques], treasures: [...s.pendingCombat.enemy.treasures] },
+          log: [...s.pendingCombat.log],
+          source: s.pendingCombat.source ? { ...s.pendingCombat.source } : undefined,
+        }
+      : null,
     usedTemplates: [...s.usedTemplates],
     templateLastTurn: { ...s.templateLastTurn },
     recentEvents: [...(s.recentEvents ?? [])],
@@ -119,6 +140,7 @@ export function startGame(seed: number, counter: number, draft: CharacterDraft):
     recentEvents: [],
     calmStreak: 0,
     lastEventTurn: 0,
+    pendingCombat: null,
   };
   addLog(state, `${character.name}，${character.origin}出身，${character.spiritRoot.name}。十六岁这年，你踏上了问仙之路。`, 'system');
   return state;
@@ -132,9 +154,10 @@ export function currentTile(state: GameState): WorldTile | undefined {
 /** 修炼效率（含灵根、悟性、心境、所在地灵气） */
 export function cultivationRate(state: GameState): number {
   const c = state.character;
+  const attrs = effectiveAttributes(c);
   const root = c.spiritRoot.speed;
-  const comp = 0.8 + c.attributes.comprehension / 250; // 0.8 - 1.2
-  const mood = 0.8 + c.attributes.mood / 250;
+  const comp = 0.8 + attrs.comprehension / 250; // 0.8 - 1.2
+  const mood = 0.8 + attrs.mood / 250;
   const demon = 1 - c.heartDemon / 250;
   const qi = tileQiMultiplier(currentTile(state));
   return Math.max(0.2, root * comp * mood * demon * qi);
@@ -142,7 +165,7 @@ export function cultivationRate(state: GameState): number {
 
 /** 移动到相邻地格：耗 1 精力；不合法或精力不足时原样返回 */
 export function moveTo(state: GameState, tileId: number): GameState {
-  if (state.dead || state.phase === 'event' || state.phase === 'dead') return state;
+  if (state.dead || state.phase === 'event' || state.phase === 'combat' || state.phase === 'dead') return state;
   if (state.energy < ENERGY_COST.wander) return state;
   if (!isAdjacent(state.world ?? [], state.pos, tileId)) return state;
   const s = cloneState(state);
@@ -164,8 +187,9 @@ export function breakthroughChance(state: GameState): number {
   const c = state.character;
   const realm = getRealm(c.realmId);
   if (c.realmId >= 9) return 0;
-  const extra = (c.spiritRoot.breakthroughBonus ?? 0) + (c.attributes.physique - 50) * 0.1;
-  return breakthroughSuccessChance(realm.breakthroughBase, 0, c.attributes.mood, c.heartDemon, extra);
+  const attrs = effectiveAttributes(c);
+  const extra = (c.spiritRoot.breakthroughBonus ?? 0) + (attrs.physique - 50) * 0.1 + breakthroughBonusOf(c);
+  return breakthroughSuccessChance(realm.breakthroughBase, 0, attrs.mood, c.heartDemon, extra);
 }
 
 export function canBreakthrough(state: GameState): boolean {
@@ -216,9 +240,21 @@ function applyEffect(state: GameState, eff: Effect | undefined, lines: string[])
   if (eff.karma) c.karma += eff.karma;
   if (eff.hp) c.hp = Math.max(0, Math.min(c.maxHp, c.hp + eff.hp));
   if (eff.maxHp) c.maxHp = Math.max(10, c.maxHp + eff.maxHp);
-  if (eff.learnTechnique && !c.techniques.includes(eff.learnTechnique)) c.techniques.push(eff.learnTechnique);
-  if (eff.gainTreasure && !c.treasures.includes(eff.gainTreasure)) c.treasures.push(eff.gainTreasure);
-  if (eff.gainBeast) c.spiritBeast = eff.gainBeast;
+  if (eff.learnTechnique) {
+    if (grantTechnique(c, eff.learnTechnique)) {
+      lines.push(`习得法诀【${TECHNIQUE_BY_ID[eff.learnTechnique]?.name ?? eff.learnTechnique}】。`);
+    }
+  }
+  if (eff.gainTreasure) {
+    if (grantTreasure(c, eff.gainTreasure)) {
+      lines.push(`获得灵宝【${TREASURE_BY_ID[eff.gainTreasure]?.name ?? eff.gainTreasure}】。`);
+    }
+  }
+  if (eff.gainBeast) {
+    if (grantBeast(c, eff.gainBeast)) {
+      lines.push(`收服灵兽【${BEAST_BY_ID[eff.gainBeast]?.name ?? eff.gainBeast}】。`);
+    }
+  }
   if (eff.flag) c.flags[eff.flag.key] = eff.flag.value;
   if (eff.death) {
     state.dead = true;
@@ -272,7 +308,7 @@ export function advanceMonth(state: GameState): boolean {
 
 /** 社交行动：耗 1 精力，作用于指定 NPC */
 export function socialize(state: GameState, npcId: number, action: SocialAction): GameState {
-  if (state.dead || state.phase === 'event' || state.phase === 'dead') return state;
+  if (state.dead || state.phase === 'event' || state.phase === 'combat' || state.phase === 'dead') return state;
   if (state.energy < 1) return state;
   const s = cloneState(state);
   let rng = takeRng(s);
@@ -289,7 +325,7 @@ export function socialize(state: GameState, npcId: number, action: SocialAction)
 
 /** 结束本月：直接推进到下一个月（未用精力可结转，上限 5） */
 export function endMonth(state: GameState): GameState {
-  if (state.dead || state.phase === 'event' || state.phase === 'dead') return state;
+  if (state.dead || state.phase === 'event' || state.phase === 'combat' || state.phase === 'dead') return state;
   const s = cloneState(state);
   advanceMonth(s);
   return s;
@@ -297,7 +333,7 @@ export function endMonth(state: GameState): GameState {
 
 /** 玩家行动：修炼 / 静养 / 游历（抽事件） / 突破。每次耗 1 精力，精力耗尽自动过月。 */
 export function doAction(state: GameState, action: TurnAction): GameState {
-  if (state.dead || state.phase === 'event' || state.phase === 'dead') return state;
+  if (state.dead || state.phase === 'event' || state.phase === 'combat' || state.phase === 'dead') return state;
   const cost = ENERGY_COST[action];
   if (state.energy < cost) return state;
   const s = cloneState(state);
@@ -343,6 +379,22 @@ export function doAction(state: GameState, action: TurnAction): GameState {
   if (picked) rng = picked.next;
   putRng(s, rng);
   if (!picked) {
+    // 未触发事件：危险地格有 12% 概率遭遇战
+    const tile = currentTile(s);
+    if (tile && tile.danger >= WANDER_ENCOUNTER_MIN_DANGER) {
+      const enc = rollD100(rng);
+      rng = enc.next;
+      putRng(s, rng);
+      if (enc.value <= Math.round(WANDER_ENCOUNTER_CHANCE * 100)) {
+        const pool = ENEMY_TEMPLATES.filter((e) => tile.danger >= 3 || e.kind !== 'cultivator');
+        const pickRoll = rollD100(rng);
+        rng = pickRoll.next;
+        putRng(s, rng);
+        const enemy = pool[(pickRoll.value - 1) % pool.length];
+        startCombatInternal(s, enemy.id, { type: 'wander' }, { realmOffset: tile.danger >= 3 ? 1 : 0, kind: enemy.kind });
+        return s;
+      }
+    }
     addLog(s, '外出游历一月，山野如常，未见奇事。', 'system');
     checkDeath(s);
     autoAdvanceIfExhausted(s);
@@ -365,7 +417,7 @@ function autoAdvanceIfExhausted(s: GameState): void {
  * 修为满当前境界、寿元耗尽或死亡时提前出关。
  */
 export function retreat(state: GameState, years: number): GameState {
-  if (state.dead || state.phase === 'event' || state.phase === 'dead') return state;
+  if (state.dead || state.phase === 'event' || state.phase === 'combat' || state.phase === 'dead') return state;
   if (!Number.isFinite(years) || years < 1) return state;
   const s = cloneState(state);
   const c = s.character;
@@ -419,9 +471,21 @@ export function resolveEventOption(state: GameState, optionId: string): GameStat
   // 立即代价
   applyEffect(s, option.cost, lines);
 
+  // 战斗选项：先结算代价，再进入战斗；胜负效果在战斗结束时应用
+  if (option.combat) {
+    putRng(s, rng);
+    startCombatInternal(
+      s,
+      option.combat.enemy,
+      { type: 'event', templateId: template.id, optionId: option.id },
+      { realmOffset: option.combat.realmOffset ?? 0, kind: option.combat.kind, attackScale: option.combat.attackScale },
+    );
+    return s;
+  }
+
   let roll: DiceRoll | null = null;
   if (option.check) {
-    const attrValue = s.character.attributes[option.check.attr];
+    const attrValue = effectiveAttributes(s.character)[option.check.attr];
     const r = performCheck(rng, option.check, attrValue, 0);
     roll = r.roll;
     rng = r.next;
@@ -464,6 +528,8 @@ function attemptBreakthroughInternal(s: GameState): GameState {
   const d = rollD100(rng);
   rng = d.next;
   const success = d.value <= Math.round(chance * 100);
+  // 破境丹：突破后消耗
+  if (c.flags['pill_breakthrough_bonus']) delete c.flags['pill_breakthrough_bonus'];
 
   const lifespanBefore = c.lifespan;
   if (success) {
@@ -493,7 +559,7 @@ function attemptBreakthroughInternal(s: GameState): GameState {
 
 /** 尝试突破（公开接口：耗 1 精力，精力耗尽自动过月） */
 export function attemptBreakthrough(state: GameState): GameState {
-  if (state.dead || state.phase === 'event' || state.phase === 'dead') return state;
+  if (state.dead || state.phase === 'event' || state.phase === 'combat' || state.phase === 'dead') return state;
   if (!canBreakthrough(state)) return state;
   if (state.energy < ENERGY_COST.breakthrough) return state;
   const s = cloneState(state);
@@ -518,6 +584,141 @@ export function dismissResolution(state: GameState): GameState {
   const s = cloneState(state);
   s.lastResolution = null;
   return s;
+}
+
+// ── 战斗集成 ──────────────────────────────────────────────
+
+/** 开始一场战斗（内部：不扣精力，不改 phase 以外的东西） */
+function startCombatInternal(
+  s: GameState,
+  enemyTemplateId: string,
+  source: NonNullable<CombatState['source']>,
+  opts: { realmOffset?: number; kind?: CombatState['enemyKind']; attackScale?: number } = {},
+): void {
+  const cs = createCombatState(s, enemyTemplateId, {
+    realmOffset: opts.realmOffset ?? 0,
+    attackScale: opts.attackScale,
+    source,
+    enemyKind: opts.kind,
+  });
+  s.pendingCombat = cs;
+  s.phase = 'combat';
+  addLog(s, `遭遇${cs.enemy.name}，战斗开始。`, 'combat');
+}
+
+/** 由事件选项进入战斗时保留的选项上下文 */
+function finishCombat(s: GameState, outcome: 'won' | 'lost' | 'fled'): void {
+  const cs = s.pendingCombat;
+  if (!cs) return;
+  const c = s.character;
+  cs.finished = true;
+  cs.playerWon = outcome === 'won';
+  const lines: string[] = [];
+  const title = cs.enemy.name;
+
+  // 气血同步回角色
+  c.hp = Math.max(0, Math.min(c.maxHp, cs.player.hp));
+
+  if (outcome === 'won') {
+    const reward = combatVictoryReward(s, cs);
+    const need = getRealm(c.realmId).cultivationNeeded;
+    c.cultivation = Math.min(need, c.cultivation + reward.cultivation);
+    c.spiritStones += reward.stones;
+    s.stats.combats += 1;
+    lines.push(`击败${cs.enemy.name}：修为 +${reward.cultivation}，灵石 +${reward.stones}。`);
+  } else if (outcome === 'lost') {
+    const pen = combatDefeatPenalty(s, cs);
+    c.hp = 1;
+    c.cultivation = Math.max(0, c.cultivation - pen.cultivationLoss);
+    c.spiritStones = Math.max(0, c.spiritStones - pen.stonesLoss);
+    lines.push(`败于${cs.enemy.name}：气血仅余 1，修为 -${pen.cultivationLoss}，灵石 -${pen.stonesLoss}。`);
+    if (pen.lethal) {
+      s.dead = true;
+      s.deathReason = `死于${cs.enemy.name}之手`;
+      lines.push(`你重伤不治，${s.deathReason}。`);
+    }
+  } else {
+    lines.push(`从${cs.enemy.name}手下脱身，未分胜负。`);
+  }
+
+  // 事件战斗：应用选项的胜负效果并补记事件统计
+  const src = cs.source;
+  if (src && src.type === 'event') {
+    const tpl = getTemplate(src.templateId);
+    const opt = tpl?.options.find((o) => o.id === src.optionId);
+    if (tpl && opt) {
+      if (outcome === 'won') applyEffect(s, opt.success, lines);
+      else if (outcome === 'lost') applyEffect(s, opt.failure, lines);
+      else applyEffect(s, opt.failure, lines);
+      s.stats.eventsResolved += 1;
+      s.templateLastTurn[tpl.id] = s.turn;
+      if (tpl.once) s.usedTemplates.push(tpl.id);
+      registerEventOutcome(s, tpl);
+      addLog(s, `【${tpl.title}】${opt.label}：${lines.join(' ')}`, 'event');
+    }
+  } else {
+    addLog(s, `【${title}】${lines.join(' ')}`, 'combat');
+  }
+
+  // 战败后至少保留 1 点气血（除非判定致死）
+  if (outcome === 'lost' && !s.dead) c.hp = Math.max(1, Math.min(c.maxHp, c.hp));
+
+  s.pendingCombat = null;
+  s.phase = 'playing';
+  s.lastResolution = { title: outcome === 'won' ? `战 胜 · ${title}` : outcome === 'lost' ? `败 北 · ${title}` : `脱 身 · ${title}`, lines, roll: null };
+  checkDeath(s);
+}
+
+/** 玩家在战斗中选择一个行动 */
+export function combatPlayerAction(state: GameState, action: CombatAction): GameState {
+  if (state.phase !== 'combat' || !state.pendingCombat) return state;
+  const s = cloneState(state);
+  const cs = s.pendingCombat!;
+  let rng = takeRng(s);
+  const res = stepCombat(cs, action, s.character, rng);
+  rng = res.rng;
+  putRng(s, rng);
+  if (res.outcome === 'ongoing') {
+    return s;
+  }
+  finishCombat(s, res.outcome);
+  return s;
+}
+
+/** 一键自动战斗（模拟与测试用：优先法诀，其次攻击，残血用回春丹） */
+export function autoCombat(state: GameState): GameState {
+  if (state.phase !== 'combat' || !state.pendingCombat) return state;
+  let s = state;
+  let guard = 0;
+  while (s.phase === 'combat' && s.pendingCombat && guard < 200) {
+    guard++;
+    const cs = s.pendingCombat;
+    const c = s.character;
+    let action: CombatAction = { type: 'attack' };
+    if (cs.player.hp <= cs.player.maxHp * 0.3 && (c.pills['pill_heal'] ?? 0) > 0) {
+      action = { type: 'pill', pillId: 'pill_heal' };
+    } else {
+      const tech = cs.player.techniques
+        .map((id) => TECHNIQUE_BY_ID[id])
+        .find((t) => t?.combatEffect && cs.player.mana >= t.combatEffect.manaCost);
+      if (tech) action = { type: 'technique', techniqueId: tech.id };
+    }
+    s = combatPlayerAction(s, action);
+  }
+  return s;
+}
+
+/** 坊市购买（包装 items.buyEntry，供 UI/模拟调用） */
+export function buyFromShop(state: GameState, entryId: string): GameState {
+  const entry = shopEntries().find((e) => e.id === entryId);
+  if (!entry) return state;
+  return buyShopEntry(state, entry);
+}
+
+/** 平时服丹 */
+export function takePill(state: GameState, pillId: string): GameState {
+  if (state.dead || state.phase === 'event' || state.phase === 'combat' || state.phase === 'dead') return state;
+  return useDailyPill(state, pillId);
 }
 
 /** 死亡后进入下一世：保留少量传承 */

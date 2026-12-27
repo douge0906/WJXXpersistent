@@ -1,5 +1,24 @@
 # 进度台账 · 万劫问仙
 
+## 2026-12-28 · 会话 6（P5 构筑与战斗）
+
+### 已完成
+- 物品体系：`src/content/items.ts`（法诀 8 / 灵宝 8 / 灵兽 6 / 丹药 6 / 敌人模板 4）、`src/core/items.ts`（属性汇总/坊市购买/服丹）、`character.pills`。
+- 回合制战斗：`src/core/combat.ts`（攻击/防御/法诀/丹药/逃跑、命中/暴击/伤害公式、灵兽护主、胜利奖励与失败惩罚、`autoCombatStep`）、`GameState.pendingCombat` 与 `phase='combat'`、4 个带战斗选项的事件模板、游历遭遇战。
+- 存档 v6：`SAVE_VERSION = 6`、`SAVE_KEY = 'wanjie-save-v6'`，`migrateV5` 补物品与战斗字段，兼容读取 v5 旧键。
+- UI：`GameScene` 行囊面板（法诀/灵宝/灵兽/丹药列表+服用）、坊市面板（法诀/灵宝/灵兽/丹药四页签+购买）、战斗面板（攻击/防御/逃跑/法诀/丹药/战报）、左栏常驻「行囊/坊市」按钮；右栏见闻改为显示 12 条避免溢出。
+- 数值修复：灵兽气运重复计数（`beast_fox`/`beast_qilin` 只保留被动气运）、战斗胜利修为奖励 3%、战斗失败未致死时气血钳到 1。
+- 测试：`tests/items.test.ts`（11 项）、`tests/combat.test.ts`（18 项），全量 107/107 通过。
+- E2E：新增 `scripts/e2e_combat.mjs`（坊市购买回春丹→行囊查看→遇战斗→攻击至结束→战报），截图 `06_shop.png`/`06b_shop_pill.png`/`07_bag.png`/`08_combat.png`/`08b_combat_result.png`。
+- 模拟：300 局 balanced 筑基 84% / 结丹 36% / 元婴 18% / 化神 4%，20 回合重复率 8.1%；100 局 styles 三流派 avgRealm 2.92 / 3.55 / 2.56，极差 0.99 < 2。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 107/107；`npm run build` 成功（dist 1.317MB / gzip 370.6KB）。
+- `npm run e2e`、`npm run e2e:social`、`npm run e2e:combat` 全部通过；截图审阅通过。
+
+### 下一步（P6 宗门与势力）
+- 先写 `docs/plans/P6-sect.md`（加入/贡献/晋升/任务/大比、势力演化），再按计划开工。
+
 ## 2026-12-28 · 会话 5（P4 事件导演与内容收尾）
 
 ### 已完成

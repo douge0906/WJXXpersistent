@@ -138,8 +138,8 @@ describe('storyteller · 内容约束与存档', () => {
     }
   });
 
-  it('存档版本为 v5，v4 存档可迁移补全导演字段', () => {
-    expect(SAVE_VERSION).toBe(5);
+  it('存档版本不低于 v5，v4 存档可迁移补全导演字段', () => {
+    expect(SAVE_VERSION).toBeGreaterThanOrEqual(5);
     const s = freshGame();
     s.tension = 42;
     s.lastSeverity = 'storm';

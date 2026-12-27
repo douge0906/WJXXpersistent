@@ -82,6 +82,8 @@ export interface Character {
   treasures: string[];
   /** 灵兽 id */
   spiritBeast: string | null;
+  /** 丹药持有：丹药 id -> 数量 */
+  pills: Record<string, number>;
   /** 宗门 id */
   sectId: string | null;
   /** 宗门贡献 */
@@ -169,6 +171,15 @@ export interface EventOption {
     minStones?: number;
     minAttr?: Partial<Attributes>;
     flag?: string;
+  };
+  /** 选择后进入战斗：胜利应用 success，失败应用 failure */
+  combat?: {
+    enemy: string;
+    /** 敌人境界相对玩家的偏移（默认 0） */
+    realmOffset?: number;
+    kind?: 'beast' | 'rogue' | 'cultivator';
+    /** 敌人基础攻击倍率（默认 1） */
+    attackScale?: number;
   };
 }
 
@@ -288,7 +299,7 @@ export interface KarmaEntry {
   failed?: boolean;
 }
 
-export type GamePhase = 'title' | 'playing' | 'event' | 'result' | 'dead';
+export type GamePhase = 'title' | 'playing' | 'event' | 'result' | 'combat' | 'dead';
 
 export interface GameState {
   version: number;
@@ -354,6 +365,8 @@ export interface GameState {
   calmStreak: number;
   /** 事件导演：上次事件发生的回合（平静保底用） */
   lastEventTurn: number;
+  /** 进行中的战斗（无战斗时为 null） */
+  pendingCombat: CombatState | null;
 }
 
 export interface GameSettings {
@@ -386,6 +399,22 @@ export interface CombatState {
   log: string[];
   finished: boolean;
   playerWon: boolean;
+  /** 玩家本回合是否处于防御姿态（受伤减半，结算后清零） */
+  defending?: boolean;
+  /** 玩家护盾值（抵挡伤害，回合末衰减） */
+  shield?: number;
+  /** 敌方护盾值 */
+  enemyShield?: number;
+  /** 灵兽护主是否已触发 */
+  beastShieldUsed?: boolean;
+  /** 敌人来源（遭遇战 / 事件） */
+  enemyKind?: 'beast' | 'rogue' | 'cultivator';
+  /** 事件战斗上下文：胜利/失败后应用的效果 id（由引擎解析） */
+  source?: { type: 'event'; templateId: string; optionId: string } | { type: 'wander' };
+  /** 失败惩罚基准（记录进入战斗前的气血） */
+  hpBefore?: number;
+  /** 敌人境界相对玩家的偏移（胜利奖励与失败致死判定用） */
+  enemyRealmOffset?: number;
 }
 
 export interface Technique {
@@ -423,11 +452,15 @@ export interface SpiritBeast {
   id: string;
   name: string;
   description: string;
+  /** 品阶（坊市门槛/价格用） */
+  grade?: '凡' | '黄' | '玄' | '地' | '天';
   passive?: Partial<Attributes>;
   /** 每场战斗一次：抵挡致命伤 */
   shieldOnce?: boolean;
   /** 事件加值 */
   luckBonus?: number;
+  /** 突破成功率加成（百分点） */
+  breakthroughBonus?: number;
 }
 
 export interface Sect {

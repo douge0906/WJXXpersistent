@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "simulate": "node scripts/run-simulate.mjs",
     "e2e": "node scripts/e2e_smoke.mjs",
-    "e2e:social": "node scripts/e2e_social.mjs"
+    "e2e:social": "node scripts/e2e_social.mjs",
+    "e2e:combat": "node scripts/e2e_combat.mjs"
   },
   "dependencies": {
     "@fontsource/fusion-pixel-12px-proportional-sc": "^6.0.0",

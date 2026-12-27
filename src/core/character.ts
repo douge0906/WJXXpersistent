@@ -98,6 +98,7 @@ export function createCharacter(draft: CharacterDraft): Character {
     techniques: [],
     treasures: [],
     spiritBeast: null,
+    pills: {},
     sectId: null,
     sectContribution: 0,
     sectRank: 0,

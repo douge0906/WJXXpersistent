@@ -1,4 +1,4 @@
-// E2E 冒烟：启动 vite 预览，走 标题 -> 角色创建 -> 游戏行动 -> 事件选择 -> 存档读档，截图留证
+// E2E 冒烟：启动 vite 预览，走 标题 -> 角色创建 -> 游戏行动 -> 事件选择 -> 闭关 -> 截图留证
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -29,6 +29,7 @@ function startServer() {
 
 const server = await startServer();
 const errors = [];
+const getState = (page) => page.evaluate(() => window.__wanjie?.state ?? null);
 try {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -40,7 +41,7 @@ try {
   await page.waitForTimeout(800);
   await page.screenshot({ path: resolve(outDir, '01_title.png') });
 
-  // 点击“开启新的一世”（画布坐标 480,410；中间 640,410 是禁用的“续上前尘”）
+  // 点击“开启新的一世”（画布坐标 480,410）
   await page.mouse.click(480, 410);
   await page.waitForTimeout(600);
   await page.screenshot({ path: resolve(outDir, '02_character.png') });
@@ -50,16 +51,46 @@ try {
   await page.waitForTimeout(600);
   await page.screenshot({ path: resolve(outDir, '03_game_idle.png') });
 
-  // 连续点击“外出游历”直到出现事件卡（按钮在 264+100+2*190=744,660）
-  for (let i = 0; i < 25; i++) {
-    await page.mouse.click(744, 660);
-    await page.waitForTimeout(150);
-    const txt = await page.evaluate(() => document.body.innerText);
-    // Phaser 画布不暴露文字，改看截图大小无法判断；改为点击后检查是否有事件选项可点（不依赖文本）
-    // 简化：点击 2 次后截图
-    if (i === 2) await page.screenshot({ path: resolve(outDir, '04_game_progress.png') });
+  const s0 = await getState(page);
+  if (!s0) throw new Error('未读到游戏状态钩子');
+  if (s0.month !== 1 || s0.energy !== 3) throw new Error(`开局月/精力异常: ${JSON.stringify({ month: s0.month, energy: s0.energy })}`);
+
+  // 打坐修炼（344,632）：耗 1 精力、修为上升
+  await page.mouse.click(344, 632);
+  await page.waitForTimeout(250);
+  const s1 = await getState(page);
+  if (s1.energy !== 2) throw new Error(`修炼后精力应为 2，实际 ${s1.energy}`);
+  if (!(s1.character.cultivation > s0.character.cultivation)) throw new Error('修炼后修为未上升');
+
+  // 反复游历直到出现事件（704,632；精力尽则结束本月 884,684）
+  let s2 = s1;
+  for (let i = 0; i < 40 && s2.phase !== 'event' && !s2.dead; i++) {
+    if (s2.energy <= 0) {
+      await page.mouse.click(884, 684);
+    } else {
+      await page.mouse.click(704, 632);
+    }
+    await page.waitForTimeout(160);
+    s2 = await getState(page);
   }
-  await page.screenshot({ path: resolve(outDir, '05_game_after_wanders.png') });
+  if (s2.phase !== 'event') throw new Error('40 次游历内未触发事件');
+  await page.screenshot({ path: resolve(outDir, '04_game_event.png') });
+
+  // 点击事件第一个选项（624,256）
+  await page.mouse.click(624, 256);
+  await page.waitForTimeout(300);
+  const s3 = await getState(page);
+  if (s3.phase !== 'playing') throw new Error(`事件结算后应回到 playing，实际 ${s3.phase}`);
+
+  // 闭关 1 年（344,684）：月份/修为应推进（修为满则提前出关，未必跨年）
+  const yearBefore = s3.year;
+  const cultBefore = s3.character.cultivation;
+  await page.mouse.click(344, 684);
+  await page.waitForTimeout(400);
+  const s4 = await getState(page);
+  if (!(s4.year > yearBefore)) throw new Error(`闭关后时间未推进: year ${yearBefore} -> ${s4.year}`);
+  if (!(s4.character.cultivation > cultBefore || s4.breakthroughFlash)) throw new Error('闭关后修为未增长');
+  await page.screenshot({ path: resolve(outDir, '05_game_progress.png') });
 
   await browser.close();
 } finally {
@@ -71,4 +102,4 @@ if (errors.length) {
   for (const e of errors) console.log(' - ' + e);
   process.exit(1);
 }
-console.log('E2E smoke OK（截图已保存到 docs/screenshots/）');
+console.log('E2E smoke OK（月历/精力/事件/闭关 断言通过，截图已保存到 docs/screenshots/）');

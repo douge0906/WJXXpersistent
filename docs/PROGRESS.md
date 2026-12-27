@@ -1,5 +1,24 @@
 # 进度台账 · 万劫问仙
 
+
+## 2026-12-28 · 会话 2（P1 收尾）
+
+### 已完成
+- P1 代码实现（未提交）：月历/精力/闭关/存档 v2 迁移/像素字体/新场景（23 文件改动）。
+- 修复中文换行：`src/ui/widgets.ts` 新增 `cjkWordWrap` 回调（按 Canvas 测宽逐字折行、英文串不拆、行首禁则）与 `wrapStyle(width)`；`GameScene.ts` 7 处、`widgets.ts` 1 处 `wordWrap` 全部替换。
+- 字体加载：`src/main.ts` 启动前等待 `document.fonts.ready`（最多 1.5s 超时兜底）。
+- 文档：`docs/ROADMAP.md` 重写为 P0–P9 版本，与 `MASTERPLAN.md` 对齐。
+
+### 验证
+- `npx tsc --noEmit` 通过。
+- `npx vitest run` 26/26 通过。
+- `npm run build` 成功（dist 1.25MB / gzip 348KB）。
+- `npm run e2e` 通过；`docs/screenshots/03_game_idle.png` 审阅：右栏日志换行正常、无「·」独占行。
+
+### 下一步
+- 跑 `npm run simulate` 200 局确认 P1 数值无回归 → 提交 P1 并打 tag `p1`。
+- 之后进入 P2：先在 ROADMAP 写清地图方案，再动手。
+
 ## 2026-12-28 · 会话 1（新工程）
 
 ### 已完成

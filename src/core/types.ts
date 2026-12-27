@@ -55,7 +55,10 @@ export interface Character {
   name: string;
   /** 出身 */
   origin: string;
+  /** 周岁（16 岁开局；每过 12 个月 +1） */
   age: number;
+  /** 当前岁内月份 0-11（0 = 满岁当月） */
+  month: number;
   realmId: number;
   /** 当前小境界（1 起） */
   stage: number;
@@ -194,6 +197,7 @@ export interface DiceRoll {
 
 export interface LogEntry {
   year: number;
+  month: number;
   age: number;
   text: string;
   kind: 'event' | 'system' | 'dice' | 'breakthrough' | 'death' | 'combat';
@@ -202,6 +206,8 @@ export interface LogEntry {
 export interface PendingEvent {
   templateId: string;
   year: number;
+  /** 触发时的月份（1-12） */
+  month?: number;
 }
 
 export type GamePhase = 'title' | 'playing' | 'event' | 'result' | 'dead';
@@ -212,14 +218,21 @@ export interface GameState {
   rngCounter: number;
   phase: GamePhase;
   character: Character;
+  /** 已过去的月份数（自开局起） */
   year: number;
+  /** 当前月 1-12（由 year 推出，冗余存一份便于展示） */
+  month: number;
+  /** 当前可用精力点 */
+  energy: number;
+  /** 本世累计闭关年数（统计用） */
+  retreatYears: number;
   /** 当前待选事件 */
   pendingEvent: PendingEvent | null;
   /** 已触发过的模板 id（用于 once） */
   usedTemplates: string[];
   /** 模板 -> 最近触发的回合序号（用于同事件冷却） */
   templateLastTurn: Record<string, number>;
-  /** 当前回合数（自开局起） */
+  /** 当前回合数（自开局起，= 已过月份数） */
   turn: number;
   /** 最近一次掷骰结果（供 UI 展示公示骰） */
   lastRoll: DiceRoll | null;

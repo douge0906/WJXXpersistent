@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { makeDraft, startGame } from '../core/engine';
 import type { CharacterDraft } from '../core/character';
 import { saveGame } from '../core/save';
-import { COLORS, HEX, FONT_STACK, GAME_WIDTH, GAME_HEIGHT } from './theme';
+import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT } from './theme';
 import { makeButton, drawPanel } from './widgets';
 import { drawNightScene } from './TitleScene';
 
@@ -31,14 +31,14 @@ export class CharacterScene extends Phaser.Scene {
 
     this.add.text(GAME_WIDTH / 2, 96, '命 格 初 定', {
       fontFamily: FONT_STACK,
-      fontSize: '40px',
+      fontSize: FONT_SIZE.lg,
       color: HEX.gold,
       fontStyle: 'bold',
     }).setOrigin(0.5);
 
     this.add.text(GAME_WIDTH / 2, 138, '凡入仙途者，先看灵根，再看心性。', {
       fontFamily: FONT_STACK,
-      fontSize: '15px',
+      fontSize: FONT_SIZE.sm,
       color: HEX.textDim,
     }).setOrigin(0.5);
 
@@ -46,7 +46,7 @@ export class CharacterScene extends Phaser.Scene {
 
     this.rootText = this.add.text(GAME_WIDTH / 2, 230, '', {
       fontFamily: FONT_STACK,
-      fontSize: '22px',
+      fontSize: FONT_SIZE.md,
       color: HEX.gold,
       align: 'center',
       lineSpacing: 10,
@@ -54,7 +54,7 @@ export class CharacterScene extends Phaser.Scene {
 
     this.attrText = this.add.text(GAME_WIDTH / 2, 330, '', {
       fontFamily: FONT_STACK,
-      fontSize: '18px',
+      fontSize: FONT_SIZE.sm,
       color: HEX.text,
       align: 'center',
       lineSpacing: 10,
@@ -72,7 +72,7 @@ export class CharacterScene extends Phaser.Scene {
 
     this.add.text(GAME_WIDTH / 2, 590, '灵根与出身决定起点，却决定不了结局。', {
       fontFamily: FONT_STACK,
-      fontSize: '13px',
+      fontSize: FONT_SIZE.sm,
       color: HEX.textDim,
     }).setOrigin(0.5);
 

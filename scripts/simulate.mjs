@@ -1,54 +1,99 @@
-// 模拟脚本：跑 N 局随机/策略玩家，统计存活、境界、事件、死亡原因，用于平衡调参
-import { makeDraft, startGame, doAction, resolveEventOption, canBreakthrough, reincarnate } from '../src/core/engine';
-import { getTemplate } from '../src/content/events';
-import { getRealm } from '../src/core/constants';
+// 模拟脚本：按月历 + 精力模型跑 N 局，支持多种策略，统计境界分布、终龄、事件数、死因
+import { makeDraft, startGame, doAction, endMonth, retreat, resolveEventOption, canBreakthrough, attemptBreakthrough } from '../src/core/engine.ts';
+import { getTemplate } from '../src/content/events.ts';
+import { getRealm } from '../src/core/constants.ts';
 
-function playOne(seed) {
+const pickOption = (s) => {
+  const tpl = getTemplate(s.pendingEvent.templateId);
+  const opts = tpl ? tpl.options : [];
+  const avail = opts.filter((o) => {
+    const req = o.requires;
+    if (!req) return true;
+    if (req.minStones !== undefined && s.character.spiritStones < req.minStones) return false;
+    if (req.minRealm !== undefined && s.character.realmId < req.minRealm) return false;
+    return true;
+  });
+  const pick = avail[Math.floor(Math.random() * avail.length)] || opts[0];
+  if (pick) return resolveEventOption(s, pick.id);
+  s.pendingEvent = null;
+  s.phase = 'playing';
+  return s;
+};
+
+/** 均衡：修炼与游历交替，心魔高就静养，不闭关 */
+function stepBalanced(s) {
+  if (s.energy <= 0) return endMonth(s);
+  if (canBreakthrough(s)) return attemptBreakthrough(s);
+  if (s.character.heartDemon >= 45) return doAction(s, 'rest');
+  const need = getRealm(s.character.realmId).cultivationNeeded;
+  // 修为超过 35% 后更愿意出门游历
+  if (s.character.cultivation >= need * 0.35 && Math.random() < 0.5) return doAction(s, 'wander');
+  return doAction(s, 'cultivate');
+}
+
+/** 苦修：几乎只修炼，修为过半后闭关快进，不游历 */
+function stepHermit(s) {
+  if (s.energy <= 0) { if (canBreakthrough(s)) return endMonth(s); const need = getRealm(s.character.realmId).cultivationNeeded; return s.character.cultivation >= need * 0.5 ? retreat(s, 1) : endMonth(s); }
+  if (canBreakthrough(s)) return attemptBreakthrough(s);
+  if (s.character.heartDemon >= 45) return doAction(s, 'rest');
+  if (s.energy > 0) return doAction(s, 'cultivate');
+  const need = getRealm(s.character.realmId).cultivationNeeded;
+  if (s.character.cultivation >= need * 0.5) return retreat(s, 1);
+  return endMonth(s);
+}
+
+/** 游历：优先游历攒奇遇，剩余精力修炼 */
+function stepWanderer(s) {
+  if (s.energy <= 0) return endMonth(s);
+  if (canBreakthrough(s)) return attemptBreakthrough(s);
+  if (s.character.heartDemon >= 45) return doAction(s, 'rest');
+  if (s.character.cultivation < getRealm(s.character.realmId).cultivationNeeded * 0.6) {
+    return Math.random() < 0.7 ? doAction(s, 'wander') : doAction(s, 'cultivate');
+  }
+  return doAction(s, 'cultivate');
+}
+
+const STRATEGIES = { balanced: stepBalanced, hermit: stepHermit, wanderer: stepWanderer };
+
+function playOne(seed, strategy) {
   const r = makeDraft(seed, 0);
   let s = startGame(seed, r.counter, r.draft);
+  const step = STRATEGIES[strategy];
   let guard = 0;
-  while (!s.dead && guard < 3000) {
+  while (!s.dead && guard < 300000) {
     guard++;
     if (s.phase === 'event' && s.pendingEvent) {
-      const tpl = getTemplate(s.pendingEvent.templateId);
-      const opts = tpl ? tpl.options : [];
-      const avail = opts.filter((o) => {
-        const req = o.requires;
-        if (!req) return true;
-        if (req.minStones !== undefined && s.character.spiritStones < req.minStones) return false;
-        if (req.minRealm !== undefined && s.character.realmId < req.minRealm) return false;
-        return true;
-      });
-      const pick = avail[Math.floor(Math.random() * avail.length)] || opts[0];
-      if (pick) s = resolveEventOption(s, pick.id);
-      else { s.pendingEvent = null; s.phase = 'playing'; }
+      s = pickOption(s);
       continue;
     }
-    if (canBreakthrough(s)) {
-      s = doAction(s, 'breakthrough');
-      continue;
-    }
-    // 策略：修为未满则闭关，心魔高则静养，其余游历
-    if (s.character.heartDemon >= 40) s = doAction(s, 'rest');
-    else if (s.character.cultivation >= getRealm(s.character.realmId).cultivationNeeded * 0.5) s = doAction(s, 'wander');
-    else s = doAction(s, 'cultivate');
+    s = step(s);
   }
   return s;
 }
 
+const order = ['凡人', '炼气', '筑基', '结丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫'];
 const N = Number(process.argv[2] ?? 200);
-const stats = { dead: 0, maxRealm: {}, reasons: {}, avgAge: 0, avgEvents: 0, avgTurns: 0, endings: {} };
+const strategy = process.argv[3] ?? 'balanced';
+
+const stats = { strategy, n: N, dead: 0, maxRealm: {}, reach: {}, reasons: {}, avgAge: 0, avgEvents: 0, avgMonths: 0, avgRetreat: 0 };
 for (let i = 0; i < N; i++) {
-  const s = playOne(1000 + i);
+  const s = playOne(1000 + i, strategy);
   if (s.dead) stats.dead++;
   const realm = getRealm(s.character.realmId).name;
   stats.maxRealm[realm] = (stats.maxRealm[realm] || 0) + 1;
   stats.reasons[s.deathReason] = (stats.reasons[s.deathReason] || 0) + 1;
   stats.avgAge += s.character.age;
   stats.avgEvents += s.stats.eventsResolved;
-  stats.avgTurns += s.turn;
+  stats.avgMonths += s.year;
+  stats.avgRetreat += s.retreatYears;
+}
+for (let i = 0; i < order.length; i++) {
+  let c = 0;
+  for (let j = i; j < order.length; j++) c += stats.maxRealm[order[j]] || 0;
+  if (c > 0) stats.reach[order[i]] = Math.round((c / N) * 100) + '%';
 }
 stats.avgAge = Math.round(stats.avgAge / N);
 stats.avgEvents = Math.round((stats.avgEvents / N) * 10) / 10;
-stats.avgTurns = Math.round(stats.avgTurns / N);
+stats.avgMonths = Math.round(stats.avgMonths / N);
+stats.avgRetreat = Math.round((stats.avgRetreat / N) * 10) / 10;
 console.log(JSON.stringify(stats, null, 2));

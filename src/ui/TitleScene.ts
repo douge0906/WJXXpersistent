@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { COLORS, HEX, FONT_STACK, GAME_WIDTH, GAME_HEIGHT } from './theme';
+import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT } from './theme';
 import { loadGame, hasSave as hasSavedGame } from '../core/save';
 
 /** 绘制背景像素场景：夜空、星辰、云、远山、楼阁、松树 */
@@ -100,7 +100,7 @@ export class TitleScene extends Phaser.Scene {
 
     this.add.text(GAME_WIDTH / 2, 300, '万劫问仙', {
       fontFamily: FONT_STACK,
-      fontSize: '76px',
+      fontSize: FONT_SIZE.title,
       color: HEX.gold,
       fontStyle: 'bold',
       stroke: '#3a2a0a',
@@ -109,7 +109,7 @@ export class TitleScene extends Phaser.Scene {
 
     this.add.text(GAME_WIDTH / 2, 360, '一念起，万劫生。像素修仙模拟', {
       fontFamily: FONT_STACK,
-      fontSize: '18px',
+      fontSize: FONT_SIZE.md,
       color: HEX.textDim,
     }).setOrigin(0.5);
 
@@ -122,7 +122,7 @@ export class TitleScene extends Phaser.Scene {
       const bg = this.add.rectangle(x, y, 140, 44, 0x0d1526).setStrokeStyle(2, COLORS.gold);
       const txt = this.add.text(x, y, label, {
         fontFamily: FONT_STACK,
-        fontSize: '17px',
+        fontSize: FONT_SIZE.sm,
         color: HEX.gold,
       }).setOrigin(0.5);
       if (disabled) {
@@ -145,7 +145,7 @@ export class TitleScene extends Phaser.Scene {
 
     this.add.text(GAME_WIDTH / 2, 445, '规则层确定性演算 · AI 只提案不直接改命 · 全程账本可校验', {
       fontFamily: FONT_STACK,
-      fontSize: '13px',
+      fontSize: FONT_SIZE.sm,
       color: HEX.textDim,
     }).setOrigin(0.5);
   }

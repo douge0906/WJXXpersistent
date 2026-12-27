@@ -1,4 +1,4 @@
-import { SAVE_KEY, SETTINGS_KEY, SAVE_VERSION } from './constants';
+import { SAVE_KEY, SETTINGS_KEY, SAVE_VERSION, ENERGY_PER_MONTH, getRealm } from './constants';
 import type { GameSettings, GameState } from './types';
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -19,14 +19,44 @@ export function serializeSave(state: GameState): string {
   return JSON.stringify(env);
 }
 
+/** 把 v1 存档（1 回合 = 1 年）迁移到 v2（1 回合 = 1 月） */
+export function migrateV1(old: any): GameState {
+  const c = old.character ?? {};
+  const oldRealm = getRealm(c.realmId ?? 0);
+  // v1 修为上限是 100，按比例折算到新境界需求
+  const ratio = Math.max(0, Math.min(1, (c.cultivation ?? 0) / 100));
+  const newCultivation = Math.floor(ratio * oldRealm.cultivationNeeded);
+  const yearMonths = (old.year ?? 0) * 12;
+  return {
+    ...old,
+    version: SAVE_VERSION,
+    year: yearMonths,
+    month: (yearMonths % 12) + 1,
+    energy: ENERGY_PER_MONTH,
+    retreatYears: 0,
+    character: {
+      ...c,
+      month: yearMonths % 12,
+      cultivation: newCultivation,
+    },
+    templateLastTurn: {},
+    logs: [],
+  } as GameState;
+}
+
 export function parseSave(raw: string): GameState | null {
   try {
     const env = JSON.parse(raw) as SaveEnvelope;
     if (!env || typeof env !== 'object' || !env.state) return null;
-    if (env.version !== SAVE_VERSION) return null;
-    const s = env.state;
+    const s = env.state as any;
     if (!s.character || typeof s.seed !== 'number') return null;
-    return s;
+    if (env.version === 1) return migrateV1(s);
+    if (env.version !== SAVE_VERSION) return null;
+    if (typeof s.month !== 'number') s.month = ((s.year ?? 0) % 12) + 1;
+    if (typeof s.energy !== 'number') s.energy = ENERGY_PER_MONTH;
+    if (typeof s.retreatYears !== 'number') s.retreatYears = 0;
+    if (typeof s.character.month !== 'number') s.character.month = (s.month - 1) % 12;
+    return s as GameState;
   } catch {
     return null;
   }
@@ -58,8 +88,17 @@ export function loadGame(): GameState | null {
   if (!st) return null;
   try {
     const raw = st.getItem(SAVE_KEY);
-    if (!raw) return null;
-    return parseSave(raw);
+    if (raw) {
+      const s = parseSave(raw);
+      if (s) return s;
+    }
+    // 兼容 v1 旧键
+    const legacyRaw = st.getItem('wanjie-save-v1');
+    if (legacyRaw) {
+      const legacy = parseSave(legacyRaw);
+      if (legacy) return legacy;
+    }
+    return null;
   } catch {
     return null;
   }

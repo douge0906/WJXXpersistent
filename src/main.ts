@@ -3,6 +3,7 @@ import { TitleScene } from './ui/TitleScene';
 import { CharacterScene } from './ui/CharacterScene';
 import { GameScene } from './ui/GameScene';
 import { GAME_WIDTH, GAME_HEIGHT } from './ui/theme';
+import '@fontsource/fusion-pixel-12px-proportional-sc/400.css';
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -17,4 +18,13 @@ const config: Phaser.Types.Core.GameConfig = {
   scene: [TitleScene, CharacterScene, GameScene],
 };
 
-new Phaser.Game(config);
+async function boot(): Promise<void> {
+  // 等像素字体就绪，避免首屏用回退字体测量导致排版错位
+  const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
+  if (fonts?.ready) {
+    await Promise.race([fonts.ready, new Promise((r) => setTimeout(r, 1500))]);
+  }
+  new Phaser.Game(config);
+}
+
+void boot();

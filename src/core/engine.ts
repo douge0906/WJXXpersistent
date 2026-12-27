@@ -1,10 +1,23 @@
 import { EVENT_TEMPLATES, getTemplate } from '../content/events';
-import { breakthroughSuccessChance, getRealm, HEART_DEMON_DEATH_THRESHOLD, HEART_DEMON_EVENT_THRESHOLD } from './constants';
+import {
+  breakthroughSuccessChance,
+  CULTIVATE_BASE,
+  ENERGY_COST,
+  ENERGY_MAX,
+  ENERGY_PER_MONTH,
+  getRealm,
+  HEART_DEMON_DEATH_THRESHOLD,
+  HEART_DEMON_EVENT_THRESHOLD,
+  MONTHS_PER_YEAR,
+  RETREAT_EFFICIENCY,
+  SAVE_VERSION,
+  WANDER_EVENT_CHANCE,
+} from './constants';
 import { createCharacter, rollCharacter, type CharacterDraft } from './character';
 import { performCheck, randInt, rollD100, weightedPick, type RngState } from './rng';
 import type { Character, DiceRoll, Effect, EventOption, EventTemplate, GameState, LogEntry } from './types';
 
-export const SAVE_VERSION_LOCAL = 1;
+export const SAVE_VERSION_LOCAL = SAVE_VERSION;
 const EVENT_COOLDOWN = 6;
 
 export type TurnAction = 'cultivate' | 'rest' | 'wander' | 'breakthrough';
@@ -34,7 +47,7 @@ function cloneState(s: GameState): GameState {
 }
 
 function addLog(state: GameState, text: string, kind: LogEntry['kind']): void {
-  state.logs.push({ year: state.year, age: state.character.age, text, kind });
+  state.logs.push({ year: state.year, month: state.month, age: state.character.age, text, kind });
   if (state.logs.length > 200) state.logs.splice(0, state.logs.length - 200);
 }
 
@@ -61,6 +74,9 @@ export function startGame(seed: number, counter: number, draft: CharacterDraft):
     phase: 'playing',
     character,
     year: 0,
+    month: 1,
+    energy: ENERGY_PER_MONTH,
+    retreatYears: 0,
     pendingEvent: null,
     usedTemplates: [],
     templateLastTurn: {},
@@ -191,30 +207,56 @@ export function optionAvailable(state: GameState, opt: EventOption): boolean {
   return true;
 }
 
-/** 推进一年（年龄+1、心魔检查），返回是否已死 */
-function ageOneYear(state: GameState): boolean {
-  state.character.age += 1;
+/**
+ * 推进一个月：月份循环、跨年加岁、回复精力、检查死亡。
+ * 返回是否已死。
+ */
+export function advanceMonth(state: GameState): boolean {
+  const c = state.character;
   state.year += 1;
   state.turn += 1;
+  state.month = (state.year % MONTHS_PER_YEAR) + 1;
+  c.month = state.month - 1;
+  if (state.month === 1) {
+    c.age += 1;
+  }
+  state.energy = Math.min(ENERGY_MAX, state.energy + ENERGY_PER_MONTH);
   checkDeath(state);
   return state.dead;
 }
 
-/** 玩家行动：修炼 / 静养 / 游历（抽事件） */
-export function doAction(state: GameState, action: TurnAction): GameState {
+/** 结束本月：直接推进到下一个月（未用精力可结转，上限 5） */
+export function endMonth(state: GameState): GameState {
   if (state.dead || state.phase === 'event' || state.phase === 'dead') return state;
   const s = cloneState(state);
+  advanceMonth(s);
+  return s;
+}
+
+/** 玩家行动：修炼 / 静养 / 游历（抽事件） / 突破。每次耗 1 精力，精力耗尽自动过月。 */
+export function doAction(state: GameState, action: TurnAction): GameState {
+  if (state.dead || state.phase === 'event' || state.phase === 'dead') return state;
+  const cost = ENERGY_COST[action];
+  if (state.energy < cost) return state;
+  const s = cloneState(state);
+
   if (action === 'breakthrough') {
-    return attemptBreakthrough(s);
+    if (!canBreakthrough(s)) return state;
+    s.energy -= cost;
+    const r = attemptBreakthroughInternal(s);
+    autoAdvanceIfExhausted(r);
+    return r;
   }
   if (action === 'cultivate') {
     const rate = cultivationRate(s);
-    const gain = Math.max(1, Math.round(8 * rate));
+    const gain = Math.max(1, Math.round(CULTIVATE_BASE * rate));
     const c = s.character;
     const need = getRealm(c.realmId).cultivationNeeded;
     c.cultivation = Math.min(need, c.cultivation + gain);
-    addLog(s, `闭关一年，修为 +${gain}（${c.cultivation}/${need}）。`, 'system');
-    ageOneYear(s);
+    s.energy -= cost;
+    addLog(s, `静室打坐一月，修为 +${gain}（${c.cultivation}/${need}）。`, 'system');
+    checkDeath(s);
+    autoAdvanceIfExhausted(s);
     return s;
   }
   if (action === 'rest') {
@@ -222,23 +264,75 @@ export function doAction(state: GameState, action: TurnAction): GameState {
     c.attributes.mood = Math.min(100, c.attributes.mood + 3);
     c.heartDemon = Math.max(0, c.heartDemon - 3);
     c.hp = Math.min(c.maxHp, c.hp + 10);
-    addLog(s, '静养一年，心境 +3，心魔 -3，气血恢复。', 'system');
-    ageOneYear(s);
+    s.energy -= cost;
+    addLog(s, '静养一月，心境 +3，心魔 -3，气血恢复。', 'system');
+    checkDeath(s);
+    autoAdvanceIfExhausted(s);
     return s;
   }
-  // wander
-  if (ageOneYear(s)) return s;
+  // wander：耗 1 精力，按概率触发事件
+  s.energy -= cost;
   let rng = takeRng(s);
-  const picked = pickEvent(s, rng);
+  const chance = rollD100(rng);
+  rng = chance.next;
+  const triggered = chance.value <= Math.round(WANDER_EVENT_CHANCE * 100);
+  const picked = triggered ? pickEvent(s, rng) : null;
+  if (picked) rng = picked.next;
+  putRng(s, rng);
   if (!picked) {
-    addLog(s, '你游历一年，未见奇事。', 'system');
-    putRng(s, rng);
+    addLog(s, '外出游历一月，山野如常，未见奇事。', 'system');
+    checkDeath(s);
+    autoAdvanceIfExhausted(s);
     return s;
   }
-  rng = picked.next;
-  putRng(s, rng);
-  s.pendingEvent = { templateId: picked.template.id, year: s.year };
+  s.pendingEvent = { templateId: picked.template.id, year: s.year, month: s.month };
   s.phase = 'event';
+  return s;
+}
+
+/** 精力耗尽且不在事件中时，自动进入下个月 */
+function autoAdvanceIfExhausted(s: GameState): void {
+  if (s.energy > 0) return;
+  if (s.dead || s.phase !== 'playing') return;
+  advanceMonth(s);
+}
+
+/**
+ * 闭关快进：可选 1 / 3 / 10 年，按 85% 效率逐月自动修炼。
+ * 修为满当前境界、寿元耗尽或死亡时提前出关。
+ */
+export function retreat(state: GameState, years: number): GameState {
+  if (state.dead || state.phase === 'event' || state.phase === 'dead') return state;
+  if (!Number.isFinite(years) || years < 1) return state;
+  const s = cloneState(state);
+  const c = s.character;
+  const totalMonths = Math.round(years * MONTHS_PER_YEAR);
+  const rate = cultivationRate(s) * RETREAT_EFFICIENCY;
+  const perMonth = Math.max(1, Math.round(CULTIVATE_BASE * rate * ENERGY_PER_MONTH));
+  let done = 0;
+  let gained = 0;
+  for (let m = 0; m < totalMonths; m++) {
+    const need = getRealm(c.realmId).cultivationNeeded;
+    if (c.cultivation >= need) break;
+    const gain = Math.min(need - c.cultivation, perMonth);
+    c.cultivation += gain;
+    gained += gain;
+    done++;
+    advanceMonth(s);
+    if (s.dead) break;
+  }
+  s.retreatYears += Math.round((done / MONTHS_PER_YEAR) * 10) / 10;
+  const months = done;
+  const y = Math.floor(months / MONTHS_PER_YEAR);
+  const mm = months % MONTHS_PER_YEAR;
+  const span = y > 0 ? `${y}年${mm > 0 ? mm + '个月' : ''}` : `${mm}个月`;
+  if (s.dead) {
+    addLog(s, `闭关${span}，修为 +${gained}，却在关中途坐化。`, 'death');
+  } else if (done < totalMonths) {
+    addLog(s, `闭关${span}，修为 +${gained}，修为已满，出关准备突破。`, 'system');
+  } else {
+    addLog(s, `闭关${span}，修为 +${gained}（${c.cultivation}/${getRealm(c.realmId).cultivationNeeded}）。`, 'system');
+  }
   return s;
 }
 
@@ -295,9 +389,8 @@ export function resolveEventOption(state: GameState, optionId: string): GameStat
   return s;
 }
 
-/** 尝试突破到下一境界 */
-export function attemptBreakthrough(state: GameState): GameState {
-  const s = cloneState(state);
+/** 尝试突破到下一境界（内部：不扣精力、不自动过月） */
+function attemptBreakthroughInternal(s: GameState): GameState {
   if (s.dead || !canBreakthrough(s)) return s;
   const c = s.character;
   const realm = getRealm(c.realmId);
@@ -331,7 +424,19 @@ export function attemptBreakthrough(state: GameState): GameState {
     addLog(s, `冲击${nextRealm.name}境失败，修为倒退，心魔 +10。`, 'breakthrough');
   }
   putRng(s, rng);
-  ageOneYear(s);
+  return s;
+}
+
+/** 尝试突破（公开接口：耗 1 精力，精力耗尽自动过月） */
+export function attemptBreakthrough(state: GameState): GameState {
+  if (state.dead || state.phase === 'event' || state.phase === 'dead') return state;
+  if (!canBreakthrough(state)) return state;
+  if (state.energy < ENERGY_COST.breakthrough) return state;
+  const s = cloneState(state);
+  s.energy -= ENERGY_COST.breakthrough;
+  attemptBreakthroughInternal(s);
+  checkDeath(s);
+  autoAdvanceIfExhausted(s);
   return s;
 }
 

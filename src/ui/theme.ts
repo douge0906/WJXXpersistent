@@ -30,7 +30,15 @@ export const HEX = {
   purple: '#b48ae0',
 } as const;
 
-export const FONT_STACK = '"Noto Sans SC", "Microsoft YaHei", "PingFang SC", "SimSun", sans-serif';
+/** 像素字体：字号只用 12 的整数倍（12 / 24 / 36 / 48 / 72） */
+export const FONT_STACK = '"Fusion Pixel 12px Proportional SC", "Microsoft YaHei", "PingFang SC", sans-serif';
+export const FONT_SIZE = {
+  sm: '12px',
+  md: '24px',
+  lg: '36px',
+  xl: '48px',
+  title: '72px',
+} as const;
 
 export const GAME_WIDTH = 1280;
 export const GAME_HEIGHT = 720;

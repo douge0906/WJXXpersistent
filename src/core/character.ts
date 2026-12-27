@@ -82,6 +82,7 @@ export function createCharacter(draft: CharacterDraft): Character {
     name: draft.name,
     origin: draft.origin,
     age: 16,
+    month: 0,
     realmId: 0,
     stage: 1,
     cultivation: 0,

@@ -10,6 +10,7 @@ import {
   reincarnate,
   resolveEventOption,
   retreat,
+  socialize,
   type TurnAction,
 } from '../core/engine';
 import { ENERGY_MAX, getRealm, MONTHS_PER_YEAR } from '../core/constants';
@@ -17,6 +18,7 @@ import { getTemplate } from '../content/events';
 import { saveGame } from '../core/save';
 import { currentTile, moveTo } from '../core/engine';
 import { neighborsOf, TILE_INFO } from '../core/world';
+import { factionOf, npcById, npcsAt } from '../core/npc';
 import type { GameState, WorldTile } from '../core/types';
 import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT } from './theme';
 import { drawPanel, makeButton, wrapStyle } from './widgets';
@@ -28,6 +30,9 @@ export class GameScene extends Phaser.Scene {
   private logText!: Phaser.GameObjects.Text;
   private eventContainer?: Phaser.GameObjects.Container;
   private actionContainer?: Phaser.GameObjects.Container;
+  /** 当前打开社交面板的 NPC id（纯 UI 状态，不入存档） */
+  private socialNpcId: number | null = null;
+  private socialResult: string[] = [];
 
   constructor() {
     super('Game');
@@ -170,6 +175,10 @@ export class GameScene extends Phaser.Scene {
       this.renderEvent();
       return;
     }
+    if (this.socialNpcId !== null && npcById(this.state.npcs, this.socialNpcId)) {
+      this.renderSocial();
+      return;
+    }
     this.renderIdle();
     this.setActionButtons();
   }
@@ -239,21 +248,40 @@ export class GameScene extends Phaser.Scene {
 
     this.renderMap(c);
 
-    const recent = this.state.logs.slice(-2).reverse().map((l) => `· ${l.text}`).join('\n');
+    const recent = this.state.logs.slice(-1).reverse().map((l) => `· ${l.text}`).join('\n');
     if (recent) {
-      c.add(this.add.text(306, 516, recent, {
+      c.add(this.add.text(306, 514, recent, {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
         color: HEX.textDim,
-        lineSpacing: 4,
         wordWrap: wrapStyle(616),
       }));
     }
-    c.add(this.add.text(614, 580, '点击相邻地格移动（耗 1 精力）；点击脚下地格可在此游历。', {
-      fontFamily: FONT_STACK,
-      fontSize: FONT_SIZE.sm,
-      color: HEX.textDim,
-    }).setOrigin(0.5));
+
+    // 此地人物栏：地图下方一排 NPC 标签，点击打开社交面板
+    const here = npcsAt(this.state.npcs, this.state.pos).slice(0, 4);
+    if (here.length > 0) {
+      c.add(this.add.text(306, 542, '此地人物', {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.gold,
+      }));
+      here.forEach((npc, i) => {
+        const x = 306 + i * 146;
+        const chip = makeButton(this, x + 70, 572, `${npc.name}·${npc.role}`, () => {
+          this.socialNpcId = npc.id;
+          this.socialResult = [];
+          this.renderAll();
+        }, { width: 138, height: 26, fontSize: FONT_SIZE.sm, border: COLORS.border, color: HEX.text, fill: 0x12203a });
+        c.add(chip);
+      });
+    } else {
+      c.add(this.add.text(614, 566, '点击相邻地格移动（耗 1 精力）；点击脚下地格可在此游历。', {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.textDim,
+      }).setOrigin(0.5));
+    }
   }
 
   private static readonly TILE_FILL: Record<WorldTile['type'], number> = {
@@ -299,6 +327,15 @@ export class GameScene extends Phaser.Scene {
       }
       // 地标图形
       this.drawTileGlyph(g, t, x + cellW / 2, y + 34);
+      // NPC 存在标记：右下角青色小圆点
+      const hereCount = npcsAt(this.state.npcs, t.id).length;
+      if (hereCount > 0) {
+        g.fillStyle(0x7fe3d8, 0.95);
+        g.fillCircle(x + cellW - 12, y + cellH - 12, 3);
+        if (hereCount > 1) {
+          g.fillCircle(x + cellW - 20, y + cellH - 12, 3);
+        }
+      }
       // 边框：当前格金色，可走邻格淡金，其余暗色
       if (isHere) {
         g.lineStyle(2, COLORS.gold, 1);
@@ -321,6 +358,7 @@ export class GameScene extends Phaser.Scene {
           zone.setInteractive({ useHandCursor: true });
           zone.on('pointerover', () => g.lineStyle(2, COLORS.orange, 1));
           zone.on('pointerdown', () => {
+            this.socialNpcId = null;
             if (isHere) {
               this.state = doAction(this.state, 'wander');
             } else {
@@ -398,6 +436,89 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+
+  private renderSocial(): void {
+    const npc = npcById(this.state.npcs, this.socialNpcId!);
+    if (!npc) {
+      this.socialNpcId = null;
+      this.renderAll();
+      return;
+    }
+    const c = this.add.container(0, 0);
+    this.eventContainer = c;
+    const box = drawPanel(this, 300, 80, 628, 508, { fill: COLORS.panel, alpha: 0.96 });
+    c.add(box);
+    const faction = factionOf(this.state.factions, npc.factionId);
+    const realm = getRealm(npc.realmId);
+    c.add(this.add.text(324, 96, `${npc.name} · ${npc.role}`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.md,
+      color: HEX.gold,
+    }));
+    c.add(this.add.text(324, 134, `${faction?.name ?? '散修'} ｜ ${realm.name}境 ｜ ${npc.age}岁 ｜ 性情${npc.trait}`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.text,
+    }));
+    c.add(this.add.text(324, 160, `信任 ${npc.trust}   怨恨 ${npc.grudge}   恩情 ${npc.gratitude}`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.textDim,
+    }));
+    const mem = npc.memories.slice(-3).reverse().map((m) => `· ${m.text}`).join('\n');
+    c.add(this.add.text(324, 190, mem || '· 尚无交集。', {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.textDim,
+      lineSpacing: 4,
+      wordWrap: wrapStyle(580),
+    }));
+    if (this.socialResult.length > 0) {
+      c.add(this.add.text(324, 252, this.socialResult.join('\n'), {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.gold,
+        lineSpacing: 4,
+        wordWrap: wrapStyle(580),
+      }));
+    }
+
+    const acts: { key: 'talk' | 'gift' | 'askHelp' | 'pact' | 'provoke'; label: string }[] = [
+      { key: 'talk', label: '交谈 · 1精力' },
+      { key: 'gift', label: '赠礼 · 1精力 5灵石' },
+      { key: 'askHelp', label: '求助 · 1精力' },
+      { key: 'pact', label: '结约 · 1精力' },
+      { key: 'provoke', label: '挑衅 · 1精力' },
+    ];
+    const noEnergy = this.state.energy <= 0;
+    acts.forEach((a, i) => {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const x = 480 + col * 290;
+      const y = 400 + row * 52;
+      const disabled = noEnergy || (a.key === 'gift' && this.state.character.spiritStones < 5) || (a.key === 'askHelp' && npc.gratitude + npc.trust < 40) || (a.key === 'pact' && (npc.trust < 30 || !!this.state.character.flags[`pact_${npc.id}`]));
+      const btn = makeButton(this, x, y, a.label, () => {
+        const before = this.state;
+        const next = socialize(this.state, npc.id, a.key);
+        if (next === before) {
+          this.socialResult = ['条件不足，未能成事。'];
+        } else {
+          const last = next.logs[next.logs.length - 1];
+          this.socialResult = [last?.text ?? ''];
+          this.state = next;
+          saveGame(this.state);
+        }
+        this.renderAll();
+      }, { width: 270, height: 40, fontSize: FONT_SIZE.sm, disabled, border: a.key === 'provoke' ? COLORS.danger : COLORS.gold, color: a.key === 'provoke' ? HEX.danger : HEX.gold });
+      c.add(btn);
+    });
+    const leave = makeButton(this, 480, 556, '离开', () => {
+      this.socialNpcId = null;
+      this.socialResult = [];
+      this.renderAll();
+    }, { width: 270, height: 40, fontSize: FONT_SIZE.sm, border: COLORS.border, color: HEX.text });
+    c.add(leave);
+  }
 
   private renderEvent(): void {
     const pe = this.state.pendingEvent!;

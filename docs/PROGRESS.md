@@ -1,5 +1,19 @@
 # 进度台账 · 万劫问仙
 
+## 2026-12-28 · 会话 4（P3 NPC 与因果账本收尾）
+
+### 已完成
+- P3：`src/core/npc.ts`（5 势力 + 40–56 NPC 生成 + hash01 局部确定性随机）、`src/core/social.ts`（tickWorld 月度演化、因果账本创建/兑现、6 种社交行动）、`src/core/engine.ts` 的 `socialize` 入口与 `advanceMonth` 挂载、存档 v4 与 v3 迁移。
+- UI：地图 NPC 青点、地图下方「此地人物」chip 栏、社交面板（信任/怨恨/恩情、记忆、交谈/赠礼/求助/结约/挑衅/离开），并调整布局避免遮挡底部按钮。
+- 测试：`tests/social.test.ts` 17 项；全量 57/57 通过；新增 `scripts/e2e_social.mjs` 并通过；`package.json` 增加 `e2e:social`。
+- 模拟：`scripts/simulate.mjs` 均衡策略加入 25% 社交概率与因果统计；100 局模拟无崩溃，因果兑现率 99%，avgAge 1003 / avgMonths 11838 / avgEvents 4962。
+- 文档：`docs/plans/P3-npc-karma.md` 验收全勾，`ROADMAP.md` P3 标记完成。
+- 提交并打 tag `p3`。
+
+### 发现（待立项处理）
+- 数值仍严重失衡（100% 寿终、化神 74%、炼虚 18%），P4 事件导演前先做一次数值校准（计划 P4 前置子项）。
+- 模拟中因果条目数量巨大（100 局 23.7 万条），说明 NPC 社交过频，后续需给社交行动加冷却/收益递减。
+- 公示骰 UI 仍未在 GameScene 渲染，待补。
 
 ## 2026-12-28 · 会话 3（P2 世界地图收尾 + 平衡立项）
 

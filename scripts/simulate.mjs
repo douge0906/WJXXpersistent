@@ -1,5 +1,5 @@
 // 模拟脚本：按月历 + 精力模型跑 N 局，支持多种策略，统计境界分布、终龄、事件数、死因
-import { makeDraft, startGame, doAction, endMonth, retreat, resolveEventOption, canBreakthrough, attemptBreakthrough } from '../src/core/engine.ts';
+import { makeDraft, startGame, doAction, endMonth, retreat, resolveEventOption, canBreakthrough, attemptBreakthrough, socialize } from '../src/core/engine.ts';
 import { getTemplate } from '../src/content/events.ts';
 import { getRealm } from '../src/core/constants.ts';
 
@@ -20,11 +20,22 @@ const pickOption = (s) => {
   return s;
 };
 
-/** 均衡：修炼与游历交替，心魔高就静养，不闭关 */
+/** 均衡：修炼与游历交替，心魔高就静养，不闭关；在城镇遇到 NPC 有概率社交 */
 function stepBalanced(s) {
   if (s.energy <= 0) return endMonth(s);
   if (canBreakthrough(s)) return attemptBreakthrough(s);
   if (s.character.heartDemon >= 45) return doAction(s, 'rest');
+  // 25% 概率与本地 NPC 社交（验证因果账本在模拟中的兑现率）；行动失败时回退到常规行动
+  if (Math.random() < 0.25 && s.npcs && s.npcs.length > 0) {
+    const here = s.npcs.filter((n) => n.alive && n.locationId === s.pos);
+    if (here.length > 0) {
+      const npc = here[Math.floor(Math.random() * here.length)];
+      const next = s.character.spiritStones >= 20 && Math.random() < 0.5
+        ? socialize(s, npc.id, 'gift')
+        : socialize(s, npc.id, 'talk');
+      if (next !== s) return next;
+    }
+  }
   const need = getRealm(s.character.realmId).cultivationNeeded;
   // 修为超过 35% 后更愿意出门游历
   if (s.character.cultivation >= need * 0.35 && Math.random() < 0.5) return doAction(s, 'wander');
@@ -75,7 +86,8 @@ const order = ['凡人', '炼气', '筑基', '结丹', '元婴', '化神', '炼�
 const N = Number(process.argv[2] ?? 200);
 const strategy = process.argv[3] ?? 'balanced';
 
-const stats = { strategy, n: N, dead: 0, maxRealm: {}, reach: {}, reasons: {}, avgAge: 0, avgEvents: 0, avgMonths: 0, avgRetreat: 0 };
+const stats = { strategy, n: N, dead: 0, maxRealm: {}, reach: {}, reasons: {}, avgAge: 0, avgEvents: 0, avgMonths: 0, avgRetreat: 0, karmaCreated: 0, karmaResolved: 0 };
+let karmaResolvedTotal = 0, karmaCreatedTotal = 0;
 for (let i = 0; i < N; i++) {
   const s = playOne(1000 + i, strategy);
   if (s.dead) stats.dead++;
@@ -86,7 +98,12 @@ for (let i = 0; i < N; i++) {
   stats.avgEvents += s.stats.eventsResolved;
   stats.avgMonths += s.year;
   stats.avgRetreat += s.retreatYears;
+  karmaCreatedTotal += s.karma?.length ?? 0;
+  karmaResolvedTotal += s.karma?.filter((k) => k.resolved && !k.failed).length ?? 0;
 }
+stats.karmaCreated = karmaCreatedTotal;
+stats.karmaResolved = karmaResolvedTotal;
+stats.karmaRate = karmaCreatedTotal === 0 ? '0%' : Math.round((karmaResolvedTotal / karmaCreatedTotal) * 100) + '%';
 for (let i = 0; i < order.length; i++) {
   let c = 0;
   for (let j = i; j < order.length; j++) c += stats.maxRealm[order[j]] || 0;

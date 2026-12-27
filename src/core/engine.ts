@@ -24,6 +24,8 @@ import {
   tileLabel,
   tileQiMultiplier,
 } from './world';
+import { generateFactions, generateNpcs } from './npc';
+import { applySocial, tickWorld, type SocialAction } from './social';
 import type { Character, DiceRoll, Effect, EventOption, EventTemplate, GameState, LogEntry, WorldTile } from './types';
 
 export const SAVE_VERSION_LOCAL = SAVE_VERSION;
@@ -48,6 +50,9 @@ function cloneState(s: GameState): GameState {
     stats: { ...s.stats },
     pendingEvent: s.pendingEvent ? { ...s.pendingEvent } : null,
     world: s.world ? s.world.map((t) => ({ ...t })) : [],
+    factions: (s.factions ?? []).map((f) => ({ ...f, territory: [...f.territory] })),
+    npcs: (s.npcs ?? []).map((n) => ({ ...n, memories: n.memories.map((m) => ({ ...m })) })),
+    karma: (s.karma ?? []).map((k) => ({ ...k })),
     lastRoll: s.lastRoll ? { ...s.lastRoll } : null,
     lastResolution: s.lastResolution
       ? { ...s.lastResolution, lines: [...s.lastResolution.lines], roll: s.lastResolution.roll ? { ...s.lastResolution.roll } : null }
@@ -78,6 +83,8 @@ export function makeDraft(seed: number, counter: number): { draft: CharacterDraf
 export function startGame(seed: number, counter: number, draft: CharacterDraft): GameState {
   const character = createCharacter(draft);
   const world = generateWorld(seed);
+  const factions = generateFactions(world, seed);
+  const npcs = generateNpcs(world, factions, seed);
   const state: GameState = {
     version: SAVE_VERSION_LOCAL,
     seed,
@@ -98,11 +105,14 @@ export function startGame(seed: number, counter: number, draft: CharacterDraft):
     logs: [],
     dead: false,
     deathReason: '',
-    stats: { eventsResolved: 0, breakthroughs: 0, combats: 0, tribulations: 0 },
+    stats: { eventsResolved: 0, breakthroughs: 0, combats: 0, tribulations: 0, karmaResolved: 0 },
     legacyPoints: 0,
     endingId: null,
     world,
     pos: startPos(world),
+    factions,
+    npcs,
+    karma: [],
   };
   addLog(state, `${character.name}，${character.origin}出身，${character.spiritRoot.name}。十六岁这年，你踏上了问仙之路。`, 'system');
   return state;
@@ -263,8 +273,26 @@ export function advanceMonth(state: GameState): boolean {
     c.age += 1;
   }
   state.energy = Math.min(ENERGY_MAX, state.energy + ENERGY_PER_MONTH);
+  tickWorld(state);
   checkDeath(state);
   return state.dead;
+}
+
+/** 社交行动：耗 1 精力，作用于指定 NPC */
+export function socialize(state: GameState, npcId: number, action: SocialAction): GameState {
+  if (state.dead || state.phase === 'event' || state.phase === 'dead') return state;
+  if (state.energy < 1) return state;
+  const s = cloneState(state);
+  let rng = takeRng(s);
+  const r = applySocial(s, npcId, action, rng);
+  rng = r.next;
+  putRng(s, rng);
+  if (!r.ok) return state;
+  s.energy -= 1;
+  for (const line of r.lines) addLog(s, line, 'event');
+  checkDeath(s);
+  autoAdvanceIfExhausted(s);
+  return s;
 }
 
 /** 结束本月：直接推进到下一个月（未用精力可结转，上限 5） */

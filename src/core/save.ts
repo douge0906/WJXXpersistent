@@ -1,5 +1,6 @@
 import { SAVE_KEY, SETTINGS_KEY, SAVE_VERSION, ENERGY_PER_MONTH, getRealm } from './constants';
 import { generateWorld, startPos } from './world';
+import { generateFactions, generateNpcs } from './npc';
 import type { GameSettings, GameState } from './types';
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -53,6 +54,7 @@ export function parseSave(raw: string): GameState | null {
     if (!s.character || typeof s.seed !== 'number') return null;
     if (env.version === 1) return migrateV1(s);
     if (env.version === 2) return migrateV2(s);
+    if (env.version === 3) return migrateV3(s);
     if (env.version !== SAVE_VERSION) return null;
     if (typeof s.month !== 'number') s.month = ((s.year ?? 0) % 12) + 1;
     if (typeof s.energy !== 'number') s.energy = ENERGY_PER_MONTH;
@@ -63,6 +65,11 @@ export function parseSave(raw: string): GameState | null {
       s.pos = startPos(s.world);
     }
     if (typeof s.pos !== 'number') s.pos = startPos(s.world);
+    if (!Array.isArray(s.factions) || s.factions.length === 0) s.factions = generateFactions(s.world, s.seed);
+    if (!Array.isArray(s.npcs) || s.npcs.length === 0) s.npcs = generateNpcs(s.world, s.factions, s.seed);
+    if (!Array.isArray(s.karma)) s.karma = [];
+    if (!s.stats) s.stats = { eventsResolved: 0, breakthroughs: 0, combats: 0, tribulations: 0, karmaResolved: 0 };
+    if (typeof s.stats.karmaResolved !== 'number') s.stats.karmaResolved = 0;
     return s as GameState;
   } catch {
     return null;
@@ -77,6 +84,23 @@ export function migrateV2(old: any): GameState {
     version: SAVE_VERSION,
     world,
     pos: startPos(world),
+  } as GameState;
+}
+
+/** 把 v3 存档（无 NPC/势力/因果）迁移到 v4：按 seed 补全世界账本 */
+export function migrateV3(old: any): GameState {
+  const world = Array.isArray(old.world) && old.world.length > 0 ? old.world : generateWorld(old.seed ?? 0);
+  const factions = generateFactions(world, old.seed ?? 0);
+  const npcs = generateNpcs(world, factions, old.seed ?? 0);
+  return {
+    ...old,
+    version: SAVE_VERSION,
+    world,
+    pos: typeof old.pos === 'number' ? old.pos : startPos(world),
+    factions,
+    npcs,
+    karma: [],
+    stats: { ...(old.stats ?? {}), karmaResolved: 0 },
   } as GameState;
 }
 
@@ -120,6 +144,11 @@ export function loadGame(): GameState | null {
     if (v2Raw) {
       const v2 = parseSave(v2Raw);
       if (v2) return v2;
+    }
+    const v3Raw = st.getItem('wanjie-save-v3');
+    if (v3Raw) {
+      const v3 = parseSave(v3Raw);
+      if (v3) return v3;
     }
     return null;
   } catch {

@@ -227,6 +227,60 @@ export interface PendingEvent {
   month?: number;
 }
 
+export type KarmaKind = '恩' | '仇' | '债' | '约' | '缘';
+
+export interface Faction {
+  id: string;
+  name: string;
+  alignment: '正道' | '魔道' | '商盟' | '散修';
+  power: number;
+  wealth: number;
+  /** 势力驻地地格 id 列表 */
+  territory: number[];
+  /** 对玩家的态度 -100..100 */
+  relation: number;
+}
+
+export interface NpcMemory {
+  turn: number;
+  text: string;
+  weight: number;
+}
+
+export interface Npc {
+  id: number;
+  name: string;
+  role: string;
+  factionId: string;
+  locationId: number;
+  realmId: number;
+  age: number;
+  lifespan: number;
+  alive: boolean;
+  /** 是否在活跃环（参与月度 tick） */
+  active: boolean;
+  trait: string;
+  /** 信任 / 怨恨 / 恩情 0-100 */
+  trust: number;
+  grudge: number;
+  gratitude: number;
+  memories: NpcMemory[];
+  lastMetTurn: number;
+  met: boolean;
+}
+
+export interface KarmaEntry {
+  id: number;
+  kind: KarmaKind;
+  npcId: number;
+  text: string;
+  createdTurn: number;
+  dueTurn: number;
+  weight: number;
+  resolved: boolean;
+  failed?: boolean;
+}
+
 export type GamePhase = 'title' | 'playing' | 'event' | 'result' | 'dead';
 
 export interface GameState {
@@ -267,6 +321,7 @@ export interface GameState {
     breakthroughs: number;
     combats: number;
     tribulations: number;
+    karmaResolved: number;
   };
   /** 结算：传承点 */
   legacyPoints: number;
@@ -276,6 +331,12 @@ export interface GameState {
   world: WorldTile[];
   /** 玩家当前所在地格 id */
   pos: number;
+  /** 势力 */
+  factions: Faction[];
+  /** NPC 池 */
+  npcs: Npc[];
+  /** 因果账本 */
+  karma: KarmaEntry[];
 }
 
 export interface GameSettings {

@@ -119,10 +119,12 @@ describe('world · 与引擎联动', () => {
 
   it('灵气高的格修炼效率更高', () => {
     const s = freshGame(555);
+    // 排除灵气潮汐影响，单看地格基础灵气倍率
+    const neutral = { ...s, qiTides: (s.qiTides ?? []).map((t) => ({ ...t, phase: 'normal' as const, intensity: 50 })) };
     const low = s.world.find((t) => t.qi === 0)!;
     const high = s.world.find((t) => t.qi === 3)!;
-    const a = cultivationRate({ ...s, pos: low.id });
-    const b = cultivationRate({ ...s, pos: high.id });
+    const a = cultivationRate({ ...neutral, pos: low.id });
+    const b = cultivationRate({ ...neutral, pos: high.id });
     expect(b).toBeGreaterThan(a);
     expect(b / a).toBeCloseTo(1.45, 5);
   });

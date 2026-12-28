@@ -233,3 +233,21 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] 截图审阅：`docs/screenshots/14_settings_replay.png` 显示「回放通过：2 步全部一致」
 - [x] `npm run e2e:all` 串行全量 7 个脚本一次通过，零 console error
 - [x] 提交并打 tag `p14`
+
+## P15 · AI 驱动世界模拟层 ✅（tag p15）
+
+**目标**：让世界自己运转——地格资源与灵气潮汐、世界大事件、势力运行态、NPC 自主代理（需求/目标/记忆/关系边）、编年史与众口传闻，全部走确定性内核且不消耗 `rngCounter`。
+
+**计划**：见 `docs/plans/P15-ai-world-sim.md`。
+
+**交付**：新建 `src/core/world-sim.ts`、`src/core/factions.ts`、`src/core/agent.ts`、`src/content/world-events.ts`（8 模板）、`src/ui/CodexModal.ts`（年鉴/市井/人物三页签）；`src/core/engine.ts` 接入 `initWorldState`/`initFactionStates` 与 `effectiveTileQi`；`src/core/social.ts` `tickWorld` 调 `tickWorldSim`；`src/core/save.ts` 存档升至 v10 并含 v9→v10 迁移；`src/core/replay.ts` 指纹纳入世界模拟字段；`src/ui/GameScene.ts` 新增世界志按钮、灵气潮汐描边、NPC 行走 tween 动画与异象摘要；新增 `tests/world-sim.test.ts`（28 项）。
+
+**验收清单**
+- [x] `npm run typecheck` 通过
+- [x] `npx vitest run` 243/243 通过（17 文件）
+- [x] `npm run build` 成功
+- [x] 1000 局 balanced：筑基 75% / 结丹 35% / 元婴 15% / 化神 6%（`balanceOk=true`）
+- [x] 世界模拟验收：120 月有涨潮与大事件、编年史 ≥ 10、5 势力均有首领、同种子确定性
+- [x] `npm run e2e`、`e2e:polish`、`e2e:replay` 与新增 `e2e:world` 通过，零 console error
+- [x] 截图审阅：`15_codex_chronicle.png`、`15_codex_rumor.png`、`15_codex_people.png`、`15_world_map.png`
+- [x] 提交并打 tag `p15`

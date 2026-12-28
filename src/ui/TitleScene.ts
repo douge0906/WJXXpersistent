@@ -173,7 +173,7 @@ export class TitleScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     if (loadSettings().showSeed) {
-      this.add.text(GAME_WIDTH - 16, GAME_HEIGHT - 14, '构建 v0.14 · 万劫问仙 P14', {
+      this.add.text(GAME_WIDTH - 16, GAME_HEIGHT - 14, '构建 v0.15 · 万劫问仙 P15', {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
         color: HEX.textDim,

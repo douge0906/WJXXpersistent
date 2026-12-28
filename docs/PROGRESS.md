@@ -1,6 +1,23 @@
 # 进度台账 · 万劫问仙
 
 
+## 2026-12-28 · 会话 16（P15 AI 驱动世界模拟层）
+
+### 已完成
+- `src/core/world-sim.ts`：地格资源（按地形配置 regenPerYear/上限，采竭不再产出且有效灵气衰减）、灵气潮汐（6 列 4 区域，涨潮/退潮/常态，影响 `effectiveTileQi` 与修炼效率）、世界大事件（`src/content/world-events.ts` 8 模板，带触发条件/持续月数/严重度/效果白名单）、编年史（上限 200）、市井传闻（上限 40，带真信度）、坊市行情（`market`）、玩家舆论（`playerOpinions`）、伏笔与涟漪队列字段；`initWorldState` / `tickWorldSim` / `effectiveTileQi` / `activeWorldEvents` / `tileRegion` / `progressWorldEvent` / `addChronicle` / `addRumor` / `addForeshadow` / `enqueueRipple`。
+- `src/core/factions.ts`：5 势力运行态（`initFactionStates` / `updateFactionMonthly` / `assignFactionPositions` / `factionDecision` / `applyFactionDecision`），首领死亡自动继位并写编年史与日志，经营决策 exploit/expand/war/alliance/hold 受资源与外交立场约束。
+- `src/core/agent.ts`：NPC 自主代理（`computeNeeds` / `chooseGoalRule` / `planNextSteps` / `tickAgents` / `addAgentMemory` / `retrieveMemories`），结构化记忆上限 32 条、重要记忆（≥4）最多保留 8 条，检索打分 0.5·recency + 0.3·importance + 0.2·relevance；关系边上限 400。
+- 引擎联动：`engine.startGame` 末尾初始化世界态/势力态；`cultivationRate` 改用 `effectiveTileQi`；`social.tickWorld` 内调用 `tickWorldSim`（缺字段自动初始化，兼容旧档）。
+- 存档与回放：`SAVE_VERSION = 10`、`SAVE_KEY = 'wanjie-save-v10'`，新增 v9→v10 迁移（补全世界模拟与代理字段）；回放指纹纳入世界模拟关键字段（排除 chronicle.seen 与 rumors 等展示态）。
+- UI：新增 `src/ui/CodexModal.ts` 世界志弹窗（年鉴 / 市井 / 人物三页签 + 当前异象摘要）；`GameScene` 侧栏新增「世界」按钮，地图加入灵气潮汐描边（涨潮淡蓝）与 NPC 行走 tween 动画，空闲界面顶部显示当前异象与本格实效灵气倍率。
+- 测试：新增 `tests/world-sim.test.ts`（28 项：初始化/潮汐/枯竭/大事件/容量上限/确定性/势力运行/继位/决策/记忆/目标/关系边/v10 迁移/引擎联动）。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 17 文件 / 243 项全部通过。
+- `node scripts/run-simulate.mjs 1000 balanced 0`：筑基 75% / 结丹 35% / 元婴 15% / 化神 6%，`balanceOk=true`。
+- `npm run build` 成功。
+- `npm run e2e`、`e2e:polish`、`e2e:replay`、新增 `e2e:world`（世界态初始化/月份推进/世界志三页签）全部通过，零 console error。
+
 ## 2026-12-28 · 会话 15（P14 回放一致性与命令账本）
 
 ### 已完成

@@ -2,6 +2,9 @@ import { getRealm, SOCIAL_GIFT_COOLDOWN } from './constants';
 import { hash01, npcById, npcsAt } from './npc';
 import { randInt, type RngState } from './rng';
 import { neighborsOf } from './world';
+import { tickWorldSim } from './world-sim';
+import { updateFactionMonthly } from './factions';
+import { addAgentMemory, tickAgents } from './agent';
 import type { GameState, KarmaEntry, KarmaKind, Npc } from './types';
 
 export type SocialAction = 'talk' | 'gift' | 'askHelp' | 'pact' | 'provoke';
@@ -14,6 +17,18 @@ function log(state: GameState, text: string, kind: 'event' | 'system' | 'death' 
 function addMemory(npc: Npc, turn: number, text: string, weight: number): void {
   npc.memories.push({ turn, text, weight });
   if (npc.memories.length > 8) npc.memories.splice(0, npc.memories.length - 8);
+  // P15：同步写入结构化记忆（供代理检索）
+  if (!npc.agentMemories) npc.agentMemories = [];
+  const importance = weight >= 3 ? 4 : weight >= 2 ? 3 : 2;
+  const mem = addAgentMemory(npc, {
+    turn,
+    kind: weight >= 3 ? 'betrayal' : 'social',
+    subjectPlayer: true,
+    text,
+    importance: importance as 2 | 3 | 4,
+    emotional: weight,
+  });
+  void mem;
 }
 
 /** 写入一条因果账本条目，返回条目 id */
@@ -133,7 +148,19 @@ export function tickWorld(state: GameState): void {
     }
   }
 
-  // 4) 因果到期兑现
+  // 4) P15 世界模拟层：灵气潮汐 / 地格资源 / 世界大事件 / 编年史 / 传闻
+  // tickWorldSim 内部会在缺字段时自动初始化，兼容老存档
+  tickWorldSim(state);
+
+  // 5) 势力运行层：继位、职位、资源开采、经营决策
+  const factionLines = updateFactionMonthly(state, turn);
+  for (const line of factionLines) log(state, line, 'system');
+
+  // 6) 代理层：装备需求评估、目标制定与分步推进
+  const agentLines = tickAgents(state, turn);
+  for (const line of agentLines) log(state, line, 'system');
+
+  // 7) 因果到期兑现
   for (const entry of state.karma) {
     if (entry.resolved || entry.failed) continue;
     if (entry.dueTurn > turn) continue;

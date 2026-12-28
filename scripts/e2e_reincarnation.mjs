@@ -110,7 +110,7 @@ try {
 
   // 存档与 meta 持久化检查
   const persisted = await page.evaluate(() => ({
-    save: localStorage.getItem('wanjie-save-v9'),
+    save: localStorage.getItem('wanjie-save-v10'),
     meta: localStorage.getItem('wanjie-meta-v1'),
   }));
   if (!persisted.save) throw new Error('未写入 v9 存档');

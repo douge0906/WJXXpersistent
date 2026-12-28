@@ -75,7 +75,7 @@ try {
 
   // 存档中的账本命令条数应与内存一致（saveGame 写盘）
   const savedCount = await page.evaluate(() => {
-    const raw = localStorage.getItem('wanjie-save-v9');
+    const raw = localStorage.getItem('wanjie-save-v10');
     if (!raw) return -1;
     return JSON.parse(raw).state?.replay?.commands?.length ?? -2;
   });

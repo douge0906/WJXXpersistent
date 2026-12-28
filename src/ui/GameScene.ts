@@ -74,7 +74,9 @@ import { drawPanel, makeButton, wrapStyle } from './widgets';
 import { openSettingsModal, type SettingsModalHandle } from './SettingsModal';
 import { playSfx, unlockAudio } from './sfx';
 import { fadeIn, flashText, floatText, burstParticles } from './motion';
-import { currentGuideHint } from './guide';
+import { currentGuideHint } from './guide';
+import { openCodexModal, type CodexModalHandle, type CodexTab } from './CodexModal';
+import { activeWorldEvents, effectiveTileQi, tileRegion } from '../core/world-sim';
 
 export class GameScene extends Phaser.Scene {
   private state!: GameState;
@@ -100,6 +102,10 @@ export class GameScene extends Phaser.Scene {
   private deathGalleryId: string | null = null;
   /** 天机设置弹窗句柄（纯 UI 状态） */
   private settingsModal?: SettingsModalHandle;
+  /** 世界志弹窗句柄（纯 UI 状态） */
+  private codexModal?: CodexModalHandle;
+  /** 上次 NPC 所在地格（用于行走动画，纯 UI 状态） */
+  private prevNpcTile?: Map<number, number>;
   /** 上一次顶栏数值快照（用于变化闪动） */
   private prevTop?: { spiritStones: number; cultivation: number; energy: number };
   /** 上一次战斗快照（用于飘字） */
@@ -118,6 +124,8 @@ export class GameScene extends Phaser.Scene {
     setFontScale(loadSettings().fontSize);
     this.settingsModal?.destroy();
     this.settingsModal = undefined;
+    this.codexModal?.destroy();
+    this.codexModal = undefined;
     this.prevTop = undefined;
     this.prevRealmId = this.state?.character?.realmId ?? 0;
     this.cameras.main.setBackgroundColor(COLORS.bg);
@@ -335,6 +343,10 @@ export class GameScene extends Phaser.Scene {
       this.openSettingsFromGame();
     }, { width: 72, height: 24, fontSize: FONT_SIZE.sm, border: COLORS.border, color: HEX.textDim, fill: 0x0d1526 });
     c.add(settingsBtn);
+    const codexBtn = makeButton(this, 124, 536, '世界', () => {
+      this.openCodexFromGame('chronicle');
+    }, { width: 72, height: 24, fontSize: FONT_SIZE.sm, border: COLORS.border, color: HEX.textDim, fill: 0x0d1526 });
+    c.add(codexBtn);
   }
 
   /** 游戏内打开天机设置：修改即时生效，关闭后重绘 */
@@ -348,6 +360,14 @@ export class GameScene extends Phaser.Scene {
       onChanged: () => {
         this.renderAll();
       },
+    });
+  }
+
+  /** 游戏内打开世界志：年鉴/市井/人物 */
+  private openCodexFromGame(tab: CodexTab): void {
+    if (this.codexModal) return;
+    this.codexModal = openCodexModal(this, this.state, tab, () => {
+      this.codexModal = undefined;
     });
   }
 
@@ -439,6 +459,18 @@ export class GameScene extends Phaser.Scene {
       color: HEX.gold,
     }).setOrigin(0.5));
 
+    const actives = activeWorldEvents(this.state);
+    const worldLine = actives.length > 0
+      ? `异象：${actives.slice(0, 3).map((e) => `${e.title}（至第${e.endsTurn ?? '?'}月）`).join(' · ')}`
+      : `${tile ? `本格灵气实效 ×${effectiveTileQi(this.state, tile).toFixed(2)}` : ''}`;
+    if (worldLine) {
+      c.add(this.add.text(614, 102, worldLine, {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: actives.length > 0 ? HEX.orange : HEX.textDim,
+      }).setOrigin(0.5));
+    }
+
     this.renderMap(c);
 
     const recent = this.state.logs.slice(-1).reverse().map((l) => `· ${l.text}`).join('\n');
@@ -509,6 +541,8 @@ export class GameScene extends Phaser.Scene {
     const y0 = 112;
     const adjacent = new Set(neighborsOf(world, this.state.pos));
     const canAct = this.state.energy > 0 && !this.state.dead && this.state.phase === 'playing';
+    const nextNpcTiles = new Map<number, number>();
+    const npcLayer = this.add.container(0, 0);
 
     for (const t of world) {
       const x = x0 + t.x * (cellW + gap);
@@ -517,6 +551,12 @@ export class GameScene extends Phaser.Scene {
       const isNeighbor = adjacent.has(t.id);
       g.fillStyle(GameScene.TILE_FILL[t.type], 1);
       g.fillRoundedRect(x, y, cellW, cellH, 6);
+      // 灵气潮汐：涨潮淡蓝描边、退潮灰暗描边
+      const regionTide = (this.state.qiTides ?? []).find((q) => q.regionId === tileRegion(t));
+      if (regionTide && regionTide.phase === 'flow') {
+        g.lineStyle(2, 0x5fd6ff, 0.85);
+        g.strokeRoundedRect(x + 2, y + 2, cellW - 4, cellH - 4, 5);
+      }
       // 灵气条：右上角 qi 个小方块
       for (let i = 0; i < t.qi; i++) {
         g.fillStyle(0x4fd1c5, 0.9);
@@ -529,15 +569,28 @@ export class GameScene extends Phaser.Scene {
       }
       // 地标图形
       this.drawTileGlyph(g, t, x + cellW / 2, y + 34);
-      // NPC 存在标记：右下角青色小圆点
-      const hereCount = npcsAt(this.state.npcs, t.id).length;
-      if (hereCount > 0) {
-        g.fillStyle(0x7fe3d8, 0.95);
-        g.fillCircle(x + cellW - 12, y + cellH - 12, 3);
-        if (hereCount > 1) {
-          g.fillCircle(x + cellW - 20, y + cellH - 12, 3);
+      // NPC 行走小点：以独立圆点绘制，位置变化时用 tween 平滑移动
+      const hereNpcs = npcsAt(this.state.npcs, t.id).slice(0, 3);
+      hereNpcs.forEach((npc, idx) => {
+        nextNpcTiles.set(npc.id, t.id);
+        const oldTileId = this.prevNpcTile?.get(npc.id);
+        const oldTile = oldTileId !== undefined ? world.find((w) => w.id === oldTileId) : undefined;
+        const dot = this.add.circle(
+          oldTile ? x0 + oldTile.x * (cellW + gap) + cellW - 12 - idx * 8 : x + cellW - 12 - idx * 8,
+          oldTile ? y0 + oldTile.y * (cellH + gap) + cellH - 12 : y + cellH - 12,
+          3, 0x7fe3d8, 0.95,
+        );
+        npcLayer.add(dot);
+        if (oldTile && oldTile.id !== t.id) {
+          this.tweens.add({
+            targets: dot,
+            x: x + cellW - 12 - idx * 8,
+            y: y + cellH - 12,
+            duration: 260,
+            ease: 'Sine.easeInOut',
+          });
         }
-      }
+      });
       // 边框：当前格金色，可走邻格淡金，其余暗色
       if (isHere) {
         g.lineStyle(2, COLORS.gold, 1);
@@ -574,6 +627,8 @@ export class GameScene extends Phaser.Scene {
         c.add(zone);
       }
     }
+    c.add(npcLayer);
+    this.prevNpcTile = nextNpcTiles;
   }
 
   private drawTileGlyph(g: Phaser.GameObjects.Graphics, t: WorldTile, cx: number, cy: number): void {

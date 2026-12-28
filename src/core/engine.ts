@@ -23,10 +23,11 @@ import {
   startPos,
   tileAt,
   tileLabel,
-  tileQiMultiplier,
 } from './world';
 import { generateFactions, generateNpcs } from './npc';
 import { applySocial, tickWorld, type SocialAction } from './social';
+import { initWorldState, effectiveTileQi } from './world-sim';
+import { initFactionStates } from './factions';
 import { activeBonds, applyBondAction, bondCultivationMultiplier, onLifeEnded, tickBonds, type BondAction } from './bonds';
 import { advanceChainOnResolved } from './chains';
 import { evaluateAchievements, getAchievement, recordAchievementProgress, unlockAchievements } from './achievements';
@@ -120,7 +121,36 @@ function cloneState(s: GameState): GameState {
     pendingEvent: s.pendingEvent ? { ...s.pendingEvent } : null,
     world: s.world ? s.world.map((t) => ({ ...t })) : [],
     factions: (s.factions ?? []).map((f) => ({ ...f, territory: [...f.territory] })),
-    npcs: (s.npcs ?? []).map((n) => ({ ...n, memories: n.memories.map((m) => ({ ...m })) })),
+    npcs: (s.npcs ?? []).map((n) => ({
+      ...n,
+      memories: n.memories.map((m) => ({ ...m })),
+      goals: (n.goals ?? []).map((g) => ({ ...g, steps: (g.steps ?? []).map((st) => ({ ...st })) })),
+      agentMemories: (n.agentMemories ?? []).map((m) => ({ ...m })),
+    })),
+    tileResources: s.tileResources ? s.tileResources.map((r) => ({ ...r })) : undefined,
+    qiTides: s.qiTides ? s.qiTides.map((t) => ({ ...t })) : undefined,
+    factionStates: s.factionStates
+      ? s.factionStates.map((f) => ({
+          ...f,
+          positions: { ...f.positions },
+          territoryTileIds: [...f.territoryTileIds],
+          resourceTileIds: [...f.resourceTileIds],
+          stance: { ...f.stance },
+          activeWorldEventIds: [...f.activeWorldEventIds],
+        }))
+      : undefined,
+    worldEvents: s.worldEvents ? s.worldEvents.map((e) => ({ ...e, scope: { ...e.scope } })) : undefined,
+    relationshipEdges: s.relationshipEdges
+      ? s.relationshipEdges.map((e) => ({
+          ...e,
+          trustAsym: { ...e.trustAsym },
+          events: (e.events ?? []).map((ev) => ({ ...ev })),
+        }))
+      : undefined,
+    chronicle: s.chronicle ? s.chronicle.map((c) => ({ ...c, scope: { ...c.scope } })) : undefined,
+    rumors: s.rumors ? s.rumors.map((r) => ({ ...r })) : undefined,
+    market: s.market ? { ...s.market, prices: { ...s.market.prices }, history: { ...s.market.history } } : undefined,
+    playerOpinions: s.playerOpinions ? s.playerOpinions.map((o) => ({ ...o })) : undefined,
     karma: (s.karma ?? []).map((k) => ({ ...k })),
     lastRoll: s.lastRoll ? { ...s.lastRoll } : null,
     lastResolution: s.lastResolution
@@ -228,6 +258,8 @@ export function startGame(seed: number, counter: number, draft: CharacterDraft, 
   if (m.lives >= 2) {
     addLog(state, `第 ${m.lives} 世。旧梦未尽，前世余韵犹在。`, 'system');
   }
+  initWorldState(state);
+  initFactionStates(state);
   return state;
 }
 
@@ -265,7 +297,7 @@ export function cultivationRate(state: GameState): number {
   const comp = 0.8 + attrs.comprehension / 250; // 0.8 - 1.2
   const mood = 0.8 + attrs.mood / 250;
   const demon = 1 - c.heartDemon / 250;
-  const qi = tileQiMultiplier(currentTile(state));
+  const qi = effectiveTileQi(state, currentTile(state));
   const te = aggregateTalentEffects(c.talents);
   const late = te.lateBloomAge > 0 && c.age >= te.lateBloomAge ? te.lateBloomMult : 1;
   const base = root * comp * mood * demon * qi * te.cultivationMult * te.rootSpeedMult * late * te.qiMult * bondCultivationMultiplier(state);

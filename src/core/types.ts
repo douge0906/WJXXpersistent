@@ -374,6 +374,177 @@ export interface Npc {
   met: boolean;
   /** 上次赠礼回合（赠礼冷却用） */
   lastGiftTurn?: number;
+  /** P15：NPC 自主目标 */
+  goals?: AgentGoal[];
+  /** P15：结构化记忆（容量 ≤32） */
+  agentMemories?: AgentMemory[];
+  /** P15：对玩家的综合评价 -100..100 */
+  opinionOfPlayer?: number;
+  /** P15：上次制定计划的回合 */
+  lastPlanTurn?: number;
+  /** P15：家/常驻地格 */
+  homeTileId?: number;
+}
+
+// ── P15 世界模拟类型 ─────────────────────────────────────────
+
+export type TileResourceKind = 'spirit_vein' | 'herb_field' | 'ore' | 'beast' | 'none';
+
+/** 地格资源储量（0-100）与年恢复量 */
+export interface TileResourceState {
+  tileId: number;
+  kind: TileResourceKind;
+  amount: number;
+  regenPerYear: number;
+  exhausted: boolean;
+}
+
+/** 灵气潮汐（四个区域：6×4 地图按列均分为 0..3 区） */
+export interface QiTide {
+  phase: 'ebb' | 'normal' | 'flow';
+  intensity: number;
+  regionId: number;
+  sinceTurn: number;
+}
+
+/** 势力运行态：首领、职位、库存、领地、资源开采与外交立场 */
+export interface FactionState {
+  id: string;
+  leaderNpcId: number | null;
+  positions: Record<string, number | null>;
+  treasury: number;
+  territoryTileIds: number[];
+  resourceTileIds: number[];
+  stance: Record<string, number>;
+  activeWorldEventIds: string[];
+  lastDecisionTurn: number;
+}
+
+/** 世界大事件实例 */
+export interface WorldEventState {
+  id: string;
+  templateId: string;
+  title: string;
+  startedTurn: number;
+  endsTurn: number | null;
+  scope: { tileId?: number; factionId?: string; regionId?: number };
+  severity: Severity;
+  announced: boolean;
+}
+
+/** 编年史条目 */
+export interface ChronicleEntry {
+  id: number;
+  turn: number;
+  year: number;
+  month: number;
+  scope: { world?: true; factionId?: string; npcIds?: number[]; tileId?: number };
+  kind: 'faction' | 'npc' | 'resource' | 'event' | 'player' | 'tide';
+  title: string;
+  text: string;
+  importance: 1 | 2 | 3;
+  seen: boolean;
+}
+
+/** 市井传闻（纯展示态，不入状态指纹） */
+export interface WorldRumor {
+  id: number;
+  createdTurn: number;
+  expiresTurn: number;
+  topic: 'faction' | 'event' | 'npc' | 'player' | 'market' | 'tide';
+  text: string;
+  truth: number;
+  aboutFactionId?: string;
+  aboutNpcId?: number;
+  aboutTileId?: number;
+}
+
+/** 坊市行情 */
+export interface MarketState {
+  prices: Record<string, number>;
+  history: Record<string, number[]>;
+  lastUpdateTurn: number;
+}
+
+/** 世界大事件模板（与 EventTemplate 分离，由世界模拟层生成并公告） */
+export interface WorldEventTemplate {
+  id: string;
+  title: string;
+  text: string;
+  durationMonths: number;
+  severity: Severity;
+  trigger: string;
+  effects: {
+    qiBonus?: number;
+    priceMult?: number;
+  };
+}
+
+// ── P15 NPC 自主代理类型 ─────────────────────────────────────
+
+export type AgentNeed = 'cultivate' | 'safety' | 'wealth' | 'status' | 'bond' | 'revenge' | 'rest';
+
+export type AgentGoalKind =
+  | 'breakthrough'
+  | 'learn_technique'
+  | 'earn_stones'
+  | 'seek_ally'
+  | 'avenge'
+  | 'rise_rank'
+  | 'explore'
+  | 'found_sect'
+  | 'raise_disciple';
+
+export type AgentStepKind = 'move' | 'cultivate' | 'social' | 'work' | 'seek_item' | 'fight' | 'rest' | 'apply_sect';
+
+export interface AgentPlanStep {
+  kind: AgentStepKind;
+  target?: number | string;
+  done: boolean;
+}
+
+export interface AgentGoal {
+  id: string;
+  kind: AgentGoalKind;
+  targetNpcId?: number;
+  targetTileId?: number;
+  targetFactionId?: string;
+  priority: number;
+  progress: number;
+  createdTurn: number;
+  deadlineTurn: number;
+  steps: AgentPlanStep[];
+}
+
+export interface AgentMemory {
+  id: number;
+  turn: number;
+  kind: 'event' | 'social' | 'world' | 'betrayal' | 'favor' | 'rumor';
+  subjectNpcId?: number;
+  subjectPlayer?: boolean;
+  text: string;
+  importance: 1 | 2 | 3 | 4 | 5;
+  emotional: number;
+}
+
+export interface RelationshipBond {
+  a: number;
+  b: number;
+  trust: number;
+  trustAsym: { a: number; b: number };
+  kind: 'stranger' | 'ally' | 'friend' | 'rival' | 'enemy' | 'kin' | 'master' | 'disciple' | 'lover';
+  sinceTurn: number;
+  lastEventTurn: number;
+  events: Array<{ turn: number; kind: string; delta: number; text: string }>;
+}
+
+/** 玩家侧评价（P15 起预留，P17 启用完整反馈） */
+export interface PlayerOpinion {
+  npcId: number;
+  affinity: number;
+  respect: number;
+  fear: number;
+  lastUpdatedTurn: number;
 }
 
 export interface KarmaEntry {
@@ -476,6 +647,18 @@ export interface GameState {
   };
   /** 回放账本（P14，仅存储于存档层，不随状态指纹变化） */
   replay?: import('./replay').ReplayLedger;
+  /** P15 世界模拟态 */
+  tileResources?: TileResourceState[];
+  qiTides?: QiTide[];
+  factionStates?: FactionState[];
+  worldEvents?: WorldEventState[];
+  relationshipEdges?: RelationshipBond[];
+  chronicle?: ChronicleEntry[];
+  rumors?: WorldRumor[];
+  market?: MarketState;
+  foreshadows?: unknown[];
+  playerOpinions?: PlayerOpinion[];
+  rippleQueue?: unknown[];
 }
 
 export interface GameSettings {

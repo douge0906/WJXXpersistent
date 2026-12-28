@@ -154,6 +154,17 @@ export function stateFingerprint(state: GameState): string {
     breakthroughFlash: state.breakthroughFlash,
     retreatYears: state.retreatYears,
     meta: state.meta,
+    // P15 世界模拟与代理状态（chronicle 的 seen 展示态不入指纹；rumors 纯展示态不入指纹）
+    tileResources: state.tileResources,
+    qiTides: state.qiTides,
+    factionStates: state.factionStates,
+    worldEvents: state.worldEvents,
+    relationshipEdges: state.relationshipEdges,
+    chronicle: (state.chronicle ?? []).map((c) => ({
+      id: c.id, turn: c.turn, year: c.year, month: c.month, scope: c.scope, kind: c.kind, title: c.title, text: c.text, importance: c.importance,
+    })),
+    market: state.market,
+    playerOpinions: state.playerOpinions,
   };
   return contentHash(canonicalJson(core));
 }

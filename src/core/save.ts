@@ -5,6 +5,9 @@ import { defaultSectState } from './sect';
 import { defaultMeta, loadMeta, mergeMeta, normalizeMeta, saveMeta } from './meta';
 import { normalizeLedger } from './replay';
 import { findOriginDesc } from './character';
+import { initWorldState } from './world-sim';
+import { initFactionStates } from './factions';
+import { mirrorMemories } from './agent';
 import type { GameSettings, GameState } from './types';
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -99,6 +102,23 @@ export function normalizeState(s: any): GameState {
     if (ledger) s.replay = ledger;
     else s.replay = undefined;
   }
+  // P15：世界模拟状态兜底（旧存档补齐地格资源/潮汐/事件/编年史/传闻/势力运行态/关系边）
+  if (!Array.isArray(s.tileResources) || !Array.isArray(s.qiTides) || !Array.isArray(s.worldEvents)) {
+    initWorldState(s);
+  } else {
+    initWorldState(s);
+  }
+  if (!Array.isArray(s.factionStates) || s.factionStates.length === 0) {
+    initFactionStates(s);
+  }
+  if (!Array.isArray(s.npcs)) s.npcs = [];
+  for (const npc of s.npcs) {
+    if (!Array.isArray(npc.goals)) npc.goals = [];
+    if (!Array.isArray(npc.agentMemories)) npc.agentMemories = [];
+    if (typeof npc.opinionOfPlayer !== 'number') npc.opinionOfPlayer = 0;
+    if (typeof npc.homeTileId !== 'number') npc.homeTileId = npc.locationId;
+    mirrorMemories(npc);
+  }
   s.version = SAVE_VERSION;
   return s as GameState;
 }
@@ -117,6 +137,7 @@ export function parseSave(raw: string): GameState | null {
     if (env.version === 6) return normalizeState(migrateV6(s));
     if (env.version === 7) return normalizeState(migrateV7(s));
     if (env.version === 8) return normalizeState(migrateV8(s));
+    if (env.version === 9) return normalizeState(migrateV9(s));
     if (env.version !== SAVE_VERSION) return null;
     return normalizeState(s);
   } catch {
@@ -242,6 +263,22 @@ export function migrateV8(old: any): GameState {
   return s;
 }
 
+/** 把 v9 存档（无世界模拟状态）迁移到 v10：补全世界模拟/CD/代理/势力运行态 */
+export function migrateV9(old: any): GameState {
+  const s = normalizeState(old);
+  initWorldState(s);
+  initFactionStates(s);
+  for (const npc of s.npcs ?? []) {
+    if (!Array.isArray(npc.goals)) npc.goals = [];
+    if (!Array.isArray(npc.agentMemories)) npc.agentMemories = [];
+    if (typeof npc.opinionOfPlayer !== 'number') npc.opinionOfPlayer = 0;
+    if (typeof npc.homeTileId !== 'number') npc.homeTileId = npc.locationId;
+    mirrorMemories(npc);
+  }
+  s.version = SAVE_VERSION;
+  return s;
+}
+
 /** localStorage 封装（Node 测试环境下静默降级） */
 function storage(): Storage | null {
   try {
@@ -319,6 +356,11 @@ export function loadGame(): GameState | null {
     if (v8Raw) {
       const v8 = parseSave(v8Raw);
       if (v8) return v8;
+    }
+    const v9Raw = st.getItem('wanjie-save-v9');
+    if (v9Raw) {
+      const v9 = parseSave(v9Raw);
+      if (v9) return v9;
     }
     return null;
   } catch {

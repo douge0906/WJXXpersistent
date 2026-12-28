@@ -12,8 +12,20 @@ import { setFontScale } from './theme';
 import { fadeIn } from './motion';
 import { playSfx } from './sfx';
 
-/** 绘制背景像素场景：夜空、星辰、云、远山、楼阁、松树 */
+/** 绘制背景像素场景：优先用 CC0 像素村镇图 + 暗色夜幕遮罩，缺图时回退矢量夜空 */
 export function drawNightScene(scene: Phaser.Scene): void {
+  if (scene.textures.exists('px_village_bg')) {
+    const bg = scene.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, 'px_village_bg');
+    // 960x960 方图铺满 1280x720 画面：按高度缩放后居中裁切
+    const scale = Math.max(GAME_WIDTH / 960, GAME_HEIGHT / 960);
+    bg.setScale(scale);
+    // 夜幕压暗 + 顶部深色渐变，保证标题与按钮文字对比度
+    scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x070b16, 0.58);
+    const g2 = scene.add.graphics();
+    g2.fillGradientStyle(0x070b16, 0x070b16, 0x070b16, 0x070b16, 0.85, 0.85, 0.15, 0.15);
+    g2.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    return;
+  }
   const g = scene.add.graphics();
 
   // 夜空渐变
@@ -116,6 +128,10 @@ export class TitleScene extends Phaser.Scene {
 
     this.registry.set('hasSave', hasSavedGame());
 
+    if (this.textures.exists('px_hero')) {
+      const portrait = this.add.image(GAME_WIDTH / 2 - 210, 300, 'px_hero').setScale(2);
+      this.tweens.add({ targets: portrait, y: 296, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
     this.add.text(GAME_WIDTH / 2, 300, '万劫问仙', {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.title,
@@ -173,7 +189,7 @@ export class TitleScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     if (loadSettings().showSeed) {
-      this.add.text(GAME_WIDTH - 16, GAME_HEIGHT - 14, '构建 v0.15 · 万劫问仙 P15', {
+      this.add.text(GAME_WIDTH - 16, GAME_HEIGHT - 14, '构建 v0.16 · 万劫问仙 P16', {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
         color: HEX.textDim,

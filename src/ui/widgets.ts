@@ -61,10 +61,26 @@ export interface PanelOpts {
 
 export function drawPanel(scene: Phaser.Scene, x: number, y: number, w: number, h: number, opts: PanelOpts = {}): Phaser.GameObjects.Graphics {
   const g = scene.add.graphics();
+  const stroke = opts.stroke ?? COLORS.border;
+  // 底板
   g.fillStyle(opts.fill ?? COLORS.panel, opts.alpha ?? 0.92);
   g.fillRoundedRect(x, y, w, h, 6);
-  g.lineStyle(1, opts.stroke ?? COLORS.border, 0.9);
-  g.strokeRoundedRect(x, y, w, h, 6);
+  // 外框 + 内衬细线，像素古风双线框
+  g.lineStyle(1, stroke, 0.95);
+  g.strokeRoundedRect(x + 0.5, y + 0.5, w - 1, h - 1, 6);
+  g.lineStyle(1, stroke, 0.35);
+  g.strokeRoundedRect(x + 3, y + 3, w - 6, h - 6, 4);
+  // 四角像素装饰
+  const corner = 10;
+  g.fillStyle(stroke, 0.9);
+  g.fillRect(x, y, corner, 2);
+  g.fillRect(x, y, 2, corner);
+  g.fillRect(x + w - corner, y, corner, 2);
+  g.fillRect(x + w - 2, y, 2, corner);
+  g.fillRect(x, y + h - 2, corner, 2);
+  g.fillRect(x, y + h - corner, 2, corner);
+  g.fillRect(x + w - corner, y + h - 2, corner, 2);
+  g.fillRect(x + w - 2, y + h - corner, 2, corner);
   return g;
 }
 

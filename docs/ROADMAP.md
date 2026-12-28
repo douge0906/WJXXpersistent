@@ -251,3 +251,17 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] `npm run e2e`、`e2e:polish`、`e2e:replay` 与新增 `e2e:world` 通过，零 console error
 - [x] 截图审阅：`15_codex_chronicle.png`、`15_codex_rumor.png`、`15_codex_people.png`、`15_world_map.png`
 - [x] 提交并打 tag `p15`
+
+## P16 · 像素美术全面接入与界面视觉升级 ✅（tag p16）
+
+**目标**：摆脱「纯文字游戏」观感——把 CC0 开源像素素材真正用进标题、角色、地图、坊市、行囊、战斗与全局面板，同时保持 1:1 硬边像素风。
+
+**交付**：新建 `src/ui/BootScene.ts`、`src/ui/assets.ts`（20 张素材注册、图集切帧、16×16 图块拼 96×96 派生地格底纹、NEAREST 过滤）；`TitleScene` 夜景像素背景 + 主角肖像；`GameScene` 地图四拼底纹/像素地标/主角 sprite/NPC 像素小人行走 tween/地名暗条；坊市与行囊物品图标、战斗双方立绘；`widgets.ts` `drawPanel` 双线古风边框与四角装饰；`docs/ASSETS.md` 署名；`e2e_reincarnation.mjs` 存档版本断言修正；版本 0.16.0。
+
+**验收清单**
+- [x] `npm run typecheck` 通过
+- [x] `npx vitest run` 243/243 通过（17 文件）
+- [x] `npm run build` 成功
+- [x] `npm run e2e`、`e2e:social`、`e2e:combat`、`e2e:sect`、`e2e:reincarnation`、`e2e:polish`、`e2e:replay`、`e2e:world` 全部通过
+- [x] 截图审阅：`01_title.png`、`03_game_idle.png`、`06_shop.png`、`08_combat.png`、`15_world_map.png`
+- [x] 提交并打 tag `p16`

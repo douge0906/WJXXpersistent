@@ -1,6 +1,27 @@
 # 进度台账 · 万劫问仙
 
 
+## 2026-12-29 · 会话 17（P16 像素美术全面接入与界面视觉升级）
+
+### 已完成
+- 新建 `src/ui/BootScene.ts`（启动预加载 `public/assets/pixel/` 全部 CC0 像素图并构建派生纹理）；`src/main.ts` 场景链改为 Boot → Title → Character → Game。
+- 新建 `src/ui/assets.ts`：`PIXEL_ASSETS` 注册表（20 张素材）、`preloadPixelAssets`、`registerSubFrames`（图集切帧：地标/洞府/道具/NPC 8×2/妖兽 4×2/劫修 8×2/丹药法诀灵宝 8×2）、`buildTiledTexture`（16×16 图块拼 96×96 地格底纹）、`buildPixelDerived`（全部像素图设 NEAREST 过滤）；`TILE_TEXTURE`/`TILE_LANDMARK`/`TILE_TINT`/`npcFrame`/`pillFrame`/`spellFrame`/`treasureFrame`/`beastFrame`。
+- `TitleScene`：标题页铺 960×960 村镇夜景像素背景 + 压暗遮罩，标题加 `px_hero` 像素主角肖像。
+- `CharacterScene`：沿用背景像素底图。
+- `GameScene` 地图（renderMap）：每个地格铺 1:1 四拼 96×96 底纹（圆角遮罩、alpha 0.82）；地标换像素建筑图（城镇关楼/村落茅屋/宗门白庙/灵眼灵泉/洞府洞口/灵田香草/野外碎石），缺图回退矢量；当前格以像素主角 sprite 站立，NPC 以 16×16 像素小人显示（按职业映射帧）并带 260ms 行走 tween；地名加暗条提升对比度；潮汐/灵气/危险标记保留。
+- `GameScene` 坊市/行囊：每条商品与丹药配 30px/28px 像素图标（法诀/灵宝/灵兽/丹药），文本后移避让；战斗面板新增敌方（妖兽/劫修）与玩家像素立绘框。
+- `widgets.ts` `drawPanel` 升级双线古风边框 + 四角像素装饰，全局 22 处面板统一风格。
+- `scripts/e2e_reincarnation.mjs` 修正遗漏的存档版本断言（9 → 10）；`docs/ASSETS.md` 已记录全部 CC0 素材来源与署名。
+- 文档与元数据：`docs/ASSETS.md`、`docs/PROGRESS.md`、`docs/ROADMAP.md`，`package.json` 升至 0.16.0。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 17 文件 / 243 项全部通过。
+- `npm run build` 成功；`npm run e2e`、`e2e:social`、`e2e:combat`、`e2e:sect`、`e2e:reincarnation`、`e2e:polish`、`e2e:replay`、`e2e:world` 全部通过。
+- 截图审阅：`01_title.png`（夜景背景+肖像）、`03_game_idle.png`（像素地格与小人）、`06_shop.png`（法诀图标）、`08_combat.png`（双方立绘）、`15_world_map.png`。
+
+### 下一步
+- 提交并打 tag `p16`；进入 P17 导演与叙事 + AI 提案运行时（见 `docs/plans/P15-ai-world-sim.md` P16–P18 章节）与更多视觉呈现（地图动画/事件插画）。
+
 ## 2026-12-28 · 会话 16（P15 AI 驱动世界模拟层）
 
 ### 已完成

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { TitleScene } from './ui/TitleScene';
 import { CharacterScene } from './ui/CharacterScene';
 import { GameScene } from './ui/GameScene';
+import { BootScene } from './ui/BootScene';
 import { GAME_WIDTH, GAME_HEIGHT } from './ui/theme';
 import { loadSampleProposals } from './ai';
 import '@fontsource/fusion-pixel-12px-proportional-sc/400.css';
@@ -17,7 +18,7 @@ const config: Phaser.Types.Core.GameConfig = {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [TitleScene, CharacterScene, GameScene],
+  scene: [BootScene, TitleScene, CharacterScene, GameScene],
 };
 
 async function boot(): Promise<void> {

@@ -117,7 +117,7 @@ try {
   if (!persisted.meta) throw new Error('未写入 wanjie-meta-v1');
   const savedObj = JSON.parse(persisted.save);
   const metaObj = JSON.parse(persisted.meta);
-  if (savedObj.version !== 9) throw new Error('存档版本号不是 9: ' + savedObj.version);
+  if (savedObj.version !== 10) throw new Error('存档版本号不是 10: ' + savedObj.version);
   if (!Array.isArray(savedObj.state?.character?.talents) || savedObj.state.character.talents.length !== 2) throw new Error('存档缺少天赋');
   if (savedObj.state?.meta?.lives !== 2 || metaObj.lives !== 2) throw new Error('存档 meta.lives 异常');
   if (!metaObj.endings.includes('foundation')) throw new Error('meta 键图鉴缺少 foundation');

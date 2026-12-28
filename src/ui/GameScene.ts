@@ -77,6 +77,7 @@ import { fadeIn, flashText, floatText, burstParticles } from './motion';
 import { currentGuideHint } from './guide';
 import { openCodexModal, type CodexModalHandle, type CodexTab } from './CodexModal';
 import { activeWorldEvents, effectiveTileQi, tileRegion } from '../core/world-sim';
+import { TILE_TEXTURE, TILE_LANDMARK, TILE_TINT, npcFrame, pillFrame, spellFrame, treasureFrame, beastFrame } from './assets';
 
 export class GameScene extends Phaser.Scene {
   private state!: GameState;
@@ -549,8 +550,22 @@ export class GameScene extends Phaser.Scene {
       const y = y0 + t.y * (cellH + gap);
       const isHere = t.id === this.state.pos;
       const isNeighbor = adjacent.has(t.id);
+      // 开源像素地块底纹：铺在圆角底板上，无纹理时回退纯色
       g.fillStyle(GameScene.TILE_FILL[t.type], 1);
       g.fillRoundedRect(x, y, cellW, cellH, 6);
+      const tileTex = TILE_TEXTURE[t.type];
+      if (tileTex && this.textures.exists(tileTex)) {
+        // 96x96 原尺寸铺贴不缩放，用圆角几何遮罩裁进地格，保持 1:1 像素硬边
+        const img = this.add.image(x, y, tileTex).setOrigin(0, 0).setAlpha(0.82);
+        const tint = TILE_TINT[t.type];
+        if (tint !== undefined) img.setTint(tint);
+        const maskShape = this.make.graphics({ add: false } as Phaser.Types.GameObjects.Graphics.Options);
+        maskShape.fillStyle(0xffffff, 1);
+        maskShape.fillRoundedRect(x, y, cellW, cellH, 6);
+        img.setMask(maskShape.createGeometryMask());
+        img.setDepth(0);
+        c.add(img);
+      }
       // 灵气潮汐：涨潮淡蓝描边、退潮灰暗描边
       const regionTide = (this.state.qiTides ?? []).find((q) => q.regionId === tileRegion(t));
       if (regionTide && regionTide.phase === 'flow') {
@@ -567,25 +582,43 @@ export class GameScene extends Phaser.Scene {
         g.fillStyle(0xc0392b, 0.9);
         g.fillRect(x + 6 + i * 8, y + cellH - 11, 5, 5);
       }
-      // 地标图形
-      this.drawTileGlyph(g, t, x + cellW / 2, y + 34);
+      // 地标精灵（开源像素图集），缺图时回退矢量绘制
+      const lm = TILE_LANDMARK[t.type];
+      if (lm && this.textures.exists(lm[0])) {
+        const spr = this.add.image(x + cellW / 2, y + 29, lm[0], lm[1]).setOrigin(0.5, 0.5);
+        spr.setDisplaySize(lm[2], lm[3]);
+        spr.setDepth(1);
+        c.add(spr);
+      } else {
+        this.drawTileGlyph(g, t, x + cellW / 2, y + 34);
+      }
+      // 玩家所在格：像素主角精灵（行走动画）
+      if (isHere && this.textures.exists('px_hero_walk')) {
+        const hero = this.add.sprite(x + 14, y + cellH - 6, 'px_hero_walk', 'walk_0').setOrigin(0.5, 1);
+        hero.setDepth(3);
+        if (this.anims.exists('hero-walk-down')) hero.play('hero-walk-down');
+        c.add(hero);
+      }
       // NPC 行走小点：以独立圆点绘制，位置变化时用 tween 平滑移动
       const hereNpcs = npcsAt(this.state.npcs, t.id).slice(0, 3);
       hereNpcs.forEach((npc, idx) => {
         nextNpcTiles.set(npc.id, t.id);
         const oldTileId = this.prevNpcTile?.get(npc.id);
         const oldTile = oldTileId !== undefined ? world.find((w) => w.id === oldTileId) : undefined;
-        const dot = this.add.circle(
-          oldTile ? x0 + oldTile.x * (cellW + gap) + cellW - 12 - idx * 8 : x + cellW - 12 - idx * 8,
-          oldTile ? y0 + oldTile.y * (cellH + gap) + cellH - 12 : y + cellH - 12,
-          3, 0x7fe3d8, 0.95,
-        );
-        npcLayer.add(dot);
+        const targetX = x + cellW - 14 - idx * 14;
+        const targetY = y + cellH - 6;
+        const startX = oldTile ? x0 + oldTile.x * (cellW + gap) + cellW - 14 - idx * 14 : targetX;
+        const startY = oldTile ? y0 + oldTile.y * (cellH + gap) + cellH - 6 : targetY;
+        const spr = this.add.image(startX, startY, 'px_npc', npcFrame(npc.role, npc.id))
+          .setOrigin(0.5, 1)
+          .setDisplaySize(16, 16)
+          .setDepth(2);
+        npcLayer.add(spr);
         if (oldTile && oldTile.id !== t.id) {
           this.tweens.add({
-            targets: dot,
-            x: x + cellW - 12 - idx * 8,
-            y: y + cellH - 12,
+            targets: spr,
+            x: targetX,
+            y: targetY,
             duration: 260,
             ease: 'Sine.easeInOut',
           });
@@ -601,7 +634,8 @@ export class GameScene extends Phaser.Scene {
       }
       g.strokeRoundedRect(x, y, cellW, cellH, 6);
 
-      c.add(this.add.text(x + cellW / 2, y + 62, t.name, {
+      c.add(this.add.rectangle(x + cellW / 2, y + 66, cellW - 8, 20, 0x0b1020, 0.62));
+      c.add(this.add.text(x + cellW / 2, y + 66, t.name, {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
         color: isHere ? HEX.gold : HEX.text,
@@ -737,7 +771,10 @@ export class GameScene extends Phaser.Scene {
       const def = PILL_BY_ID[pid];
       if (!def) return;
       const y = 286 + i * 46;
-      c.add(this.add.text(324, y + 6, `${def.name} ×${ch.pills[pid]}  ${def.description}`, {
+      if (this.textures.exists('px_pills')) {
+        c.add(this.add.image(342, y + 16, 'px_pills', pillFrame(pid)).setDisplaySize(28, 28));
+      }
+      c.add(this.add.text(368, y + 6, `${def.name} ×${ch.pills[pid]}  ${def.description}`, {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
         color: HEX.text,
@@ -788,12 +825,17 @@ export class GameScene extends Phaser.Scene {
       const y = 170 + i * 42;
       const chk = canBuy(this.state, e);
       const owned = chk.reason === '已拥有';
-      c.add(this.add.text(324, y + 4, `${e.name}（${e.grade}）`, {
+      const iconKey = e.kind === 'technique' ? 'px_spells' : e.kind === 'treasure' ? 'px_treasures' : e.kind === 'beast' ? 'px_beasts' : 'px_pills';
+      const iconFrame = e.kind === 'technique' ? spellFrame(e.id) : e.kind === 'treasure' ? treasureFrame(e.id) : e.kind === 'beast' ? beastFrame(e.id) : pillFrame(e.id);
+      if (this.textures.exists(iconKey)) {
+        c.add(this.add.image(340, y + 16, iconKey, iconFrame).setDisplaySize(30, 30));
+      }
+      c.add(this.add.text(368, y + 4, `${e.name}（${e.grade}）`, {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
         color: owned ? HEX.textDim : HEX.text,
       }));
-      c.add(this.add.text(324, y + 20, e.description, {
+      c.add(this.add.text(368, y + 20, e.description, {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
         color: HEX.textDim,
@@ -1153,6 +1195,17 @@ export class GameScene extends Phaser.Scene {
       lineSpacing: 4,
       wordWrap: wrapStyle(580),
     }));
+    // 战斗立绘：敌人（妖兽/劫修）与玩家（像素主角），无素材时保持纯文字
+    const enemyTex = cs.enemyKind === 'beast' ? 'px_beasts' : 'px_rogues';
+    const enemyFrame = `${cs.enemyKind === 'beast' ? 'beast' : 'rogue'}_${Math.abs(this.state.turn * 7 + cs.enemy.name.length) % 8}`;
+    if (this.textures.exists(enemyTex)) {
+      c.add(this.add.rectangle(760, 228, 96, 96, 0x1a2338, 0.7).setStrokeStyle(1, COLORS.border));
+      c.add(this.add.image(760, 226, enemyTex, enemyFrame).setDisplaySize(72, 72));
+    }
+    if (this.textures.exists('px_hero')) {
+      c.add(this.add.rectangle(860, 228, 64, 78, 0x1a2338, 0.7).setStrokeStyle(1, COLORS.border));
+      c.add(this.add.image(860, 228, 'px_hero').setDisplaySize(40, 50));
+    }
 
     // 基础行动
     const basics: { label: string; action: { type: 'attack' | 'defend' | 'flee' } }[] = [

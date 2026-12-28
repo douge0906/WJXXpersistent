@@ -493,7 +493,8 @@ export type AgentGoalKind =
   | 'rise_rank'
   | 'explore'
   | 'found_sect'
-  | 'raise_disciple';
+  | 'raise_disciple'
+  | 'repaid';
 
 export type AgentStepKind = 'move' | 'cultivate' | 'social' | 'work' | 'seek_item' | 'fight' | 'rest' | 'apply_sect';
 
@@ -507,6 +508,7 @@ export interface AgentGoal {
   id: string;
   kind: AgentGoalKind;
   targetNpcId?: number;
+  targetPlayer?: boolean;
   targetTileId?: number;
   targetFactionId?: string;
   priority: number;
@@ -545,6 +547,22 @@ export interface PlayerOpinion {
   respect: number;
   fear: number;
   lastUpdatedTurn: number;
+}
+
+export type RippleKind = 'sect_join' | 'sect_leave' | 'breakthrough' | 'battle_win' | 'battle_lose' | 'provoke' | 'kindness' | 'betray';
+
+/** 玩家行为涟漪（P18）：在 NPC 间逐月扩散，最多 2 跳，写入传闻与记忆 */
+export interface Ripple {
+  id: number;
+  turn: number;
+  kind: RippleKind;
+  text: string;
+  targetNpcId?: number;
+  tileId?: number;
+  sectId?: string;
+  severity: 1 | 2 | 3;
+  hops: number;
+  spreadTo: number[];
 }
 
 export interface KarmaEntry {
@@ -605,6 +623,8 @@ export interface GameState {
     sectPromoted?: number;
     sectTasks?: number;
     sectExams?: number;
+    ripplesRecorded?: number;
+    rippleHeard?: number;
     examsWon?: number;
   };
   /** 结算：传承点 */
@@ -658,7 +678,7 @@ export interface GameState {
   market?: MarketState;
   foreshadows?: unknown[];
   playerOpinions?: PlayerOpinion[];
-  rippleQueue?: unknown[];
+  rippleQueue?: Ripple[];
 }
 
 export interface GameSettings {

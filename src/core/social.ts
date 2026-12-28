@@ -5,6 +5,7 @@ import { neighborsOf } from './world';
 import { tickWorldSim } from './world-sim';
 import { updateFactionMonthly } from './factions';
 import { addAgentMemory, tickAgents } from './agent';
+import { evaluatePlayer, npcReactsToPlayer, askHelpBonus, talkTrustScale, opinionLabel, recordRipple, tickRipples } from './player-agency';
 import type { GameState, KarmaEntry, KarmaKind, Npc } from './types';
 
 export type SocialAction = 'talk' | 'gift' | 'askHelp' | 'pact' | 'provoke';
@@ -160,6 +161,10 @@ export function tickWorld(state: GameState): void {
   const agentLines = tickAgents(state, turn);
   for (const line of agentLines) log(state, line, 'system');
 
+  // 6.5) P18 玩家涟漪：口耳相传，同格/同宗/涉事 NPC 得知并写入记忆
+  const rippleLines = tickRipples(state, turn);
+  for (const line of rippleLines) log(state, line, 'event');
+
   // 7) 因果到期兑现
   for (const entry of state.karma) {
     if (entry.resolved || entry.failed) continue;
@@ -210,38 +215,78 @@ export function applySocial(
   npc.lastMetTurn = state.turn;
   npc.met = true;
 
+  // P18：先看对方如何评价玩家，再决定本次互动的分支与修正
+  const op = evaluatePlayer(state, npc.id);
+  const reaction = npcReactsToPlayer(state, npc.id, action);
+  if (!reaction.ok) {
+    if (action === 'askHelp') {
+      npc.gratitude = Math.max(0, npc.gratitude - 5);
+      lines.push(reaction.line);
+      addMemory(npc, state.turn, `${c.name}前来求助，被冷脸拒绝`, 2);
+      if (reaction.tone === 'hostile') {
+        lines.push(`（对方对你${opinionLabel(op)}，不愿援手。）`);
+      }
+      return { next: r, lines, ok: true };
+    }
+    lines.push(reaction.line);
+    return { next: r, lines, ok: true };
+  }
+  if (action === 'provoke' && reaction.cower) {
+    // 畏惧 ≥ 60：不敢应战，隐忍记恨，并押后一次报复
+    npc.grudge = Math.min(100, npc.grudge + 15);
+    npc.trust = Math.max(0, npc.trust - 5);
+    addMemory(npc, state.turn, `${c.name}当众羞辱我，不敢声张，只把恨意咽下`, 4);
+    const mem = npc.agentMemories?.[npc.agentMemories.length - 1];
+    if (mem) { mem.importance = 4; mem.emotional = -3; mem.subjectPlayer = true; }
+    createKarma(state, '仇', npc.id, `隐忍记恨：${c.name}的羞辱`, state.turn + 4 + Math.floor(hash01(state.seed, state.turn, npc.id + 23) * 9), 2);
+    evaluatePlayer(state, npc.id);
+    lines.push(`你出言挑衅${npc.name}，对方不敢应战，只将恨意咽回肚里（怨恨 +15，隐忍记恨）。`);
+    recordRipple(state, { kind: 'provoke', text: `${c.name}当众羞辱了${npc.name}`, targetNpcId: npc.id, severity: 2 });
+    return { next: r, lines, ok: true };
+  }
+  if (action === 'pact' && reaction.modifiers.includes('亲近：信任额外 +4')) {
+    lines.push(reaction.modifiers.join(' '));
+  }
+
   if (action === 'talk') {
     const d = randInt(r, 3, 8);
     r = d.next;
-    npc.trust = Math.min(100, npc.trust + d.value);
+    const scale = talkTrustScale(op);
+    const delta = Math.round(d.value * scale);
+    npc.trust = Math.min(100, npc.trust + delta);
     c.attributes.mood = Math.min(100, c.attributes.mood + 1);
     addMemory(npc, state.turn, `与${c.name}交谈，印象不错`, 1);
-    lines.push(`与${npc.name}交谈，信任 +${d.value}，心境 +1。`);
+    lines.push(`与${npc.name}交谈，信任 +${delta}，心境 +1。`);
+    if (reaction.modifiers.length > 0) lines.push(reaction.modifiers.join(' '));
   } else if (action === 'gift') {
     const d = randInt(r, 10, 14);
     r = d.next;
     c.spiritStones -= 5;
     npc.lastGiftTurn = state.turn;
+    const trustGain = op.affinity >= 30 ? 6 : op.affinity <= -30 ? 2 : 4;
     npc.gratitude = Math.min(100, npc.gratitude + d.value);
-    npc.trust = Math.min(100, npc.trust + 4);
+    npc.trust = Math.min(100, npc.trust + trustGain);
     addMemory(npc, state.turn, `${c.name}赠礼 5 灵石`, 2);
     createKarma(state, '恩', npc.id, `赠礼 5 灵石`, state.turn + 12 + Math.floor(hash01(state.seed, state.turn, npc.id) * 25), 1);
-    lines.push(`赠${npc.name}灵石 5，恩情 +${d.value}，信任 +4。此恩来日或有所报。`);
+    lines.push(`赠${npc.name}灵石 5，恩情 +${d.value}，信任 +${trustGain}。此恩来日或有所报。`);
+    if (reaction.modifiers.length > 0) lines.push(reaction.modifiers.join(' '));
   } else if (action === 'askHelp') {
     const d = randInt(r, 0, 99);
     r = d.next;
     npc.gratitude = Math.max(0, npc.gratitude - 15);
     npc.trust = Math.max(0, npc.trust - 2);
-    if (d.value < 55) {
+    const threshold = 55 + askHelpBonus(op);
+    const extra = reaction.modifiers.length > 0 ? `（${reaction.modifiers.join('，')}）` : '';
+    if (d.value < threshold) {
       const gain = randInt(r, 8, 20);
       r = gain.next;
       c.cultivation = Math.min(getRealm(c.realmId).cultivationNeeded, c.cultivation + gain.value);
-      lines.push(`${npc.name}念及旧情，指点你修行（修为 +${gain.value}），恩情 -15。`);
+      lines.push(`${npc.name}念及旧情，指点你修行（修为 +${gain.value}），恩情 -15。${extra}`);
     } else {
       const stones = randInt(r, 10, 20);
       r = stones.next;
       c.spiritStones += stones.value;
-      lines.push(`${npc.name}慷慨解囊，赠灵石 ${stones.value}（恩情 -15，信任 -2）。`);
+      lines.push(`${npc.name}慷慨解囊，赠灵石 ${stones.value}（恩情 -15，信任 -2）。${extra}`);
     }
     addMemory(npc, state.turn, `${c.name}前来求助`, 2);
   } else if (action === 'pact') {
@@ -256,6 +301,7 @@ export function applySocial(
     c.heartDemon = Math.min(100, c.heartDemon + 2);
     addMemory(npc, state.turn, `被${c.name}当众羞辱`, 3);
     createKarma(state, '仇', npc.id, `与${npc.name}结仇`, state.turn + 6 + Math.floor(hash01(state.seed, state.turn, npc.id + 11) * 12), 2);
+    recordRipple(state, { kind: 'provoke', text: `${c.name}当众羞辱了${npc.name}`, targetNpcId: npc.id, severity: 2 });
     lines.push(`你出言挑衅${npc.name}，怨恨 +25，心魔 +2。此仇必报。`);
   }
 
@@ -266,6 +312,8 @@ export function applySocial(
     lines.push(`你与${npc.name}相谈甚欢，竟生知己之感。`);
   }
 
+  // 行动后刷新该 NPC 对玩家的评价（affinity/respect/fear/opinionOfPlayer）
+  evaluatePlayer(state, npc.id);
   return { next: r, lines, ok: true };
 }
 

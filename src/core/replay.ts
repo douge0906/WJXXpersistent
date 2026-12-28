@@ -167,6 +167,8 @@ export function stateFingerprint(state: GameState): string {
     playerOpinions: state.playerOpinions,
     // P16 导演伏笔（影响事件抽取，必须入指纹）
     foreshadows: state.foreshadows ?? [],
+    // P18 玩家涟漪队列（影响 NPC 记忆与模拟，必须入指纹）
+    rippleQueue: state.rippleQueue ?? [],
   };
   return contentHash(canonicalJson(core));
 }

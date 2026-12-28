@@ -5,6 +5,7 @@ import type { GameState } from '../core/types';
 import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT } from './theme';
 import { drawPanel, makeButton, makeChip, wrapStyle } from './widgets';
 import { activeWorldEvents } from '../core/world-sim';
+import { opinionOf, opinionLabel, latestPlayerMemory } from '../core/player-agency';
 
 export type CodexTab = 'chronicle' | 'rumor' | 'people' | 'foreshadow';
 
@@ -117,10 +118,10 @@ export function openCodexModal(scene: Phaser.Scene, state: GameState, initial: C
       } else {
         body = npcs.map((n) => {
           const goal = (n.goals ?? []).find((g) => g.progress < 100);
-          const mem = (n.agentMemories ?? []).slice(-1)[0];
-          const parts = [`${n.name}·${n.role}`, `境界 ${n.realmId}`, `位置 ${n.locationId}`];
+          const mem = latestPlayerMemory(n) ?? (n.agentMemories ?? []).slice(-1)[0]?.text;
+          const parts = [`${n.name}·${n.role}`, `境界 ${n.realmId}`, `位置 ${n.locationId}`, `对你${opinionLabel(opinionOf(state, n.id))}`];
           if (goal) parts.push(`目标 ${goal.kind}`);
-          if (mem) parts.push(`近忆 ${mem.text.slice(0, 18)}`);
+          if (mem) parts.push(`近忆 ${mem.slice(0, 18)}`);
           return parts.join(' | ');
         }).join('\n');
       }

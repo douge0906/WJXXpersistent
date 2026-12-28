@@ -32,6 +32,7 @@ import {
 } from '../core/engine';
 import { ATTR_LABELS, ENERGY_MAX, getRealm, MONTHS_PER_YEAR } from '../core/constants';
 import { bondKindLabel, bondAvailable, type BondAction } from '../core/bonds';
+import { opinionOf, opinionLabel, latestPlayerMemory } from '../core/player-agency';
 import { getTemplate } from '../content/events';
 import { getEnding } from '../content/endings';
 import { achievementSummary, endingHintText } from '../core/achievements';
@@ -1291,12 +1292,17 @@ export class GameScene extends Phaser.Scene {
       color: HEX.text,
     }));
     const kb = currentBonds(this.state).find((x) => x.npcId === npc.id);
-    c.add(this.add.text(324, 160, `信任 ${npc.trust}   怨恨 ${npc.grudge}   恩情 ${npc.gratitude}${kb ? `   情缘：${bondKindLabel(kb.kind)}` : ''}`, {
+    const op = opinionOf(this.state, npc.id);
+    c.add(this.add.text(324, 160, `信任 ${npc.trust}  怨恨 ${npc.grudge}  恩情 ${npc.gratitude} ｜ 对你：${opinionLabel(op)}${kb ? ` ｜ 情缘：${bondKindLabel(kb.kind)}` : ''}`, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: HEX.textDim,
     }));
-    const mem = npc.memories.slice(-3).reverse().map((m) => `· ${m.text}`).join('\n');
+    const pm = latestPlayerMemory(npc);
+    const memLines: string[] = [];
+    if (pm) memLines.push(`· 【对你的印象】${pm}`);
+    for (const m of npc.memories.slice(-3).reverse()) memLines.push(`· ${m.text}`);
+    const mem = memLines.join('\n');
     c.add(this.add.text(324, 190, mem || '· 尚无交集。', {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,

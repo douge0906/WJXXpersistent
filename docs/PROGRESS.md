@@ -1,5 +1,25 @@
 # 进度台账 · 万劫问仙
 
+## 2026-12-29 · 会话 19（P18 玩家涟漪与 NPC 反馈）
+
+### 已完成
+- 新建 `src/core/player-agency.ts`：玩家评价三维（affinity/respect/fear）、`opinionLabel`、`latestPlayerMemory`、`askHelpBonus`/`talkTrustScale`、`npcReactsToPlayer`、`recordRipple`、`tickRipples`（最多 2 跳、每跳概率 ×0.5、6 月过期、同宗/同格至少 40%）、`spreadProvokeToKin`（亲友 60% 复仇/冷眼）。
+- `src/core/types.ts` 新增 `Ripple`/`RippleKind`、`AgentGoalKind` 加 `repaid`、`stats.ripplesRecorded/rippleHeard`。
+- `src/core/social.ts` 接入 `evaluatePlayer`/`npcReactsToPlayer`：askHelp/talk/gift 按看法缩放，provoke 低勇NPC 转为隐忍记恨并写入涟漪与因果；`tickWorld` 每月 `tickRipples`。
+- `src/core/agent.ts`：目标读取 `playerOpinions`（`avenge`/`repaid`），`tickAgents` 执行面向玩家的 social/fight 步骤。
+- `src/core/engine.ts`：突破、战斗胜负、入宗、离宗写入涟漪；`save.ts` 兜底 `playerOpinions`/`rippleQueue`；`replay.ts` 指纹纳入 `rippleQueue`。
+- UI：`GameScene.ts` 社交面板显示「对你：亲近/平常/冷淡/敌视」与「对你的印象」；`CodexModal.ts` 人物志追加看法与涉玩家记忆。
+- 测试/统计：`tests/player-agency.test.ts` 8 项；`simulate.mjs` 增加 `ripples.perGame/heardPerGame`；`e2e_social.mjs` 增加评价写入断言。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 20 文件 / 277 项全绿。
+- `npm run build` 成功。
+- 小样本模拟：涟漪 11.2~11.4 次/局，NPC 听闻 38.3 次/局（20 局样本）。
+- `e2e_social` 通过；截图 `07_social_panel.png` 审阅无遮挡。
+
+### 下一步
+- 1000 局平衡模拟结果确认后提交打 tag `p18`；随后 P19：在线 AI provider 运行时（提案校验器 v2、离线确定性双轨）与更多视觉呈现；持续扩充 AI 驱动世界模拟与像素美术表现（用户要求「永远不要停」「视觉美观、不要文字游戏」）。
+
 
 ## 2026-12-29 · 会话 18（P17 导演与叙事层：伏笔闭环 + 离线确定性文本 + AI 旁白回退）
 

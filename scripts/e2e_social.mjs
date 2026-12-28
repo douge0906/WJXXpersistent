@@ -75,6 +75,7 @@ try {
   if (s2.energy !== energyBefore - 1) throw new Error(`交谈后精力应减 1: ${energyBefore} -> ${s2.energy}`);
   const npc2 = s2.npcs.find((n) => n.id === here[0].id);
   if (!(npc2.memories.length > 0)) throw new Error('交谈后未写入 NPC 记忆');
+  if (typeof npc2.opinionOfPlayer !== 'number') throw new Error('交谈后未写入 NPC 对玩家的评价');
   await page.screenshot({ path: resolve(outDir, '08_social_result.png') });
 
   // 情缘按钮存在性：拜师/结道侣/结义/断缘在条件不足时应不可用（点了状态不变）
@@ -108,4 +109,4 @@ if (errors.length) {
   for (const e of errors) console.log(' - ' + e);
   process.exit(1);
 }
-console.log('E2E social OK（NPC 面板/交谈/赠礼/情缘按钮/因果账本 断言通过）');
+console.log('E2E social OK（NPC 面板/谈话后评价写入/赠礼/情缘按钮/因果账本 断言通过）');

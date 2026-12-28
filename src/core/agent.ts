@@ -62,7 +62,7 @@ export function addAgentMemory(npc: Npc, mem: Omit<AgentMemory, 'id'>): AgentMem
 /** 记忆检索：0.5*recency + 0.3*importance/5 + 0.2*relevance */
 export function retrieveMemories(
   npc: Npc,
-  query: { turn: number; ports?: string[]; subjectNpcId?: number },
+  query: { turn: number; ports?: string[]; subjectNpcId?: number; aboutPlayer?: boolean },
   k = 5,
 ): AgentMemory[] {
   const mems = npc.agentMemories ?? [];
@@ -74,7 +74,8 @@ export function retrieveMemories(
     const recency = Math.exp(-dt / 60);
     const importance = m.importance / 5;
     let relevance = 0.2;
-    if (query.subjectNpcId !== undefined && m.subjectNpcId === query.subjectNpcId) relevance = 1;
+    if (query.aboutPlayer && m.subjectPlayer) relevance = 1;
+    else if (query.subjectNpcId !== undefined && m.subjectNpcId === query.subjectNpcId) relevance = 1;
     else if (query.ports && query.ports.length > 0) {
       const hit = query.ports.some((p) => m.text.includes(p) || m.kind === p);
       if (hit) relevance = 0.8;
@@ -167,6 +168,12 @@ export function computeNeeds(npc: Npc, state: GameState): Record<AgentNeed, numb
 
 /** 根据需求 + 随机扰动选择一项目标 kind */
 export function chooseGoalRule(npc: Npc, state: GameState): AgentGoalKind {
+  // P18：若对玩家怀有强烈恨意或深恩，优先了结/报答（玩家侧反馈）
+  const op = (state.playerOpinions ?? []).find((o) => o.npcId === npc.id);
+  if (op) {
+    if (op.affinity <= -40 || (op.fear >= 60 && op.affinity < 0)) return 'avenge';
+    if (op.affinity >= 55 && hash01(state.seed, state.turn + 61, npc.id) < 0.5) return 'repaid';
+  }
   const needs = computeNeeds(npc, state);
   const jitter = (k: AgentNeed) => hash01(state.seed, state.turn + 83, npc.id * 31 + k.length);
   const scores: Array<[AgentNeed, number]> = [
@@ -228,10 +235,20 @@ export function planNextSteps(npc: Npc, goal: AgentGoal, state: GameState): Agen
       const enemyEdge = (state.relationshipEdges ?? []).find((e) => (e.a === npc.id || e.b === npc.id) && e.trust <= -40);
       const targetId = enemyEdge ? (enemyEdge.a === npc.id ? enemyEdge.b : enemyEdge.a) : undefined;
       const target = targetId !== undefined ? state.npcs.find((n) => n.id === targetId && n.alive) : undefined;
+      const op = (state.playerOpinions ?? []).find((o) => o.npcId === npc.id);
+      if (!target && op && (op.affinity <= -40 || (op.fear >= 60 && op.affinity < 0))) {
+        steps.push({ kind: 'move', target: state.pos, done: false });
+        steps.push({ kind: 'fight', target: 'player', done: false });
+        break;
+      }
       steps.push({ kind: 'move', target: target?.locationId ?? neighbor, done: false });
       steps.push({ kind: 'fight', target: target?.id, done: false });
       break;
     }
+    case 'repaid':
+      steps.push({ kind: 'move', target: state.pos, done: false });
+      steps.push({ kind: 'social', target: 'player', done: false });
+      break;
     case 'rise_rank':
       steps.push({ kind: 'move', target: neighbor, done: false });
       steps.push({ kind: 'apply_sect', target: npc.factionId, done: false });
@@ -314,18 +331,47 @@ export function tickAgents(state: GameState, turn: number): string[] {
     } else if (step.kind === 'seek_item') {
       addAgentMemory(npc, { turn, kind: 'event', subjectPlayer: false, text: '寻访机缘，打探功法。', importance: 1, emotional: 0 });
     } else if (step.kind === 'social') {
-      const otherId = typeof step.target === 'number' ? step.target : undefined;
-      const other = otherId !== undefined ? npcById(state.npcs, otherId) : undefined;
-      if (other && other.alive && other.id !== npc.id) {
-        updateRelationship(state, npc.id, other.id, 5, '交往');
-        addAgentMemory(npc, { turn, kind: 'social', subjectNpcId: other.id, subjectPlayer: false, text: `拜访${other.name}，谈天论道。`, importance: 1, emotional: 5 });
+      if (step.target === 'player') {
+        // P18：报答旧恩——登门拜访玩家，留下善意与薄礼
+        npc.locationId = state.pos;
+        addAgentMemory(npc, { turn, kind: 'favor', subjectPlayer: true, text: `登门向${state.character.name}道谢，愿偿旧恩。`, importance: 3, emotional: 4 });
+        const debt = (state.karma ?? []).find((k) => k.kind === '恩' && k.npcId === npc.id && !k.resolved);
+        if (debt) debt.dueTurn = Math.min(debt.dueTurn, turn);
+        lines.push(`${npc.name}寻上门来，郑重道谢。`);
+      } else {
+        const otherId = typeof step.target === 'number' ? step.target : undefined;
+        const other = otherId !== undefined ? npcById(state.npcs, otherId) : undefined;
+        if (other && other.alive && other.id !== npc.id) {
+          updateRelationship(state, npc.id, other.id, 5, '交往');
+          addAgentMemory(npc, { turn, kind: 'social', subjectNpcId: other.id, subjectPlayer: false, text: `拜访${other.name}，谈天论道。`, importance: 1, emotional: 5 });
+        }
       }
     } else if (step.kind === 'fight') {
-      const targetId = typeof step.target === 'number' ? step.target : undefined;
-      const target = targetId !== undefined ? npcById(state.npcs, targetId) : undefined;
-      if (target && target.alive && target.id !== npc.id) {
-        updateRelationship(state, npc.id, target.id, -10, '冲突');
-        addAgentMemory(npc, { turn, kind: 'betrayal', subjectNpcId: target.id, subjectPlayer: false, text: `与${target.name}爆发冲突。`, importance: 3, emotional: -10 });
+      if (step.target === 'player' && !state.dead) {
+        // P18：寻仇——对玩家下手，轻则胁迫灵石，重则伤人
+        const c = state.character;
+        const gap = npc.realmId - c.realmId;
+        const roll = hash01(state.seed, turn + 41, npc.id * 17 + 3);
+        if (gap >= 1 || roll < 0.45) {
+          const dmg = Math.min(c.hp - 1, 8 + Math.max(0, gap) * 6 + Math.floor(hash01(state.seed, turn + 43, npc.id) * 8));
+          if (dmg > 0) c.hp -= dmg;
+          c.heartDemon = Math.min(100, c.heartDemon + 3);
+          const loss = Math.min(c.spiritStones, 5 + Math.floor(hash01(state.seed, turn + 47, npc.id) * 8));
+          c.spiritStones -= loss;
+          addAgentMemory(npc, { turn, kind: 'betrayal', subjectPlayer: true, text: `寻到${c.name}报仇，将其打伤。`, importance: 4, emotional: -6 });
+          lines.push(`${npc.name}寻上门来寻仇，你负伤而归（气血 -${dmg}，灵石 -${loss}，心魔 +3）。`);
+        } else {
+          addAgentMemory(npc, { turn, kind: 'betrayal', subjectPlayer: true, text: `寻${state.character.name}报仇未果，只得暂退。`, importance: 3, emotional: -4 });
+          lines.push(`${npc.name}前来寻仇，被你击退。`);
+        }
+        npc.grudge = Math.max(0, npc.grudge - 10);
+      } else {
+        const targetId = typeof step.target === 'number' ? step.target : undefined;
+        const target = targetId !== undefined ? npcById(state.npcs, targetId) : undefined;
+        if (target && target.alive && target.id !== npc.id) {
+          updateRelationship(state, npc.id, target.id, -10, '冲突');
+          addAgentMemory(npc, { turn, kind: 'betrayal', subjectNpcId: target.id, subjectPlayer: false, text: `与${target.name}爆发冲突。`, importance: 3, emotional: -10 });
+        }
       }
     } else if (step.kind === 'apply_sect') {
       const factionId = typeof step.target === 'string' ? step.target : (npc.factionId ?? undefined);
@@ -339,7 +385,7 @@ export function tickAgents(state: GameState, turn: number): string[] {
     if (goal.progress >= 100) {
       goal.progress = 100;
       // 完成时的成果与日志
-      if (goal.kind === 'breakthrough' || goal.kind === 'seek_ally' || goal.kind === 'avenge' || goal.kind === 'earn_stones') {
+      if (goal.kind === 'breakthrough' || goal.kind === 'seek_ally' || goal.kind === 'avenge' || goal.kind === 'earn_stones' || goal.kind === 'repaid') {
         const text = `${npc.name}完成了${goalLabel(goal.kind)}。`;
         lines.push(`【代理】${text}`);
         addChronicle(state, { scope: { npcIds: [npc.id] }, kind: 'npc', title: goalLabel(goal.kind), text, importance: 1 });
@@ -361,6 +407,7 @@ function goalLabel(kind: AgentGoalKind): string {
     case 'explore': return '外出游历';
     case 'found_sect': return '开宗立派';
     case 'raise_disciple': return '收徒传道';
+    case 'repaid': return '报答旧恩';
     default: return '修行';
   }
 }

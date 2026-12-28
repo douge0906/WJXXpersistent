@@ -28,6 +28,7 @@ import { generateFactions, generateNpcs } from './npc';
 import { applySocial, tickWorld, type SocialAction } from './social';
 import { initWorldState, effectiveTileQi, addChronicle } from './world-sim';
 import { initDirectorState, directorPickCandidates, tickForeshadow, settleForeshadow, openForeshadow } from './director';
+import { recordRipple } from './player-agency';
 import { initFactionStates } from './factions';
 import { activeBonds, applyBondAction, bondCultivationMultiplier, onLifeEnded, tickBonds, type BondAction } from './bonds';
 import { advanceChainOnResolved } from './chains';
@@ -791,6 +792,7 @@ function attemptBreakthroughInternal(s: GameState): GameState {
     c.maxHp += 20;
     c.hp = Math.min(c.maxHp, c.hp + 20);
     s.stats.breakthroughs += 1;
+    recordRipple(s, { kind: 'breakthrough', text: `${s.character.name}突破至${nextRealm.name}境`, severity: 3 });
     const text = `突破至${nextRealm.name}境！寿元 ${lifespanBefore} → ${nextRealm.lifespan}。`;
     s.breakthroughFlash = {
       realmName: nextRealm.name,
@@ -933,6 +935,10 @@ function finishCombat(s: GameState, outcome: 'won' | 'lost' | 'fled'): void {
     addLog(s, `【${title}】${lines.join(' ')}`, 'combat');
   }
 
+  // P18：战斗结果写入涟漪，供 NPC 间口耳相传
+  if (outcome === 'won') recordRipple(s, { kind: 'battle_win', text: `${c.name}击败了${cs.enemy.name}`, severity: 2 });
+  else if (outcome === 'lost') recordRipple(s, { kind: 'battle_lose', text: `${c.name}败于${cs.enemy.name}之手`, severity: 2 });
+
   // 战败后至少保留 1 点气血（除非判定致死）
   if (outcome === 'lost' && !s.dead) c.hp = Math.max(1, Math.min(c.maxHp, c.hp));
 
@@ -1006,6 +1012,7 @@ export function joinSect(state: GameState, sectId: string): GameState {
   const r = joinSectInPlace(s, sectId);
   if (!r.ok) return state;
   s.energy -= 1;
+  recordRipple(s, { kind: 'sect_join', text: `${s.character.name}拜入${sectOf(sectId)?.name ?? '宗门'}`, sectId, severity: 2 });
   for (const line of r.lines) addLog(s, line, 'event');
   autoAdvanceIfExhausted(s);
   return s;
@@ -1015,8 +1022,10 @@ export function joinSect(state: GameState, sectId: string): GameState {
 export function leaveSect(state: GameState): GameState {
   if (state.dead || state.phase === 'event' || state.phase === 'combat' || state.phase === 'dead') return state;
   const s = cloneState(state);
+  const sectId = s.character.sectId;
   const r = leaveSectInPlace(s);
   if (!r.ok) return state;
+  recordRipple(s, { kind: 'sect_leave', text: `${s.character.name}离开${sectOf(sectId)?.name ?? '原宗门'}`, sectId: sectId ?? undefined, severity: 2 });
   for (const line of r.lines) addLog(s, line, 'event');
   return s;
 }

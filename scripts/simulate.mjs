@@ -381,6 +381,7 @@ let karmaResolvedTotal = 0, karmaCreatedTotal = 0;
 let sectJoinedTotal = 0, sectTasksTotal = 0, sectPromotedTotal = 0, sectExamsTotal = 0, examsWonTotal = 0, sectStillIn = 0, sectEventTotal = 0;
 const endingsDist = {};
 let windowEvents = 0, windowRepeats = 0;
+let rippleTotal = 0, relayTotal = 0;
 for (let i = 0; i < N; i++) {
   const eventIds = [];
   const s = playOne(1000 + seedStart + i, strategy, eventIds);
@@ -412,6 +413,8 @@ for (let i = 0; i < N; i++) {
   examsWonTotal += s.stats.examsWon ?? 0;
   if (s.character.sectId) sectStillIn++;
   sectEventTotal += eventIds.filter((id) => id.startsWith("sect_") || id.startsWith("faction_")).length;
+  rippleTotal += s.stats.ripplesRecorded ?? 0;
+  relayTotal += s.stats.rippleHeard ?? 0;
 }
 stats.karmaCreated = karmaCreatedTotal;
 stats.karmaResolved = karmaResolvedTotal;
@@ -439,4 +442,5 @@ for (const [name, [lo, hi]] of Object.entries(TARGETS)) {
   stats.balance[name] = { value: pct, target: [lo, hi], ok, delta: ok ? 'ok' : (pct < lo ? `${lo - pct}% 偏低` : `${pct - hi}% 偏高`) };
 }
 stats.balanceOk = allOk;
+stats.ripples = { perGame: Math.round((rippleTotal / N) * 10) / 10, heardPerGame: Math.round((relayTotal / N) * 10) / 10 };
 console.log(JSON.stringify(stats, null, 2));

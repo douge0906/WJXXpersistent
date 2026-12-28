@@ -294,3 +294,32 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] `npm run e2e:all` 串行通过
 - [x] 截图审阅 `15_codex_foreshadow.png`
 - [x] 提交并打 tag `p17`
+
+---
+
+## P18 · 玩家涟漪与 NPC 反馈 ✅（tag p18，版本 0.18.0）
+
+**目标**：玩家的行为（赠礼/交谈/挑衅/求助/结约/突破/战斗/入宗离宗）不再是单向的数值变化，而是会在 NPC 之间口耳相传的「涟漪」：被挑衅者的亲友可能立誓复仇或冷眼记恨；同宗同格 NPC 会在数月内得知并写入记忆；社交面板与人物志会显示 NPC 对你的看法与最近涉玩家记忆。规则层保持确定性，AI 只提案，涟漪是结构化事件队列。
+
+**改动文件**：
+- 新建 `src/core/player-agency.ts`：`evaluatePlayer`（affinity/respect/fear 计算与 `opinionOfPlayer` 写入）、`opinionLabel`、`npcReactsToPlayer`、`recordRipple`、`tickRipples`（最多 2 跳、每跳概率 ×0.5、6 个月过期、同宗/同格至少 40% 得知）、`spreadProvokeToKin`（亲友 60% 复仇目标/冷眼记恨）、`latestPlayerMemory`、`askHelpBonus`、`talkTrustScale`、`activeRipples`
+- 改 `src/core/types.ts`：新增 `Ripple`、`RippleKind`、`PlayerOpinion` 关联字段、`AgentGoalKind` 加 `repaid`、`stats.ripplesRecorded/rippleHeard`
+- 改 `src/core/social.ts`：评价更新与反应修正（askHelp / talk / gift / provoke），同月内 `tickRipples` 接入 `tickWorld`
+- 改 `src/core/agent.ts`：NPC 目标读取对玩家看法（高亲密可报答 `repaid`、极低好感/畏惧可行复仇 `avenge`），执行 social/fight 面向玩家
+- 改 `src/core/engine.ts`：突破、战斗胜负、入宗、离宗写入涟漪队列
+- 改 `src/core/save.ts`：老存档兜底 `playerOpinions` / `rippleQueue`
+- 改 `src/core/replay.ts`：状态指纹纳入 `rippleQueue`
+- 改 `src/ui/GameScene.ts`：社交面板显示「对你：亲近/平常/冷淡/敌视」+「对你的印象」记忆行
+- 改 `src/ui/CodexModal.ts`：世界志「人物」页签显示对你看法与涉玩家最近记忆
+- 新增 `tests/player-agency.test.ts`（8 项）；`scripts/simulate.mjs` 增加 `ripples.perGame/heardPerGame` 统计；`scripts/e2e_social.mjs` 增加评价写入断言
+
+**验收**：
+- [x] `npx tsc --noEmit` 通过
+- [x] `npx vitest run` 20 文件 / 277 项全绿
+- [x] `npm run build` 成功
+- [x] 赠礼三连后 affinity ≥ 30 且 `opinionLabel=亲近`、askHelp 成功率提升
+- [x] 挑衅后亲友 6 月内以 ≥ 60% 概率产生复仇目标或冷眼记恨
+- [x] joinSect 涟漪 ≤ 3 月内被同门派 NPC 写入记忆
+- [x] 涟漪最多扩散 2 跳并衰减，过期移除；1000 局 balanced `balanceOk=true`
+- [x] `e2e_social` 通过，截图 `07_social_panel.png` 审阅无遮挡
+- [x] 提交并打 tag `p18`

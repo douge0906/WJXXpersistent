@@ -42,12 +42,12 @@ try {
   await page.screenshot({ path: resolve(outDir, '01_title.png') });
 
   // 点击“开启新的一世”（画布坐标 480,410）
-  await page.mouse.click(480, 410);
+  await page.mouse.click(400, 410);
   await page.waitForTimeout(600);
   await page.screenshot({ path: resolve(outDir, '02_character.png') });
 
   // 点击“踏上仙途”（670,540）
-  await page.mouse.click(670, 540);
+  await page.mouse.click(780, 630);
   await page.waitForTimeout(600);
   await page.screenshot({ path: resolve(outDir, '03_game_idle.png') });
 

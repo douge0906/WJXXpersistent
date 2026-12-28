@@ -1,5 +1,23 @@
 # 进度台账 · 万劫问仙
 
+## 2026-12-28 · 会话 8（P7 轮回与长线）
+
+### 已完成
+- 天赋系统：`src/core/talents.ts`（`TALENTS` 10 个天赋：天生聪慧/天生神力/福星高照/心境通明/双灵根资质/剑骨/五行亲和/灾星/天生灵体/大器晚成；`aggregateTalentEffects`、`rollTalents`、`rollTalentIds`、`talentSummary`）。
+- 轮回数据与规则：`src/core/meta.ts`（`defaultMeta/normalizeMeta/unlockEnding/mergeMeta/allocationCost/validateAllocation/applyAllocationToDraft/echoStonesFor/serializeMeta/parseMeta/loadMeta/saveMeta/clearMeta`；传承点分配上限属性 100、灵石 20 点、余额保留、图鉴独立键 `wanjie-meta-v1`）。
+- 引擎挂钩：`engine.ts`（`startGame(state.meta)`、`cultivationRate` 乘修炼/灵根/后期/灵气天赋、`breakthroughChance` 加天赋突破加成、`checkDeath` 免死与 meta 结算、`reincarnate(state, allocation?)` 重写、`previewReincarnate`、`resolveEventOption` 失败补偿）、`combat.ts`（攻击/气血天赋倍率）；存档 v8（`SAVE_VERSION=8`、`SAVE_KEY='wanjie-save-v8'`、`migrateV7`、`loadGame` 兼容 v7 旧键、meta 合并）。
+- 内容与导演：`events.ts` 新增 `past_life_echo` 模板（前世回响）；`storyteller.ts` 对 echo 事件加权。
+- UI：`TitleScene.ts`「轮回图鉴」按钮与面板；`CharacterScene.ts` 传承点分配/天赋展示/重掷天赋；`GameScene.ts` 死亡结算界面（传承点分配、图鉴进度、轮回图鉴面板、轮回转世、回到标题）。
+- 测试与模拟：`tests/meta.test.ts`（32 项）；`tests/engine.test.ts` 适配；全量 160/160 通过；`simulate.mjs` 新增 `reincarnation` 十世链策略；`scripts/e2e_reincarnation.mjs` 并通过；`package.json` 增加 `e2e:reincarnation`。
+
+### 验证
+- `npm run typecheck` 通过；`npx vitest run` 160/160；`npm run build` 成功。
+- E2E：`e2e` / `e2e:social` / `e2e:combat` / `e2e:sect` / `e2e:reincarnation` 全部通过；截图 `10_title_meta.png`、`11_reincarnate.png`、`12_death_gallery.png` 审阅通过。
+- 模拟：200 局 balanced 重复率 6.3%、结局分布正常；10 条十世链 avgGap -0.1、maxGap 3、within2 90%、图鉴解锁 5 种结局。
+
+### 下一步（P8 表现打磨）
+- 按 `docs/MASTERPLAN.md` 推进 P8：视觉/音效/操作手感与 UX 打磨，先写 `docs/plans/P8-polish.md`。
+
 ## 2026-12-28 · 会话 7（P6 宗门与势力）
 
 ### 已完成

@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
 import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT } from './theme';
 import { loadGame, hasSave as hasSavedGame } from '../core/save';
+import { ENDINGS } from '../content/endings';
+import { loadMeta } from '../core/meta';
+import { drawPanel, makeButton, wrapStyle } from './widgets';
 
 /** 绘制背景像素场景：夜空、星辰、云、远山、楼阁、松树 */
 export function drawNightScene(scene: Phaser.Scene): void {
@@ -89,11 +92,15 @@ export function drawNightScene(scene: Phaser.Scene): void {
 
 /** 标题场景（M0 最小版本） */
 export class TitleScene extends Phaser.Scene {
+  private galleryContainer?: Phaser.GameObjects.Container;
+
   constructor() {
     super('Title');
   }
 
   create(): void {
+    this.galleryContainer?.destroy(true);
+    this.galleryContainer = undefined;
     drawNightScene(this);
 
     this.registry.set('hasSave', hasSavedGame());
@@ -113,10 +120,10 @@ export class TitleScene extends Phaser.Scene {
       color: HEX.textDim,
     }).setOrigin(0.5);
 
-    const buttons = ['开启新的一世', '续上前尘', '天机设置'];
+    const buttons = ['开启新的一世', '续上前尘', '天机设置', '轮回图鉴'];
     const hasSave = this.registry.get('hasSave') === true;
     buttons.forEach((label, i) => {
-      const x = GAME_WIDTH / 2 + (i - 1) * 160;
+      const x = GAME_WIDTH / 2 + (i - 1.5) * 160;
       const y = 410;
       const disabled = i === 1 && !hasSave;
       const bg = this.add.rectangle(x, y, 140, 44, 0x0d1526).setStrokeStyle(2, COLORS.gold);
@@ -138,6 +145,8 @@ export class TitleScene extends Phaser.Scene {
           } else if (i === 1) {
             const loaded = loadGame();
             if (loaded) this.scene.start('Game', { state: loaded });
+          } else if (i === 3) {
+            this.openGallery();
           }
         });
       }
@@ -148,5 +157,78 @@ export class TitleScene extends Phaser.Scene {
       fontSize: FONT_SIZE.sm,
       color: HEX.textDim,
     }).setOrigin(0.5);
+  }
+
+  /** 打开轮回图鉴面板 */
+  private openGallery(selectedId?: string): void {
+    const meta = loadMeta();
+    this.galleryContainer?.destroy(true);
+    const ctn = this.add.container(0, 0);
+    this.galleryContainer = ctn;
+    ctn.add(this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x03060e, 0.72).setInteractive());
+    ctn.add(drawPanel(this, 200, 90, 880, 520, { fill: COLORS.panel, alpha: 0.98 }));
+    ctn.add(this.add.text(GAME_WIDTH / 2, 122, '轮 回 图 鉴', {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.lg,
+      color: HEX.gold,
+      fontStyle: 'bold',
+    }).setOrigin(0.5));
+    ctn.add(this.add.text(GAME_WIDTH / 2, 158, `已历 ${meta.lives} 世　历史最高境界 ${meta.bestRealm}　已解锁结局 ${meta.endings.length}/${ENDINGS.length}`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.textDim,
+    }).setOrigin(0.5));
+
+    const firstUnlocked = ENDINGS.find((e) => meta.endings.includes(e.id))?.id;
+    const current = selectedId ?? firstUnlocked ?? ENDINGS[0].id;
+    const currentEnding = ENDINGS.find((e) => e.id === current) ?? ENDINGS[0];
+    const unlocked = meta.endings.includes(currentEnding.id);
+    const life = meta.endingLives[currentEnding.id];
+
+    // 左侧：结局列表
+    ENDINGS.forEach((e, idx) => {
+      const isUnlocked = meta.endings.includes(e.id);
+      const active = e.id === currentEnding.id;
+      const label = isUnlocked ? `【${e.title}】` : '【？？？】';
+      const btn = makeButton(this, 330, 196 + idx * 30, `${String(idx + 1).padStart(2, '0')} ${label}`, () => this.openGallery(e.id), {
+        width: 220,
+        height: 26,
+        fontSize: FONT_SIZE.sm,
+        color: active ? HEX.gold : isUnlocked ? HEX.text : HEX.textDim,
+        border: active ? COLORS.gold : COLORS.border,
+        fill: active ? 0x1a2740 : 0x0d1526,
+      });
+      ctn.add(btn);
+    });
+
+    // 右侧：选中结局详情
+    ctn.add(drawPanel(this, 470, 182, 580, 350, { fill: COLORS.panelLight, alpha: 0.75 }));
+    ctn.add(this.add.text(760, 202, unlocked ? `【${currentEnding.title}】` : '【？？？】', {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.md,
+      color: unlocked ? HEX.gold : HEX.textDim,
+      align: 'center',
+    }).setOrigin(0.5, 0));
+    const desc = unlocked
+      ? currentEnding.description
+      : '尚未达成。待某世走到此处，这段命途才会显现在你眼前。';
+    ctn.add(this.add.text(500, 250, desc, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: unlocked ? HEX.text : HEX.textDim,
+      lineSpacing: 10,
+      wordWrap: wrapStyle(520),
+    }));
+    ctn.add(this.add.text(760, 470, unlocked ? (life ? `达成于第 ${life} 世` : '已达成') : '尚未达成', {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: unlocked ? HEX.gold : HEX.textDim,
+    }).setOrigin(0.5));
+
+    const close = makeButton(this, GAME_WIDTH / 2, 570, '关 闭', () => {
+      this.galleryContainer?.destroy(true);
+      this.galleryContainer = undefined;
+    }, { width: 140, height: 34 });
+    ctn.add(close);
   }
 }

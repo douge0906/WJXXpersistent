@@ -57,7 +57,18 @@ import {
   WANDER_ENCOUNTER_MIN_DANGER,
   type CombatAction,
 } from './combat';
-import type { Character, CombatState, DiceRoll, Effect, EventOption, EventTemplate, GameState, LogEntry, WorldTile } from './types';
+import type { Character, CombatState, DiceRoll, Effect, EventOption, EventTemplate, GameState, LogEntry, MetaProgress, WorldTile } from './types';
+import { aggregateTalentEffects, TALENT_WEIGHTS } from './talents';
+import {
+  allocationCost,
+  applyAllocationToDraft,
+  defaultMeta,
+  echoStonesFor,
+  normalizeMeta,
+  unlockEnding,
+  validateAllocation,
+  type ReincarnationAllocation,
+} from './meta';
 
 export const SAVE_VERSION_LOCAL = SAVE_VERSION;
 
@@ -74,7 +85,9 @@ function cloneState(s: GameState): GameState {
       treasures: [...s.character.treasures],
       pills: { ...(s.character.pills ?? {}) },
       flags: { ...s.character.flags },
+      talents: [...(s.character.talents ?? [])],
     },
+    meta: { ...(s.meta ?? defaultMeta()), endings: [...(s.meta?.endings ?? [])], endingLives: { ...(s.meta?.endingLives ?? {}) } },
     pendingCombat: s.pendingCombat
       ? {
           ...s.pendingCombat,
@@ -119,17 +132,35 @@ function putRng(state: GameState, r: RngState): void {
 }
 
 /** 生成一份开局草稿（可多次重掷） */
-export function makeDraft(seed: number, counter: number): { draft: CharacterDraft; counter: number } {
+export function makeDraft(seed: number, counter: number, talentCount = 1): { draft: CharacterDraft; counter: number } {
   const r = rollCharacter({ seed, counter });
-  return { draft: r.draft, counter: r.next.counter };
+  const tr = rollTalentIds(seed, r.next.counter, talentCount);
+  return { draft: { ...r.draft, talents: tr.talents }, counter: tr.counter };
+}
+
+/** 确定性抽取不重复天赋（角色创建重掷 / 轮回新一世共用） */
+export function rollTalentIds(seed: number, counter: number, count: number): { talents: string[]; counter: number } {
+  let rng: RngState = { seed, counter };
+  const talents: string[] = [];
+  const n = Math.max(0, Math.min(Math.floor(count), TALENT_WEIGHTS.length));
+  const pool = [...TALENT_WEIGHTS];
+  for (let i = 0; i < n; i++) {
+    const picked = weightedPick(rng, pool);
+    rng = picked.next;
+    talents.push(pool[picked.index].id);
+    pool.splice(picked.index, 1);
+  }
+  return { talents, counter: rng.counter };
 }
 
 /** 用草稿正式开局 */
-export function startGame(seed: number, counter: number, draft: CharacterDraft): GameState {
+export function startGame(seed: number, counter: number, draft: CharacterDraft, meta?: MetaProgress): GameState {
   const character = createCharacter(draft);
   const world = generateWorld(seed);
   const factions = generateFactions(world, seed);
   const npcs = generateNpcs(world, factions, seed);
+  const m = normalizeMeta(meta ?? defaultMeta());
+  m.lives += 1;
   const state: GameState = {
     version: SAVE_VERSION_LOCAL,
     seed,
@@ -165,8 +196,12 @@ export function startGame(seed: number, counter: number, draft: CharacterDraft):
     lastEventTurn: 0,
     pendingCombat: null,
     sectState: defaultSectState(0),
+    meta: m,
   };
   addLog(state, `${character.name}，${character.origin}出身，${character.spiritRoot.name}。十六岁这年，你踏上了问仙之路。`, 'system');
+  if (m.lives >= 2) {
+    addLog(state, `第 ${m.lives} 世。旧梦未尽，前世余韵犹在。`, 'system');
+  }
   return state;
 }
 
@@ -184,7 +219,10 @@ export function cultivationRate(state: GameState): number {
   const mood = 0.8 + attrs.mood / 250;
   const demon = 1 - c.heartDemon / 250;
   const qi = tileQiMultiplier(currentTile(state));
-  return Math.max(0.2, root * comp * mood * demon * qi);
+  const te = aggregateTalentEffects(c.talents);
+  const late = te.lateBloomAge > 0 && c.age >= te.lateBloomAge ? te.lateBloomMult : 1;
+  const base = root * comp * mood * demon * qi * te.cultivationMult * te.rootSpeedMult * late * te.qiMult;
+  return Math.max(0.2, base);
 }
 
 /** 移动到相邻地格：耗 1 精力；不合法或精力不足时原样返回 */
@@ -212,7 +250,8 @@ export function breakthroughChance(state: GameState): number {
   const realm = getRealm(c.realmId);
   if (c.realmId >= 9) return 0;
   const attrs = effectiveAttributes(c);
-  const extra = (c.spiritRoot.breakthroughBonus ?? 0) + (attrs.physique - 50) * 0.1 + breakthroughBonusOf(c);
+  const te = aggregateTalentEffects(c.talents);
+  const extra = (c.spiritRoot.breakthroughBonus ?? 0) + (attrs.physique - 50) * 0.1 + breakthroughBonusOf(c) + te.breakthroughBonus;
   return breakthroughSuccessChance(realm.breakthroughBase, 0, attrs.mood, c.heartDemon, extra);
 }
 
@@ -230,12 +269,31 @@ function checkDeath(state: GameState): void {
     state.dead = true;
     state.deathReason = '寿元耗尽，坐化而终';
   }
+  // 天生灵体：每世首次身死可免死一次（仅寿元/心魔）
+  if (state.dead && c.deathSaves > 0) {
+    c.deathSaves -= 1;
+    state.dead = false;
+    state.deathReason = '';
+    c.hp = Math.max(1, Math.round(c.maxHp * 0.3));
+    if (c.heartDemon >= HEART_DEMON_DEATH_THRESHOLD) c.heartDemon = 60;
+    if (c.age > c.lifespan) c.lifespan = c.age + 5;
+    addLog(state, '天赋护体，死中得活。你从鬼门关前被硬生生拉了回来。', 'breakthrough');
+  }
   if (state.dead) {
     state.phase = 'dead';
     state.legacyPoints = computeLegacyPoints(state);
     const ending = resolveEnding(state);
     state.endingId = ending.id;
     addLog(state, `${state.deathReason}。${c.name}享年 ${c.age} 岁，止步${getRealm(c.realmId).name}境。`, 'death');
+    const meta = normalizeMeta(state.meta);
+    meta.lives = Math.max(meta.lives, 1);
+    meta.bestRealm = Math.max(meta.bestRealm, c.realmId);
+    meta.totalEvents = Math.max(meta.totalEvents, state.stats.eventsResolved);
+    meta.legacyPoints += state.legacyPoints;
+    meta.prevRealm = c.realmId;
+    meta.prevEndingId = ending.id;
+    const unlocked = unlockEnding(meta, ending.id, meta.lives);
+    state.meta = unlocked;
   }
 }
 
@@ -533,6 +591,12 @@ export function resolveEventOption(state: GameState, optionId: string): GameStat
       applyEffect(s, option.success, lines);
     } else {
       applyEffect(s, option.failure, lines);
+      const te = aggregateTalentEffects(s.character.talents);
+      if (te.failCultivation > 0) {
+        const need = getRealm(s.character.realmId).cultivationNeeded;
+        s.character.cultivation = Math.min(need, s.character.cultivation + te.failCultivation);
+        lines.push(`灾星入命：检定失败，修为 +${te.failCultivation}。`);
+      }
     }
   } else {
     applyEffect(s, option.success, lines);
@@ -676,6 +740,14 @@ function finishCombat(s: GameState, outcome: 'won' | 'lost' | 'fled'): void {
       s.dead = true;
       s.deathReason = `死于${cs.enemy.name}之手`;
       lines.push(`你重伤不治，${s.deathReason}。`);
+    }
+    // 天生灵体：战死同样可免死一次
+    if (s.dead && c.deathSaves > 0) {
+      c.deathSaves -= 1;
+      s.dead = false;
+      s.deathReason = '';
+      c.hp = Math.max(1, Math.round(c.maxHp * 0.3));
+      lines.push('天赋护体，死中得活。你从鬼门关前被硬生生拉了回来。');
     }
   } else {
     lines.push(`从${cs.enemy.name}手下脱身，未分胜负。`);
@@ -908,19 +980,58 @@ export function sectExchangeEntries(state: GameState) {
   return sect.exchange.map((e) => ({ entry: e, check: canExchange(state, e) }));
 }
 
-/** 死亡后进入下一世：保留少量传承 */
-export function reincarnate(state: GameState): GameState {
-  const legacy = state.legacyPoints;
+/** 预览转世分配（不耗 RNG，供 UI 校验与显示花费） */
+export function previewReincarnate(state: GameState, allocation?: ReincarnationAllocation) {
+  const meta = normalizeMeta(state.meta);
+  const v = validateAllocation(meta.legacyPoints, allocation);
+  return {
+    available: meta.legacyPoints,
+    cost: v.cost,
+    ok: v.ok,
+    reason: v.reason,
+    echoStones: meta.lives >= 1 ? echoStonesFor(meta.prevRealm) : 0,
+    talentCount: meta.lives >= 1 ? 2 : 1,
+  };
+}
+
+/** 死亡后进入下一世：消费传承点、生成天赋、发放前世回响 */
+export function reincarnate(state: GameState, allocation?: ReincarnationAllocation): GameState {
+  const meta = normalizeMeta(state.meta);
+  const v = validateAllocation(meta.legacyPoints, allocation);
+  const alloc = v.ok ? allocation : undefined;
+  const spent = v.ok ? allocationCost(alloc) : 0;
+  const remaining = Math.max(0, meta.legacyPoints - spent);
+  const prevRealm = Math.max(meta.prevRealm, state.character.realmId);
+  const prevLives = Math.max(meta.lives, 1);
   const newSeed = (state.seed * 1664525 + 1013904223) >>> 0;
-  const r = rollCharacter({ seed: newSeed, counter: state.rngCounter });
-  const draft = r.draft;
-  // 传承点转化为初始属性加成
-  draft.attributes.comprehension = Math.min(100, draft.attributes.comprehension + Math.floor(legacy / 10));
-  draft.attributes.luck = Math.min(100, draft.attributes.luck + Math.floor(legacy / 20));
-  draft.spiritStones += legacy * 2;
-  const s = startGame(newSeed, r.next.counter, draft);
-  s.legacyPoints = legacy;
-  addLog(s, `轮回转世。前世传承 ${legacy} 点，化为今生根骨。`, 'system');
+  const talentCount = prevLives >= 1 ? 2 : 1;
+  const r = makeDraft(newSeed, state.rngCounter, talentCount);
+  let draft = r.draft;
+  // 应用传承点分配（属性上限 100；灵石兑换上限 20 点 = 40 灵石）
+  if (alloc) draft = applyAllocationToDraft(draft, alloc);
+  const nextMeta: MetaProgress = {
+    ...meta,
+    lives: prevLives,
+    legacyPoints: remaining,
+    prevRealm,
+    bestRealm: Math.max(meta.bestRealm, prevRealm),
+    totalEvents: Math.max(meta.totalEvents, state.stats.eventsResolved),
+    prevEndingId: state.endingId ?? meta.prevEndingId,
+  };
+  const s = startGame(newSeed, r.counter, draft, nextMeta);
+  // 注意：传承点余额只保存在 meta.legacyPoints，避免下次死亡重复累加
+  // 前世回响（第 2 世起：专属事件标记 + 按前世境界的少量灵石，总灵石不超 60）
+  if (prevLives >= 1) {
+    s.character.flags['past_life_echo'] = true;
+    const echo = echoStonesFor(prevRealm);
+    if (echo > 0) {
+      const room = Math.max(0, 60 - s.character.spiritStones);
+      const gained = Math.min(echo, room);
+      s.character.spiritStones += gained;
+      if (gained > 0) addLog(s, `前世回响：旧梦残影未散，你莫名多出 ${gained} 块灵石。`, 'system');
+    }
+  }
+  addLog(s, `轮回转世。前世传承 ${meta.legacyPoints} 点，此世用去 ${spent} 点，余 ${remaining} 点。`, 'system');
   return s;
 }
 

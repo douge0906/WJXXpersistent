@@ -20,7 +20,8 @@ import { parseSave, serializeSave } from '../src/core/save';
 
 
 function freshGame(seed = 777, realmId = 0, town = true) {
-  const { draft, counter } = makeDraft(seed, 0);
+  // 战斗测试不携带天赋，保持既有数值断言与随机序列稳定（天赋由 meta.test 覆盖）
+  const { draft, counter } = makeDraft(seed, 0, 0);
   const s = startGame(seed, counter, draft);
   const tile = s.world.find((t) => (town ? t.type === 'town' : t.type === 'wild'))!;
   s.pos = tile.id;

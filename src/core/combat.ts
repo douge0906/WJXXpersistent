@@ -2,6 +2,7 @@
 import { ENEMY_BY_ID, TECHNIQUE_BY_ID, PILL_BY_ID, type EnemyTemplate } from '../content/items';
 import { getRealm } from './constants';
 import { attackBonusOf, defenseBonusOf, effectiveAttributes, ownedBeast } from './items';
+import { aggregateTalentEffects } from './talents';
 import { nextRandom, rollD100, type RngState } from './rng';
 import type { Character, CombatState, Combatant, GameState } from './types';
 
@@ -39,11 +40,12 @@ export function buildPlayerCombatant(state: GameState): Combatant {
   const c = state.character;
   const attrs = effectiveAttributes(c);
   const maxMana = 3 + Math.floor(c.realmId / 2);
+  const te = aggregateTalentEffects(c.talents);
   return {
     name: c.name,
-    hp: Math.max(1, c.hp),
-    maxHp: c.maxHp,
-    attack: 10 + Math.floor(attrs.physique / 10) + c.realmId * 6 + attackBonusOf(c),
+    hp: Math.max(1, Math.min(c.hp, c.maxHp)),
+    maxHp: Math.max(1, c.maxHp),
+    attack: Math.round((10 + Math.floor(attrs.physique / 10) + c.realmId * 6 + attackBonusOf(c)) * te.attackMult),
     defense: 5 + Math.floor(attrs.physique / 15) + c.realmId * 3 + defenseBonusOf(c),
     speed: 10 + Math.floor(attrs.luck / 15),
     mana: maxMana,

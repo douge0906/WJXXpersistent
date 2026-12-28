@@ -51,6 +51,64 @@ export interface Attributes {
   mood: number;
 }
 
+/** 天赋 id（P7） */
+export type TalentId =
+  | 'tian_cong'
+  | 'tian_ti'
+  | 'tian_yun'
+  | 'tian_xin'
+  | 'tian_shuang'
+  | 'tian_jian'
+  | 'tian_fan'
+  | 'tian_zai'
+  | 'tian_li'
+  | 'tian_jue';
+
+/** 天赋定义（P7） */
+export interface Talent {
+  id: TalentId;
+  name: string;
+  description: string;
+  /** 抽取权重 */
+  weight: number;
+  effects: {
+    cultivationMult?: number;
+    maxHpMult?: number;
+    attackMult?: number;
+    breakthroughBonus?: number;
+    luck?: number;
+    physique?: number;
+    mood?: number;
+    comprehension?: number;
+    qiMult?: number;
+    deathSave?: number;
+    lateBloomAge?: number;
+    lateBloomMult?: number;
+    failCultivation?: number;
+    rootSpeedMult?: number;
+  };
+}
+
+/** 轮回元进度（P7，持久化到独立图鉴键并随存档保存） */
+export interface MetaProgress {
+  /** 已开始的第几世（首世 = 1） */
+  lives: number;
+  /** 已解锁结局 id */
+  endings: string[];
+  /** 各结局首次解锁世数：endingId -> life */
+  endingLives: Record<string, number>;
+  /** 历史最高境界 */
+  bestRealm: number;
+  /** 累计事件数 */
+  totalEvents: number;
+  /** 上一世结算的传承点余额（未消费部分保留） */
+  legacyPoints: number;
+  /** 上一世最高境界（用于前世回响） */
+  prevRealm: number;
+  /** 上一世结局 */
+  prevEndingId: string | null;
+}
+
 export interface Character {
   name: string;
   /** 出身 */
@@ -92,6 +150,10 @@ export interface Character {
   sectRank: number;
   /** 状态标记 */
   flags: Record<string, boolean | number | string>;
+  /** 天赋 id 列表（P7，最多 2 个） */
+  talents: string[];
+  /** 剩余免死次数（P7，来自天赋） */
+  deathSaves: number;
 }
 
 export type TileType = 'town' | 'village' | 'sect' | 'spirit' | 'herb' | 'secret' | 'river' | 'wild';
@@ -388,6 +450,8 @@ export interface GameState {
   pendingCombat: CombatState | null;
   /** 宗门状态（P6） */
   sectState: SectState;
+  /** 轮回元进度（P7） */
+  meta: MetaProgress;
 }
 
 export interface GameSettings {

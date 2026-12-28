@@ -49,8 +49,10 @@ export const ATTR_LABELS: Record<keyof typeof ATTR_RANGES, string> = {
   mood: '心境',
 };
 
-export const SAVE_VERSION = 7;
-export const SAVE_KEY = 'wanjie-save-v7';
+export const SAVE_VERSION = 8;
+export const SAVE_KEY = 'wanjie-save-v8';
+/** 轮回元进度/结局图鉴独立键（P7） */
+export const META_KEY = 'wanjie-meta-v1';
 export const SETTINGS_KEY = 'wanjie-settings-v1';
 
 /** 事件导演参数 */

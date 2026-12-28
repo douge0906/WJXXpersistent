@@ -15,7 +15,8 @@
     "e2e": "node scripts/e2e_smoke.mjs",
     "e2e:social": "node scripts/e2e_social.mjs",
     "e2e:combat": "node scripts/e2e_combat.mjs",
-    "e2e:sect": "node scripts/e2e_sect.mjs"
+    "e2e:sect": "node scripts/e2e_sect.mjs",
+    "e2e:reincarnation": "node scripts/e2e_reincarnation.mjs"
   },
   "dependencies": {
     "@fontsource/fusion-pixel-12px-proportional-sc": "^6.0.0",

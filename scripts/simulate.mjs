@@ -1,5 +1,6 @@
 // 模拟脚本：按月历 + 精力模型跑 N 局，支持多种策略，统计境界分布、终龄、事件数、死因
-import { makeDraft, startGame, doAction, endMonth, retreat, resolveEventOption, canBreakthrough, attemptBreakthrough, socialize, buyFromShop, takePill, autoCombat, moveTo, joinSect, promoteSect, contributeStones, acceptSectTask, doSectTask, enterGrandExam, listSectTasks, optionAvailable } from '../src/core/engine.ts';
+import { makeDraft, startGame, doAction, endMonth, retreat, resolveEventOption, canBreakthrough, attemptBreakthrough, socialize, buyFromShop, takePill, autoCombat, moveTo, joinSect, promoteSect, contributeStones, acceptSectTask, doSectTask, enterGrandExam, listSectTasks, optionAvailable, reincarnate } from '../src/core/engine.ts';
+import { normalizeMeta, validateAllocation } from '../src/core/meta.ts';
 import { shopEntries } from '../src/content/items.ts';
 import { getTemplate } from '../src/content/events.ts';
 import { getEnding } from '../src/content/endings.ts';
@@ -246,6 +247,49 @@ function stepSect(s) {
 
 const STRATEGIES = { balanced: stepBalanced, hermit: stepHermit, wanderer: stepWanderer, sect: stepSect };
 
+/** 轮回自动分配（P7）：补最弱属性到 60、剩余换灵石、保留 20% 余额 */
+function autoAllocation(meta) {
+  const available = meta.legacyPoints ?? 0;
+  const reserve = Math.ceil(available * 0.2);
+  const budget = Math.max(0, available - reserve);
+  let left = budget;
+  const a = {};
+  // 四项属性大致在 50 上下，各补到 60 需 10 点
+  for (const key of ['comprehension', 'physique', 'luck', 'mood']) {
+    const take = Math.min(10, left);
+    if (take > 0) { a[key] = take; left -= take; }
+  }
+  const stones = Math.min(20, left);
+  if (stones > 0) { a.stones = stones; left -= stones; }
+  // 余下未分配部分保留在 meta.legacyPoints
+  return a;
+}
+
+/** 十世链（P7）：同一玩家连续转世 N 世，返回每世记录 */
+function playReincarnationChain(seed, lives, strategy = 'balanced') {
+  const r0 = makeDraft(seed, 0, 1);
+  let s = startGame(seed, r0.counter, r0.draft);
+  const step = STYLES[strategy] ?? STRATEGIES[strategy] ?? stepBalanced;
+  const records = [];
+  for (let life = 1; life <= lives; life++) {
+    let guard = 0;
+    while (!s.dead && guard < 300000) {
+      guard++;
+      if (s.phase === 'event' && s.pendingEvent) { s = pickOption(s); continue; }
+      if (s.phase === 'combat' && s.pendingCombat) { s = autoCombat(s); continue; }
+      s = step(s);
+    }
+    records.push({ life, realmId: s.character.realmId, age: s.character.age, legacy: s.legacyPoints, metaLives: s.meta?.lives ?? 0, ending: s.endingId });
+    if (life < lives) {
+      const meta = normalizeMeta(s.meta);
+      const alloc = autoAllocation(meta);
+      const check = validateAllocation(meta.legacyPoints, alloc);
+      s = reincarnate(s, check.ok ? alloc : undefined);
+    }
+  }
+  return records;
+}
+
 function playOne(seed, strategy, eventIds) {
   const r = makeDraft(seed, 0);
   let s = startGame(seed, r.counter, r.draft);
@@ -271,6 +315,45 @@ const order = ['凡人', '炼气', '筑基', '结丹', '元婴', '化神', '炼�
 const N = Number(process.argv[2] ?? 200);
 const strategy = process.argv[3] ?? 'balanced';
 const seedStart = Number(process.argv[4] ?? 0);
+if (strategy === 'reincarnation') {
+  // 连续 N 条十世链：验收第十世相对第一世境界差 ≤ +2
+  const chains = [];
+  let crashed = 0;
+  for (let i = 0; i < N; i++) {
+    try {
+      const recs = playReincarnationChain(2000 + seedStart + i, 10, 'balanced');
+      const first = recs[0].realmId;
+      const tenth = recs[9].realmId;
+      chains.push({ first, tenth, gap: tenth - first, realms: recs.map((r) => r.realmId), endings: recs.map((r) => r.ending) });
+    } catch (e) {
+      crashed++;
+      chains.push({ error: String(e && e.message ? e.message : e) });
+    }
+  }
+  const ok = chains.filter((c) => !c.error);
+  const gaps = ok.map((c) => c.gap);
+  const avgFirst = ok.reduce((a, c) => a + c.first, 0) / Math.max(1, ok.length);
+  const avgTenth = ok.reduce((a, c) => a + c.tenth, 0) / Math.max(1, ok.length);
+  const avgGap = gaps.reduce((a, g) => a + g, 0) / Math.max(1, gaps.length);
+  const maxGap = gaps.length ? Math.max(...gaps) : null;
+  const distinctEndings = new Set();
+  for (const c of ok) for (const e of c.endings) if (e) distinctEndings.add(e);
+  console.log(JSON.stringify({
+    strategy: 'reincarnation',
+    chains: N,
+    crashed,
+    firstLifeAvgRealm: Math.round(avgFirst * 100) / 100,
+    tenthLifeAvgRealm: Math.round(avgTenth * 100) / 100,
+    avgGap: Math.round(avgGap * 100) / 100,
+    maxGap,
+    within2: gaps.filter((g) => g <= 2).length,
+    within2Rate: Math.round((gaps.filter((g) => g <= 2).length / Math.max(1, gaps.length)) * 100) + '%',
+    galleryEndings: distinctEndings.size,
+    sample: chains.slice(0, 5),
+  }, null, 2));
+  process.exit(0);
+}
+
 if (strategy === 'styles') {
   const out = {};
   for (const key of Object.keys(STYLES)) {

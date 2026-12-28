@@ -122,6 +122,7 @@ export function templateWeight(state: GameState, t: EventTemplate, tile: ReturnT
     if (top && top.relation <= -20) w *= 1.5;
   }
   if (t.id === 'sect_grand_exam' && state.sectState?.examPending) w *= 3;
+  if (t.tags?.includes('echo') && state.character.flags['past_life_echo']) w *= 1.5;
   return w;
 }
 

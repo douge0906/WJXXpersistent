@@ -38,9 +38,9 @@ try {
 
   await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(600);
-  await page.mouse.click(480, 410); // 开启新的一世
+  await page.mouse.click(400, 410); // 开启新的一世
   await page.waitForTimeout(500);
-  await page.mouse.click(670, 540); // 踏上仙途
+  await page.mouse.click(780, 630); // 踏上仙途
   await page.waitForTimeout(500);
 
   // 把玩家瞬移到有 NPC 的地格（通过状态钩子 + 重新渲染不易；改为多次移动直到所在地有 NPC）

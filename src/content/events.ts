@@ -1128,6 +1128,35 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
       },
     ],
   },
+  {
+    id: 'past_life_echo',
+    category: 'adventure',
+    title: '旧梦残影',
+    text: '夜半入定，识海中忽有一道不属于今生的身影掠过。那是前世的你，站在一段早已遗忘的路口，回头望了一眼。',
+    weight: 10,
+    minRealm: 0,
+    maxRealm: 2,
+    requiresFlag: 'past_life_echo',
+    once: true,
+    tileTypes: ['spirit', 'wild', 'river'],
+    tags: ['echo'],
+    options: [
+      {
+        id: 'chase',
+        label: '追寻旧梦',
+        hint: '悟性检定 DC50；成功：修为+15、心境+2；失败：心魔+3',
+        check: { attr: 'comprehension', dc: 50, label: '追忆' },
+        success: { cultivation: 15, attrs: { mood: 2 }, log: '旧梦清晰了一瞬，你似有所悟。' },
+        failure: { heartDemon: 3, log: '那身影越走越远，你心中空落，心魔暗生。' },
+      },
+      {
+        id: 'let_go',
+        label: '一笑置之',
+        hint: '心境+2',
+        success: { attrs: { mood: 2 }, log: '前世已矣，你笑了笑，把旧梦放回原处。' },
+      },
+    ],
+  },
 ];
 
 export function getTemplate(id: string): EventTemplate | undefined {

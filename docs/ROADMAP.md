@@ -96,11 +96,22 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] 截图审阅：`09_sect_join.png`、`09_sect.png`、`09b_sect_task.png`、`09c_sect_promoted.png`、`09d_grand_exam.png`、`09e_sect_after_exam.png`
 - [x] 提交并打 tag `p6`
 
-## P7 · 轮回与长线（待细化）
+## P7 · 轮回与长线（已完成）
 
 **目标**：传承点消费、天赋、前世回响、结局图鉴。
 
+**计划**：见 `docs/plans/P7-reincarnation.md`。交付 `src/core/talents.ts`、`src/core/meta.ts`、存档 v8（`wanjie-save-v8` + `wanjie-meta-v1`）、角色创建/标题/死亡界面轮回与图鉴入口、`past_life_echo` 回响事件、`tests/meta.test.ts`、`scripts/e2e_reincarnation.mjs`、模拟 `reincarnation` 十世链。
+
 **验收**：第十世不碾压（境界差 ≤+2）；图鉴持久化。
+
+**验收清单（2026-12-28）**
+- [x] `npm run typecheck` 通过
+- [x] `npx vitest run` 160/160 通过（新增 `tests/meta.test.ts` 32 项）
+- [x] `npm run build` 成功
+- [x] `node scripts/e2e_smoke.mjs`、`e2e_social.mjs`、`e2e_combat.mjs`、`e2e_sect.mjs`、`e2e_reincarnation.mjs` 全部通过
+- [x] 模拟：200 局 balanced 重复率 6.3%；10 条十世链 avgGap -0.1、maxGap 3、within2 90%、图鉴解锁 5 种结局
+- [x] 截图审阅：`docs/screenshots/10_title_meta.png`、`11_reincarnate.png`、`12_death_gallery.png`
+- [x] 提交并打 tag `p7`
 
 ## P8 · 表现打磨（待细化）
 

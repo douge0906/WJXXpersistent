@@ -18,6 +18,7 @@ import {
   leaveSect,
   listSectTasks,
   optionAvailable,
+  previewReincarnate,
   promoteSect,
   reincarnate,
   resolveEventOption,
@@ -53,6 +54,9 @@ import {
   sectRankName,
 } from '../core/sect';
 import { SECTS, type SectDef, type SectTaskDef } from '../content/sects';
+import { ENDINGS } from '../content/endings';
+import { allocationCost, normalizeMeta, MAX_STONES_POINTS, STONES_PER_LEGACY_POINT, type ReincarnationAllocation } from '../core/meta';
+import { talentSummary } from '../core/talents';
 import type { GameState, WorldTile } from '../core/types';
 import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT } from './theme';
 import { drawPanel, makeButton, wrapStyle } from './widgets';
@@ -74,6 +78,11 @@ export class GameScene extends Phaser.Scene {
   private shopTab: ShopKind = 'technique';
   private sectTab: 'overview' | 'tasks' | 'exchange' = 'overview';
   private sectLeaveConfirm = false;
+  /** 死亡结算里的传承点分配暂存（纯 UI 状态） */
+  private reincarnateAlloc: ReincarnationAllocation = {};
+  /** 死亡结算里的图鉴页与当前选中结局 */
+  private deathShowGallery = false;
+  private deathGalleryId: string | null = null;
 
   constructor() {
     super('Game');
@@ -212,7 +221,8 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     if (this.state.dead) {
-      this.renderDeath();
+      if (this.deathShowGallery) this.renderDeathGallery();
+      else this.renderDeath();
       return;
     }
     if (this.state.phase === 'event' && this.state.pendingEvent) {
@@ -311,6 +321,10 @@ export class GameScene extends Phaser.Scene {
       `境界  ${realm.name}${realm.stages > 1 ? ' · 第' + c.stage + '层' : ''}`,
       `效率  ×${cultivationRate(this.state).toFixed(2)}`,
     ];
+    const meta = normalizeMeta(this.state.meta);
+    if (meta.lives > 1 || (c.talents ?? []).length > 0) {
+      lines.push('', `第 ${meta.lives} 世　天赋：${talentSummary(c.talents)}`);
+    }
     const mySect = sectOf(c.sectId);
     if (mySect) {
       lines.push('', '【宗门】');
@@ -1262,11 +1276,14 @@ export class GameScene extends Phaser.Scene {
 
   private renderDeath(): void {
     const c = this.state.character;
+    const meta = normalizeMeta(this.state.meta);
+    const alloc = this.reincarnateAlloc;
+    const preview = previewReincarnate(this.state, alloc);
     const ctn = this.add.container(0, 0);
     this.eventContainer = ctn;
-    const box = drawPanel(this, 330, 140, 620, 380, { fill: COLORS.panel, alpha: 0.98, stroke: COLORS.danger });
+    const box = drawPanel(this, 280, 96, 720, 560, { fill: COLORS.panel, alpha: 0.98, stroke: COLORS.danger });
     ctn.add(box);
-    ctn.add(this.add.text(640, 180, '道 消 身 陨', {
+    ctn.add(this.add.text(640, 124, '道 消 身 陨', {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.lg,
       color: HEX.danger,
@@ -1276,27 +1293,182 @@ export class GameScene extends Phaser.Scene {
       `${c.name}，享年 ${c.age} 岁，止步${getRealm(c.realmId).name}境。`,
       `死因：${this.state.deathReason}。`,
       ...(ending ? [`结局【${ending.title}】：${ending.description}`] : []),
-      `一生历事 ${this.state.stats.eventsResolved} 件，突破 ${this.state.stats.breakthroughs} 次，因果 ${c.karma}。`,
-      `闭关 ${this.state.retreatYears} 年，历 ${Math.floor(this.state.year / MONTHS_PER_YEAR)} 载 ${this.state.month} 月。`,
-      `传承点：${this.state.legacyPoints}`,
+      `一生历事 ${this.state.stats.eventsResolved} 件，突破 ${this.state.stats.breakthroughs} 次，因果 ${c.karma}，闭关 ${this.state.retreatYears} 年。`,
+      `本次传承点 +${this.state.legacyPoints}　可用余额 ${meta.legacyPoints}`,
     ];
-    ctn.add(this.add.text(640, 236, lines.join('\n'), {
+    ctn.add(this.add.text(640, 154, lines.join('\n'), {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: HEX.text,
       align: 'center',
-      lineSpacing: 8,
-      wordWrap: wrapStyle(540),
+      lineSpacing: 5,
+      wordWrap: wrapStyle(640),
     }).setOrigin(0.5, 0));
-    const b1 = makeButton(this, 520, 462, '轮 回 转 世', () => {
-      this.state = reincarnate(this.state);
+
+    // 传承点分配区
+    ctn.add(this.add.text(316, 292, `传承点分配　已分配 ${preview.cost} / 可用 ${meta.legacyPoints}`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.gold,
+    }));
+    const items: { key: keyof ReincarnationAllocation; label: string }[] = [
+      { key: 'comprehension', label: '悟性' },
+      { key: 'physique', label: '根骨' },
+      { key: 'luck', label: '气运' },
+      { key: 'mood', label: '心境' },
+      { key: 'stones', label: '灵石' },
+    ];
+    items.forEach((item, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const baseX = col === 0 ? 316 : 636;
+      const y = 326 + row * 34;
+      const val = alloc[item.key] ?? 0;
+      const valText = item.key === 'stones' ? `+${val * STONES_PER_LEGACY_POINT}` : `+${val}`;
+      ctn.add(this.add.text(baseX, y, item.label, {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.text,
+      }).setOrigin(0, 0.5));
+      ctn.add(makeButton(this, baseX + 80, y, '－', () => {
+        this.adjustAlloc(item.key, -1);
+        this.renderAll();
+      }, { width: 28, height: 26, fontSize: FONT_SIZE.sm, border: COLORS.border, color: HEX.text, fill: 0x12203a, disabled: val <= 0 }));
+      ctn.add(this.add.text(baseX + 124, y, valText, {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: val > 0 ? HEX.gold : HEX.textDim,
+      }).setOrigin(0.5));
+      ctn.add(makeButton(this, baseX + 168, y, '＋', () => {
+        this.adjustAlloc(item.key, 1);
+        this.renderAll();
+      }, { width: 28, height: 26, fontSize: FONT_SIZE.sm, border: COLORS.gold, color: HEX.gold, fill: 0x1a1408 }));
+    });
+    ctn.add(makeButton(this, 822, 394, '清 空', () => {
+      this.reincarnateAlloc = {};
+      this.renderAll();
+    }, { width: 84, height: 26, fontSize: FONT_SIZE.sm, border: COLORS.border, color: HEX.textDim, fill: 0x0d1526 }));
+
+    ctn.add(this.add.text(316, 436, `每点传承点：属性 +1（上限 100）或灵石 +2（最多 ${MAX_STONES_POINTS} 点）；余额可留到下一世。`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.textDim,
+    }));
+    ctn.add(this.add.text(316, 456, `下一世：天赋 ${preview.talentCount} 个，前世回响灵石 +${preview.echoStones}`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.textDim,
+    }));
+    if (!preview.ok) {
+      ctn.add(this.add.text(316, 476, preview.reason, {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.danger,
+      }));
+    }
+    ctn.add(this.add.text(640, 496, `图鉴 ${meta.endings.length}/${ENDINGS.length}　已历 ${meta.lives} 世　最高境界 ${getRealm(meta.bestRealm).name}`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.textDim,
+    }).setOrigin(0.5));
+
+    const b1 = makeButton(this, 460, 548, '轮 回 转 世', () => {
+      this.state = reincarnate(this.state, this.reincarnateAlloc);
+      this.reincarnateAlloc = {};
+      this.deathShowGallery = false;
+      this.deathGalleryId = null;
       saveGame(this.state);
       this.renderAll();
-    }, { width: 160, height: 42 });
-    const b2 = makeButton(this, 760, 462, '回 到 标 题', () => {
+    }, { width: 170, height: 42, disabled: !preview.ok });
+    const bGallery = makeButton(this, 640, 548, '轮 回 图 鉴', () => {
+      this.deathShowGallery = !this.deathShowGallery;
+      this.renderAll();
+    }, { width: 156, height: 42, fill: 0x1a2740 });
+    const b2 = makeButton(this, 820, 548, '回 到 标 题', () => {
       this.scene.start('Title');
-    }, { width: 160, height: 42 });
-    ctn.add([b1, b2]);
+    }, { width: 170, height: 42 });
+    ctn.add([b1, bGallery, b2]);
+  }
+
+  /** 死亡结算里的图鉴浏览页 */
+  private renderDeathGallery(): void {
+    const meta = normalizeMeta(this.state.meta);
+    const ctn = this.add.container(0, 0);
+    this.eventContainer = ctn;
+    ctn.add(drawPanel(this, 280, 96, 720, 560, { fill: COLORS.panel, alpha: 0.98 }));
+    ctn.add(this.add.text(640, 124, '轮 回 图 鉴', {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.lg,
+      color: HEX.gold,
+      fontStyle: 'bold',
+    }).setOrigin(0.5));
+    ctn.add(this.add.text(640, 158, `已历 ${meta.lives} 世　历史最高境界 ${getRealm(meta.bestRealm).name}　已解锁结局 ${meta.endings.length}/${ENDINGS.length}`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.textDim,
+    }).setOrigin(0.5));
+
+    const firstUnlocked = ENDINGS.find((e) => meta.endings.includes(e.id))?.id;
+    const current = this.deathGalleryId ?? firstUnlocked ?? ENDINGS[0].id;
+    const currentEnding = ENDINGS.find((e) => e.id === current) ?? ENDINGS[0];
+    const unlocked = meta.endings.includes(currentEnding.id);
+    const life = meta.endingLives[currentEnding.id];
+    ENDINGS.forEach((e, idx) => {
+      const isUnlocked = meta.endings.includes(e.id);
+      const active = e.id === currentEnding.id;
+      const label = isUnlocked ? `【${e.title}】` : '【？？？】';
+      ctn.add(makeButton(this, 430, 196 + idx * 30, `${String(idx + 1).padStart(2, '0')} ${label}`, () => {
+        this.deathGalleryId = e.id;
+        this.renderAll();
+      }, {
+        width: 230,
+        height: 26,
+        fontSize: FONT_SIZE.sm,
+        color: active ? HEX.gold : isUnlocked ? HEX.text : HEX.textDim,
+        border: active ? COLORS.gold : COLORS.border,
+        fill: active ? 0x1a2740 : 0x0d1526,
+      }));
+    });
+    ctn.add(drawPanel(this, 574, 182, 400, 350, { fill: COLORS.panelLight, alpha: 0.75 }));
+    ctn.add(this.add.text(774, 202, unlocked ? `【${currentEnding.title}】` : '【？？？】', {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.md,
+      color: unlocked ? HEX.gold : HEX.textDim,
+    }).setOrigin(0.5, 0));
+    const desc = unlocked
+      ? currentEnding.description
+      : '尚未达成。待某世走到此处，这段命途才会显现在你眼前。';
+    ctn.add(this.add.text(594, 250, desc, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: unlocked ? HEX.text : HEX.textDim,
+      lineSpacing: 10,
+      wordWrap: wrapStyle(360),
+    }));
+    ctn.add(this.add.text(774, 478, unlocked ? (life ? `达成于第 ${life} 世` : '已达成') : '尚未达成', {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: unlocked ? HEX.gold : HEX.textDim,
+    }).setOrigin(0.5));
+
+    ctn.add(makeButton(this, 640, 570, '返 回 结 算', () => {
+      this.deathShowGallery = false;
+      this.renderAll();
+    }, { width: 160, height: 36 }));
+  }
+
+  private adjustAlloc(key: keyof ReincarnationAllocation, delta: number): void {
+    const a = { ...this.reincarnateAlloc };
+    const cur = a[key] ?? 0;
+    let next = Math.max(0, cur + delta);
+    if (key === 'stones' && next > MAX_STONES_POINTS) next = MAX_STONES_POINTS;
+    if (delta > 0) {
+      const meta = normalizeMeta(this.state.meta);
+      const trial = { ...a, [key]: next };
+      if (allocationCost(trial) > meta.legacyPoints) return;
+    }
+    a[key] = next;
+    this.reincarnateAlloc = a;
   }
 }
 

@@ -2,6 +2,7 @@ import { SAVE_KEY, SETTINGS_KEY, SAVE_VERSION, ENERGY_PER_MONTH, getRealm } from
 import { generateWorld, startPos } from './world';
 import { generateFactions, generateNpcs } from './npc';
 import { defaultSectState } from './sect';
+import { defaultMeta, loadMeta, mergeMeta, normalizeMeta, saveMeta } from './meta';
 import type { GameSettings, GameState } from './types';
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -81,6 +82,9 @@ export function normalizeState(s: any): GameState {
     const base = defaultSectState(typeof s.year === 'number' ? s.year : 0);
     s.sectState = { ...base, ...s.sectState, tasks: Array.isArray(s.sectState.tasks) ? s.sectState.tasks : [] };
   }
+  if (!Array.isArray(s.character.talents)) s.character.talents = [];
+  if (typeof s.character.deathSaves !== 'number') s.character.deathSaves = 0;
+  s.meta = normalizeMeta(s.meta);
   s.version = SAVE_VERSION;
   return s as GameState;
 }
@@ -97,6 +101,7 @@ export function parseSave(raw: string): GameState | null {
     if (env.version === 4) return normalizeState(migrateV4(s));
     if (env.version === 5) return normalizeState(migrateV5(s));
     if (env.version === 6) return normalizeState(migrateV6(s));
+    if (env.version === 7) return normalizeState(migrateV7(s));
     if (env.version !== SAVE_VERSION) return null;
     return normalizeState(s);
   } catch {
@@ -186,6 +191,20 @@ export function migrateV6(old: any): GameState {
   });
 }
 
+/** 把 v7 存档（无轮回/天赋字段）迁移到 v8 */
+export function migrateV7(old: any): GameState {
+  return normalizeState({
+    ...old,
+    version: SAVE_VERSION,
+    meta: defaultMeta(),
+    character: {
+      ...old.character,
+      talents: [],
+      deathSaves: 0,
+    },
+  });
+}
+
 /** localStorage 封装（Node 测试环境下静默降级） */
 function storage(): Storage | null {
   try {
@@ -200,7 +219,11 @@ export function saveGame(state: GameState): boolean {
   const st = storage();
   if (!st) return false;
   try {
+    const saved = loadMeta();
+    const merged = mergeMeta(state.meta, saved);
+    state.meta = merged;
     st.setItem(SAVE_KEY, serializeSave(state));
+    saveMeta(merged);
     return true;
   } catch {
     return false;
@@ -214,7 +237,10 @@ export function loadGame(): GameState | null {
     const raw = st.getItem(SAVE_KEY);
     if (raw) {
       const s = parseSave(raw);
-      if (s) return s;
+      if (s) {
+        s.meta = mergeMeta(loadMeta(), s.meta);
+        return s;
+      }
     }
     // 兼容 v1 旧键
     const legacyRaw = st.getItem('wanjie-save-v1');
@@ -246,6 +272,11 @@ export function loadGame(): GameState | null {
     if (v6Raw) {
       const v6 = parseSave(v6Raw);
       if (v6) return v6;
+    }
+    const v7Raw = st.getItem('wanjie-save-v7');
+    if (v7Raw) {
+      const v7 = parseSave(v7Raw);
+      if (v7) return v7;
     }
     return null;
   } catch {

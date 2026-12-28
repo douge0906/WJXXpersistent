@@ -1,5 +1,6 @@
 import { ATTR_RANGES, GIVEN_NAMES, SPIRIT_ROOTS, SURNAMES, getRealm } from './constants';
 import { randInt, weightedPick, type RngState } from './rng';
+import { aggregateTalentEffects } from './talents';
 import type { Character, SpiritRoot, SpiritRootName } from './types';
 
 const ORIGINS: { name: string; desc: string; attrs: Partial<Character['attributes']>; stones: number }[] = [
@@ -20,6 +21,8 @@ export interface CharacterDraft {
   spiritRoot: SpiritRoot;
   attributes: Character['attributes'];
   spiritStones: number;
+  /** 天赋 id 列表（P7，可选：由开局流程/轮回注入） */
+  talents?: string[];
 }
 
 function pickSpiritRoot(state: RngState): { root: SpiritRoot; next: RngState } {
@@ -78,7 +81,16 @@ export function rollCharacter(state: RngState): { draft: CharacterDraft; next: R
 /** 用草稿创建角色（初始 16 岁，凡人境） */
 export function createCharacter(draft: CharacterDraft): Character {
   const realm = getRealm(0);
-  const maxHp = 100 + Math.floor((draft.attributes.physique - 50) / 2);
+  const talents = [...(draft.talents ?? [])];
+  const eff = aggregateTalentEffects(talents);
+  const clamp = (v: number) => Math.max(1, Math.min(100, v));
+  const attributes = {
+    comprehension: clamp(draft.attributes.comprehension + eff.comprehension),
+    physique: clamp(draft.attributes.physique + eff.physique),
+    luck: clamp(draft.attributes.luck + eff.luck),
+    mood: clamp(draft.attributes.mood + eff.mood),
+  };
+  const maxHp = Math.round((100 + Math.floor((attributes.physique - 50) / 2)) * eff.maxHpMult);
   return {
     name: draft.name,
     origin: draft.origin,
@@ -87,7 +99,7 @@ export function createCharacter(draft: CharacterDraft): Character {
     realmId: 0,
     stage: 1,
     cultivation: 0,
-    attributes: { ...draft.attributes },
+    attributes,
     spiritRoot: { ...draft.spiritRoot },
     lifespan: realm.lifespan,
     spiritStones: draft.spiritStones,
@@ -103,5 +115,7 @@ export function createCharacter(draft: CharacterDraft): Character {
     sectContribution: 0,
     sectRank: 0,
     flags: {},
+    talents,
+    deathSaves: eff.deathSave,
   };
 }

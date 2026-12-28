@@ -39,9 +39,9 @@ try {
 
   await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(800);
-  await page.mouse.click(480, 410); // 开启新的一世
+  await page.mouse.click(400, 410); // 开启新的一世
   await page.waitForTimeout(500);
-  await page.mouse.click(670, 540); // 踏上仙途
+  await page.mouse.click(780, 630); // 踏上仙途
   await page.waitForTimeout(500);
 
   let s = await getState(page);

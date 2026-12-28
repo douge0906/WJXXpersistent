@@ -3,6 +3,7 @@ import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT } from './t
 import { getRealm } from '../core/constants';
 import { loadGame, hasSave as hasSavedGame } from '../core/save';
 import { ENDINGS } from '../content/endings';
+import { achievementSummary, endingHintText } from '../core/achievements';
 import { loadMeta, echoStonesFor } from '../core/meta';
 import { loadSettings } from '../core/save';
 import { drawPanel, makeButton, wrapStyle } from './widgets';
@@ -172,7 +173,7 @@ export class TitleScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     if (loadSettings().showSeed) {
-      this.add.text(GAME_WIDTH - 16, GAME_HEIGHT - 14, '构建 v0.12 · 万劫问仙 P12', {
+      this.add.text(GAME_WIDTH - 16, GAME_HEIGHT - 14, '构建 v0.13 · 万劫问仙 P13', {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
         color: HEX.textDim,
@@ -209,7 +210,7 @@ export class TitleScene extends Phaser.Scene {
     }).setOrigin(0.5));
     const prevRealmName = getRealm(meta.prevRealm).name;
     const echoHint = meta.prevRealm > 0 ? `前世回响：${prevRealmName}境残韵，来世灵石 +${echoStonesFor(meta.prevRealm)}` : '前世回响：尚无前世记忆';
-    ctn.add(this.add.text(GAME_WIDTH / 2, 158, `已历 ${meta.lives} 世　历史最高境界 ${getRealm(meta.bestRealm).name}　已解锁结局 ${meta.endings.length}/${ENDINGS.length}　累计历事 ${meta.totalEvents}`, {
+    ctn.add(this.add.text(GAME_WIDTH / 2, 158, `已历 ${meta.lives} 世　最高境界 ${getRealm(meta.bestRealm).name}　结局 ${meta.endings.length}/${ENDINGS.length}　成就 ${achievementSummary(meta)}　历事 ${meta.totalEvents}`, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: HEX.textDim,
@@ -226,9 +227,9 @@ export class TitleScene extends Phaser.Scene {
       const isUnlocked = meta.endings.includes(e.id);
       const active = e.id === currentEnding.id;
       const label = isUnlocked ? `【${e.title}】` : '【？？？】';
-      const btn = makeButton(this, 330, 196 + idx * 30, `${String(idx + 1).padStart(2, '0')} ${label}`, () => this.openGallery(e.id), {
+      const btn = makeButton(this, 330, 196 + idx * 25, `${String(idx + 1).padStart(2, '0')} ${label}`, () => this.openGallery(e.id), {
         width: 220,
-        height: 26,
+        height: 23,
         fontSize: FONT_SIZE.sm,
         color: active ? HEX.gold : isUnlocked ? HEX.text : HEX.textDim,
         border: active ? COLORS.gold : COLORS.border,
@@ -247,7 +248,7 @@ export class TitleScene extends Phaser.Scene {
     }).setOrigin(0.5, 0));
     const desc = unlocked
       ? currentEnding.description
-      : '尚未达成。待某世走到此处，这段命途才会显现在你眼前。';
+      : `尚未达成。线索：${endingHintText(currentEnding.id, false)}`;
     ctn.add(this.add.text(500, 250, desc, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
@@ -266,7 +267,12 @@ export class TitleScene extends Phaser.Scene {
       this.galleryContainer = undefined;
     }, { width: 140, height: 34 });
     ctn.add(close);
-    ctn.add(this.add.text(330, 528, echoHint, {
+    ctn.add(this.add.text(330, 524, `成就 ${achievementSummary(meta)}（轮回解锁，奖励传承点）`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.textDim,
+    }).setOrigin(0.5));
+    ctn.add(this.add.text(330, 546, echoHint, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: HEX.textDim,

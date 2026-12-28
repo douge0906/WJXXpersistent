@@ -1,5 +1,25 @@
 # 进度台账 · 万劫问仙
 
+## 2026-12-28 · 会话 14（P13 成就与结局线索）
+
+### 已完成
+- 新建 `src/core/achievements.ts`：`ACHIEVEMENTS`（11 项跨世成就：初入红尘/筑基有成/金丹在腹/元婴老祖/化神登阶/历事百态/身经百战/宗门弟子/情缘牵绊/轮回见证/因果行者），条件只读 `GameState`/`MetaProgress`；`ENDING_HINTS` 为 13 个结局各给一句达成线索；`evaluateAchievements`、`unlockAchievements`（幂等，返回 `{meta, unlocked, reward}`，不改 `meta.legacyPoints`）、`recordAchievementProgress`、`pendingAchievements`、`achievementSummary`、`endingHintText`、`achievementProgressValue`、`ACHIEVEMENT_TARGETS`。
+- 数据结构：`src/core/types.ts` `MetaProgress` 增 `achievements: string[]` 与 `achievementProgress: Record<string, number>`；`src/core/meta.ts` `defaultMeta`/`normalizeMeta`/`mergeMeta` 同步（过滤未知成就 id、去重、已解锁项进度保底 1、合并取并集与逐项最大值）。
+- 引擎：`src/core/engine.ts` `checkDeath` 首行改为 `if (state.phase === 'dead') return;` 修复战斗致死路径（`state.dead` 已置位导致死亡结算被跳过）的缺陷；死亡结算在 `unlockEnding` 后依次记录成就进度、评估并解锁，奖励传承点入账 `state.legacyPoints` 与 `meta.legacyPoints`，并写死亡日志「成就【…】达成」。`cloneState` 深拷贝 achievements/achievementProgress。
+- UI：`src/ui/TitleScene.ts` 轮回图鉴副标题改为「已历 / 最高境界 / 结局 n/13 / 成就 n/11 / 历事」，底部新增成就提示行与前世回响；结局列表行距 30 → 25（13 项不溢出），未解锁结局详情显示「线索：…」。`src/ui/GameScene.ts` 死亡结算与死亡图鉴同步成就统计、结局线索。
+- 测试与脚本：新增 `tests/achievements.test.ts`（9 项：定义/条件/幂等/进度/死亡结算/存档清洗/合并/线索）；`scripts/e2e_reincarnation.mjs` 增加成就解锁与持久化断言，并新增点击未解锁结局（430,196）截取 `12b_death_gallery_hint.png` 的步骤。
+- 版本：`package.json` 0.12.0 → 0.13.0；`TitleScene` 版本文本 `构建 v0.13 · 万劫问仙 P13`；`README.md` 同步。
+
+### 验证
+- `npm run typecheck` 通过；`npx vitest run` 208/208（15 文件）通过。
+- `npm run build` 成功（3.20s）。
+- 1000 局 balanced（seed 20261228）：筑基 73% / 结丹 37% / 元婴 18% / 化神 6%（`balanceOk=true`）。
+- `npm run e2e:all` 串行一次通过（6 个 E2E 全部 OK，零 console error）；`npm run e2e:reincarnation` 复跑通过。
+- 截图审阅：`10_title_meta.png`、`12_death_gallery.png`、`12b_death_gallery_hint.png` 均无遮挡，线索正常显示。
+
+### 下一步（P14）
+- 待定：结局达成路径引导深化（图鉴按已解锁结局统计进度）、高境界专属事件链扩写、或存档/回放一致性增强。
+
 ## 2026-12-28 · 会话 13（P12 事件链）
 
 ### 已完成

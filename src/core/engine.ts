@@ -29,6 +29,7 @@ import { generateFactions, generateNpcs } from './npc';
 import { applySocial, tickWorld, type SocialAction } from './social';
 import { activeBonds, applyBondAction, bondCultivationMultiplier, onLifeEnded, tickBonds, type BondAction } from './bonds';
 import { advanceChainOnResolved } from './chains';
+import { evaluateAchievements, getAchievement, recordAchievementProgress, unlockAchievements } from './achievements';
 import {
   acceptSectTaskInPlace,
   activeSectTask,
@@ -91,7 +92,13 @@ function cloneState(s: GameState): GameState {
       flags: { ...s.character.flags },
       talents: [...(s.character.talents ?? [])],
     },
-    meta: { ...(s.meta ?? defaultMeta()), endings: [...(s.meta?.endings ?? [])], endingLives: { ...(s.meta?.endingLives ?? {}) } },
+    meta: {
+      ...(s.meta ?? defaultMeta()),
+      endings: [...(s.meta?.endings ?? [])],
+      endingLives: { ...(s.meta?.endingLives ?? {}) },
+      achievements: [...(s.meta?.achievements ?? [])],
+      achievementProgress: { ...(s.meta?.achievementProgress ?? {}) },
+    },
     pendingCombat: s.pendingCombat
       ? {
           ...s.pendingCombat,
@@ -264,7 +271,7 @@ export function canBreakthrough(state: GameState): boolean {
 }
 
 function checkDeath(state: GameState): void {
-  if (state.dead) return;
+  if (state.phase === 'dead') return;
   const c = state.character;
   if (c.heartDemon >= HEART_DEMON_DEATH_THRESHOLD) {
     state.dead = true;
@@ -301,8 +308,24 @@ function checkDeath(state: GameState): void {
     meta.legacyPoints += state.legacyPoints;
     meta.prevRealm = c.realmId;
     meta.prevEndingId = ending.id;
-    const unlocked = unlockEnding(meta, ending.id, meta.lives);
-    state.meta = unlocked;
+    let nextMeta = unlockEnding(meta, ending.id, meta.lives);
+    nextMeta = recordAchievementProgress(nextMeta, state);
+    const ach = unlockAchievements(nextMeta, evaluateAchievements(state, nextMeta), state);
+    if (ach.unlocked.length > 0 && ach.reward > 0) {
+      state.legacyPoints += ach.reward;
+      nextMeta = { ...ach.meta, legacyPoints: nextMeta.legacyPoints + ach.reward };
+      for (const id of ach.unlocked) {
+        const def = getAchievement(id);
+        if (def) addLog(state, `成就【${def.title}】达成：${def.description} 传承点 +${def.legacyReward}。`, 'death');
+      }
+    } else {
+      nextMeta = ach.meta;
+      for (const id of ach.unlocked) {
+        const def = getAchievement(id);
+        if (def) addLog(state, `成就【${def.title}】达成：${def.description}。`, 'death');
+      }
+    }
+    state.meta = nextMeta;
   }
 }
 

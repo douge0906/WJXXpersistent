@@ -1,6 +1,6 @@
 # 路线图 · 万劫问仙
 
-> 版本 v2.0 ｜ 2026-12-28 ｜ 与 `MASTERPLAN.md` 的 P0–P12 对齐
+> 版本 v2.0 ｜ 2026-12-28 ｜ 与 `MASTERPLAN.md` 的 P0–P13 对齐
 > 规则：每阶段开工前先在本文件写「目标 / 改动文件 / 验收」，完成后更新 `PROGRESS.md` 并打 tag。
 
 ## 阶段总览
@@ -8,7 +8,7 @@
 ```
 P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 → P3 NPC与关系账本
 → P4 事件导演与内容 → P5 构筑与战斗 → P6 宗门与势力 → P7 轮回与长线
-→ P8 表现打磨 → P9 平衡与发布 → P10 长线深化 → P11 情缘与传承 → P12 事件链
+→ P8 表现打磨 → P9 平衡与发布 → P10 长线深化 → P11 情缘与传承 → P12 事件链 → P13 成就与结局线索
 ```
 
 ---
@@ -199,4 +199,19 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] `npm run e2e:all` 串行通过，零 console error
 - [x] 提交并打 tag `p12`
 
+## P13 · 成就体系与结局线索 ✅（tag p13）
 
+**目标**：给轮回长线一个可追的跨世成就维度（11 项成就，解锁奖励传承点），并为未解锁结局提供达成线索。
+
+**计划**：见 `docs/plans/P13-achievements.md`。
+
+**交付**：`src/core/achievements.ts`（`ACHIEVEMENTS` 11 项、`ENDING_HINTS` 13 条、`evaluateAchievements`、`unlockAchievements`、`recordAchievementProgress`、`pendingAchievements`、`achievementSummary`、`endingHintText`）；`src/core/types.ts` `MetaProgress` 增 `achievements`/`achievementProgress`；`src/core/meta.ts` 清洗与合并；`src/core/engine.ts` 死亡结算接入成就并修复 `checkDeath` 战斗致死早退；`src/ui/TitleScene.ts`、`src/ui/GameScene.ts` 图鉴展示成就统计与结局线索；`tests/achievements.test.ts`（9 项）；`scripts/e2e_reincarnation.mjs` 增加成就持久化断言；版本 0.13.0。
+
+**验收清单**
+- [ ] `npm run typecheck` 通过
+- [ ] `npx vitest run` 全绿
+- [ ] `npm run build` 成功
+- [ ] 1000 局 balanced `balanceOk=true`
+- [ ] `npm run e2e:all` 串行通过，零 console error
+- [ ] 截图审阅 `10_title_meta.png`、`12_death_gallery.png`
+- [ ] 提交并打 tag `p13`

@@ -34,6 +34,7 @@ import { ATTR_LABELS, ENERGY_MAX, getRealm, MONTHS_PER_YEAR } from '../core/cons
 import { bondKindLabel, bondAvailable, type BondAction } from '../core/bonds';
 import { getTemplate } from '../content/events';
 import { getEnding } from '../content/endings';
+import { achievementSummary, endingHintText } from '../core/achievements';
 import {
   BEAST_BY_ID,
   PILL_BY_ID,
@@ -1489,7 +1490,7 @@ export class GameScene extends Phaser.Scene {
         color: HEX.danger,
       }));
     }
-    ctn.add(this.add.text(640, 496, `图鉴 ${meta.endings.length}/${ENDINGS.length}　已历 ${meta.lives} 世　最高境界 ${getRealm(meta.bestRealm).name}　累计历事 ${meta.totalEvents}　前世回响 +${echoStonesFor(meta.prevRealm)} 灵石`, {
+    ctn.add(this.add.text(640, 496, `图鉴 ${meta.endings.length}/${ENDINGS.length}　成就 ${achievementSummary(meta)}　已历 ${meta.lives} 世　最高境界 ${getRealm(meta.bestRealm).name}　历事 ${meta.totalEvents}　前世回响 +${echoStonesFor(meta.prevRealm)}`, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: HEX.textDim,
@@ -1527,7 +1528,12 @@ export class GameScene extends Phaser.Scene {
       color: HEX.gold,
       fontStyle: 'bold',
     }).setOrigin(0.5));
-    ctn.add(this.add.text(640, 158, `已历 ${meta.lives} 世　最高境界 ${getRealm(meta.bestRealm).name}　已解锁结局 ${meta.endings.length}/${ENDINGS.length}　累计历事 ${meta.totalEvents}`, {
+    ctn.add(this.add.text(640, 158, `已历 ${meta.lives} 世　最高境界 ${getRealm(meta.bestRealm).name}　结局 ${meta.endings.length}/${ENDINGS.length}　成就 ${achievementSummary(meta)}　历事 ${meta.totalEvents}`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.textDim,
+    }).setOrigin(0.5));
+    ctn.add(this.add.text(430, 528, `成就 ${achievementSummary(meta)}`, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: HEX.textDim,
@@ -1547,12 +1553,12 @@ export class GameScene extends Phaser.Scene {
       const isUnlocked = meta.endings.includes(e.id);
       const active = e.id === currentEnding.id;
       const label = isUnlocked ? `【${e.title}】` : '【？？？】';
-      ctn.add(makeButton(this, 430, 196 + idx * 30, `${String(idx + 1).padStart(2, '0')} ${label}`, () => {
+      ctn.add(makeButton(this, 430, 196 + idx * 25, `${String(idx + 1).padStart(2, '0')} ${label}`, () => {
         this.deathGalleryId = e.id;
         this.renderAll();
       }, {
         width: 230,
-        height: 26,
+        height: 23,
         fontSize: FONT_SIZE.sm,
         color: active ? HEX.gold : isUnlocked ? HEX.text : HEX.textDim,
         border: active ? COLORS.gold : COLORS.border,
@@ -1567,7 +1573,7 @@ export class GameScene extends Phaser.Scene {
     }).setOrigin(0.5, 0));
     const desc = unlocked
       ? currentEnding.description
-      : '尚未达成。待某世走到此处，这段命途才会显现在你眼前。';
+      : `尚未达成。线索：${endingHintText(currentEnding.id, false)}`;
     ctn.add(this.add.text(594, 250, desc, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,

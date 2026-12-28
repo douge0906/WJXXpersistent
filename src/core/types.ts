@@ -107,6 +107,10 @@ export interface MetaProgress {
   prevRealm: number;
   /** 上一世结局 */
   prevEndingId: string | null;
+  /** 已解锁成就 id（P13） */
+  achievements: string[];
+  /** 成就进度（P13，已解锁记为 1） */
+  achievementProgress: Record<string, number>;
 }
 
 export interface Character {

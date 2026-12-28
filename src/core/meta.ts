@@ -2,6 +2,7 @@
 // 独立 localStorage 键保存结局图鉴与轮回进度；Node 测试环境静默降级。
 import { META_KEY } from './constants';
 import type { MetaProgress } from './types';
+import { ACHIEVEMENTS } from './achievements';
 
 export interface ReincarnationAllocation {
   comprehension?: number;
@@ -32,6 +33,8 @@ export function defaultMeta(): MetaProgress {
     legacyPoints: 0,
     prevRealm: 0,
     prevEndingId: null,
+    achievements: [],
+    achievementProgress: {},
   };
 }
 
@@ -46,6 +49,17 @@ export function normalizeMeta(raw: any): MetaProgress {
       if (typeof v === 'number' && Number.isFinite(v)) endingLives[k] = v;
     }
   }
+  const knownAchievements = new Set(ACHIEVEMENTS.map((a) => a.id));
+  const achievements: string[] = Array.isArray(raw.achievements)
+    ? Array.from(new Set(raw.achievements.filter((x: unknown): x is string => typeof x === 'string' && knownAchievements.has(x))))
+    : [];
+  const achievementProgress: Record<string, number> = {};
+  if (raw.achievementProgress && typeof raw.achievementProgress === 'object') {
+    for (const [k, v] of Object.entries(raw.achievementProgress)) {
+      if (typeof v === 'number' && Number.isFinite(v)) achievementProgress[k] = Math.max(0, Math.floor(v));
+    }
+  }
+  for (const id of achievements) achievementProgress[id] = Math.max(1, achievementProgress[id] ?? 1);
   return {
     lives: typeof raw.lives === 'number' && Number.isFinite(raw.lives) ? Math.max(0, Math.floor(raw.lives)) : 0,
     endings: Array.from(new Set(endings)),
@@ -55,6 +69,8 @@ export function normalizeMeta(raw: any): MetaProgress {
     legacyPoints: typeof raw.legacyPoints === 'number' ? Math.max(0, Math.floor(raw.legacyPoints)) : 0,
     prevRealm: typeof raw.prevRealm === 'number' ? Math.max(0, Math.floor(raw.prevRealm)) : 0,
     prevEndingId: typeof raw.prevEndingId === 'string' ? raw.prevEndingId : null,
+    achievements,
+    achievementProgress,
   };
 }
 
@@ -71,6 +87,12 @@ export function mergeMeta(primary: any, secondary: any): MetaProgress {
     const b = typeof vy === 'number' ? vy : Number.MAX_SAFE_INTEGER;
     endingLives[id] = Math.min(a, b);
   }
+  const achievements = Array.from(new Set([...x.achievements, ...y.achievements]));
+  const achievementProgress: Record<string, number> = { ...y.achievementProgress };
+  for (const [k, v] of Object.entries(x.achievementProgress)) {
+    achievementProgress[k] = Math.max(achievementProgress[k] ?? 0, v);
+  }
+  for (const id of achievements) achievementProgress[id] = Math.max(1, achievementProgress[id] ?? 1);
   return {
     lives: x.lives,
     endings,
@@ -80,6 +102,8 @@ export function mergeMeta(primary: any, secondary: any): MetaProgress {
     legacyPoints: x.legacyPoints,
     prevRealm: x.prevRealm,
     prevEndingId: x.prevEndingId ?? y.prevEndingId,
+    achievements,
+    achievementProgress,
   };
 }
 

@@ -70,6 +70,9 @@ try {
   if (s.endingId !== 'foundation') throw new Error('预期筑基结局 foundation，实际: ' + s.endingId);
   if (!(s.legacyPoints >= 20)) throw new Error('传承点不足: ' + s.legacyPoints);
   if (!s.meta.endings.includes('foundation')) throw new Error('结局图鉴未解锁 foundation');
+  if (!Array.isArray(s.meta.achievements) || !s.meta.achievements.includes('first_life') || !s.meta.achievements.includes('reach_foundation')) {
+    throw new Error('成就未在死亡结算解锁: ' + JSON.stringify(s.meta.achievements));
+  }
   if (s.meta.lives !== 1 || s.meta.legacyPoints !== s.legacyPoints) throw new Error('死亡 meta 结算异常: ' + JSON.stringify(s.meta));
   const legacyBefore = s.meta.legacyPoints;
   await page.screenshot({ path: resolve(outDir, '11_reincarnate.png') });
@@ -78,6 +81,10 @@ try {
   await page.mouse.click(640, 548);
   await page.waitForTimeout(300);
   await page.screenshot({ path: resolve(outDir, '12_death_gallery.png') });
+  // 点击首个未解锁结局项（430,196），确认详情区显示达成线索
+  await page.mouse.click(430, 196);
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: resolve(outDir, '12b_death_gallery_hint.png') });
   await page.mouse.click(640, 570);
   await page.waitForTimeout(300);
 
@@ -97,6 +104,7 @@ try {
   if (s.character.flags.past_life_echo !== true) throw new Error('第二世缺少 past_life_echo 标记');
   if (s.meta.legacyPoints !== legacyBefore - 2) throw new Error(`传承点消费异常: ${legacyBefore} -> ${s.meta.legacyPoints}`);
   if (!s.meta.endings.includes('foundation')) throw new Error('转世后图鉴丢失 foundation');
+  if (!s.meta.achievements.includes('reach_foundation')) throw new Error('转世后成就丢失');
   if (!(s.character.attributes.comprehension >= 1)) throw new Error('悟性属性异常');
   await page.waitForTimeout(300);
 
@@ -113,6 +121,7 @@ try {
   if (!Array.isArray(savedObj.state?.character?.talents) || savedObj.state.character.talents.length !== 2) throw new Error('存档缺少天赋');
   if (savedObj.state?.meta?.lives !== 2 || metaObj.lives !== 2) throw new Error('存档 meta.lives 异常');
   if (!metaObj.endings.includes('foundation')) throw new Error('meta 键图鉴缺少 foundation');
+  if (!Array.isArray(metaObj.achievements) || !metaObj.achievements.includes('first_life')) throw new Error('meta 键缺少成就持久化');
   if (metaObj.legacyPoints !== legacyBefore - 2) throw new Error('meta 键传承点余额异常');
 
   // 刷新回到标题 → 打开轮回图鉴（880,410）验证持久化并截图（10_title_meta.png）

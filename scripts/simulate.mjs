@@ -428,4 +428,15 @@ stats.avgRetreat = Math.round((stats.avgRetreat / N) * 10) / 10;
 stats.repeat20Rate = windowEvents === 0 ? '0%' : (Math.round((windowRepeats / windowEvents) * 1000) / 10) + '%';
 stats.endings = endingsDist;
 stats.sect = { joined: sectJoinedTotal, joinedRate: Math.round((sectStillIn / N) * 100) + "%", tasks: sectTasksTotal, promoted: sectPromotedTotal, exams: sectExamsTotal, examsWon: examsWonTotal, sectEvents: sectEventTotal };
+// P9：1000 局均衡策略目标区间差值报告
+const TARGETS = { '筑基': [65, 75], '结丹': [30, 40], '元婴': [12, 18], '化神': [4, 6] };
+stats.balance = {};
+let allOk = true;
+for (const [name, [lo, hi]] of Object.entries(TARGETS)) {
+  const pct = parseFloat(stats.reach[name] || '0');
+  const ok = pct >= lo && pct <= hi;
+  if (!ok) allOk = false;
+  stats.balance[name] = { value: pct, target: [lo, hi], ok, delta: ok ? 'ok' : (pct < lo ? `${lo - pct}% 偏低` : `${pct - hi}% 偏高`) };
+}
+stats.balanceOk = allOk;
 console.log(JSON.stringify(stats, null, 2));

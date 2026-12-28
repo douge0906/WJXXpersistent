@@ -129,8 +129,21 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] 截图审阅：`docs/screenshots/13_settings.png`、`14_guide.png`、`15_mobile_portrait.png`、`16_settings_in_game.png`
 - [x] 提交并打 tag `p8`
 
-## P9 · 平衡与发布（待细化）
+## P9 · 平衡与发布 ✅（tag p9）
 
 **目标**：1000 局调参、AI 提案校验管线、发布包。
 
-**验收**：验收曲线达标；构建产物可分发。
+**计划**：见 `docs/plans/P9-balance-release.md`。
+
+**交付**：`src/core/constants.ts` 筑基突破基础概率 0.55 → 0.58；`src/ai/proposal.ts`（提案校验与提案池：白名单字段/数值范围/选项结构/`ai_` 前缀/`findProposal`）、`src/ai/index.ts`（2 个内置示例提案 + 启动装载）、`src/content/events.ts` `getTemplate` 回退查提案、`src/core/engine.ts` `pickEvent` 开关接入、`scripts/simulate.mjs` 平衡差值报告 `balance`、`README.md`、`package.json` v0.9.0 + `e2e:all`、`TitleScene` v0.9 版本文本、`tests/ai-proposal.test.ts`。
+
+**验收清单（2026-12-28）**
+- [x] `npm run typecheck` 通过
+- [x] `npx vitest run` 179/179 通过（新增 `tests/ai-proposal.test.ts` 11 项）
+- [x] `npm run build` 成功，`dist/` 可静态分发
+- [x] 1000 局 balanced：筑基 73% / 结丹 34% / 元婴 14% / 化神 4%（`balanceOk=true`），重复率 6.3%，因果兑现率 98%
+- [x] 三流派 100 局 avgRealm 2.44 / 3.53 / 2.26，极差 1.27 < 2；宗门策略 100 局（入宗 100%、大比 100 胜 70）无退化
+- [x] AI 提案：合法入池、坏提案全拒且不改状态、关闭开关不生效、同种子回放一致
+- [x] 6 个 E2E 逐个通过且零 console error
+- [x] 截图审阅：`docs/screenshots/01_title.png` 显示「构建 v0.9 · 万劫问仙 P9」
+- [x] 提交并打 tag `p9`

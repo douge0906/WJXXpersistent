@@ -1,4 +1,6 @@
-import { getTemplate } from '../content/events';
+import { EVENT_TEMPLATES, getTemplate } from '../content/events';
+import { hasProposals, proposalCandidates } from '../ai/proposal';
+import { loadSettings } from './save';
 import {
   breakthroughSuccessChance,
   CULTIVATE_BASE,
@@ -359,7 +361,10 @@ function applyEffect(state: GameState, eff: Effect | undefined, lines: string[])
 
 /** 选出一个可触发的事件模板（由事件导演决定过滤与权重） */
 function pickEvent(state: GameState, rng: RngState): { template: EventTemplate; next: RngState } | null {
-  const items = weightedCandidates(state);
+  // P9：设置开启且存在已校验提案时，把提案作为候选模板纳入导演；结算仍走既有白名单效果。
+  const useAi = loadSettings().aiProposalEnabled && hasProposals();
+  const templates = useAi ? [...EVENT_TEMPLATES, ...proposalCandidates()] : EVENT_TEMPLATES;
+  const items = weightedCandidates(state, templates);
   if (items.length === 0) return null;
   const picked = weightedPick(rng, items.map((it) => ({ weight: it.weight, t: it.t })));
   return { template: items[picked.index].t, next: picked.next };

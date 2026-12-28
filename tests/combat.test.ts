@@ -17,6 +17,7 @@ import {
   combatDefeatPenalty,
 } from '../src/core/combat';
 import { parseSave, serializeSave } from '../src/core/save';
+import { getRealm } from '../src/core/constants';
 
 
 function freshGame(seed = 777, realmId = 0, town = true) {
@@ -192,7 +193,7 @@ describe('combat · 回合步骤', () => {
 });
 
 describe('combat · 奖励与惩罚', () => {
-  it('胜利奖励：修为 4% 上限 + 灵石，高境界敌人更多', () => {
+  it('胜利奖励：修为 3% 上限 + 灵石，高境界敌人更多', () => {
     const s = freshGame(777, 0);
     const cs = createCombatState(s, 'enemy_wolf', { source: { type: 'wander' } });
     const r = combatVictoryReward(s, cs);
@@ -201,7 +202,7 @@ describe('combat · 奖励与惩罚', () => {
     const s2 = freshGame(777, 2);
     const cs2 = createCombatState(s2, 'enemy_guard', { source: { type: 'wander' }, realmOffset: 1 });
     const r2 = combatVictoryReward(s2, cs2);
-    expect(r2.cultivation).toBe(Math.round(8800 * 0.03));
+    expect(r2.cultivation).toBe(Math.round(getRealm(2).cultivationNeeded * 0.03));
     expect(r2.stones).toBe(10 + 3 * 8);
   });
 

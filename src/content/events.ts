@@ -1,4 +1,5 @@
 import type { EventTemplate } from '../core/types';
+import { findProposal } from '../ai/proposal';
 
 /**
  * 事件模板池（M1：12 个模板，日常/奇遇/危机 各 4 个）
@@ -1160,5 +1161,5 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
 ];
 
 export function getTemplate(id: string): EventTemplate | undefined {
-  return EVENT_TEMPLATES.find((t) => t.id === id);
+  return EVENT_TEMPLATES.find((t) => t.id === id) ?? findProposal(id);
 }

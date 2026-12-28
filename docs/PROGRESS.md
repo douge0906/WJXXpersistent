@@ -1,5 +1,22 @@
 # 进度台账 · 万劫问仙
 
+## 2026-12-28 · 会话 10（P9 平衡与发布）
+
+### 已完成
+- 平衡调参：`src/core/constants.ts` 筑基 `breakthroughBase` 0.55 → 0.58（只动常数）；1000 局 balanced 达成率 筑基 73% / 结丹 34% / 元婴 14% / 化神 4%，全部落入验收区间。
+- AI 提案校验管线：`src/ai/proposal.ts`（`parseProposal`/`validateProposal`/`registerProposal`/`clearProposals`/`proposalCandidates`/`findProposal`，顶层字段白名单、效果字段白名单与数值上下限、选项 2–4 且至少一个非致死、id 必须 `ai_` 前缀）；`src/ai/index.ts`（2 个内置示例提案 + `loadSampleProposals`/`listProposals`）；`src/content/events.ts` `getTemplate` 回退查找提案；`src/core/engine.ts` `pickEvent` 在设置 `aiProposalEnabled` 且池非空时并入提案候选（不改 RNG 序列，提案结算走原有 `applyEffect` 白名单）；`src/main.ts` 启动装入示例提案。
+- 测试：新增 `tests/ai-proposal.test.ts`（11 项：示例校验入池、重复登记覆盖、顶层越权字段被拒、白名单外字段/越界/requires 被拒、结构规则、坏提案不改状态、schema 与 `isRealmEligible`、导演候选池、开关开启可抽取/关闭不生效、提案结算白名单、同种子回放一致）；`tests/combat.test.ts` 去掉硬编码 8800，改按 `getRealm(2).cultivationNeeded * 0.03` 断言。
+- 模拟：`scripts/simulate.mjs` 增加 `balance` 报告（对比 `TARGETS` 四档并输出 `balanceOk`）；1000 局 balanced、100 局 styles（极差 1.27）、100 局 sect（入宗 100%、大比 100 胜 70）均正常。
+- 发布包：新建 `README.md`（玩法 / 运行 / 验证 / 离线分发 / 架构 / AI 提案管线）；`package.json` version 0.1.0 → 0.9.0，新增 `e2e:all`；`TitleScene.ts` 版本文本改为 `构建 v0.9 · 万劫问仙 P9`。
+
+### 验证
+- `npm run typecheck` 通过；`npx vitest run` 179/179（12 文件）；`npm run build` 成功（dist 静态产物正常）。
+- E2E：`e2e_smoke` / `e2e_social` / `e2e_combat` / `e2e_sect` / `e2e_reincarnation` / `e2e_polish` 逐个运行均通过、零 console error；`01_title.png` 已显示 v0.9 · 万劫问仙 P9。
+- 模拟：1000 局 balanced 筑基 73% / 结丹 34% / 元婴 14% / 化神 4%，重复率 6.3%、因果兑现率 98%，`balanceOk=true`；300 局快速测 73/36/17/6 后 1000 局确认。三流派 avgRealm 2.44 / 3.53 / 2.26、极差 1.27 < 2；宗门策略 100 局入宗 100%、大比 100 胜 70 无退化。
+
+### 下一步（后续长线）
+- P0–P9 阶段路线全部完成，进入持续长线：可继续扩充事件内容、宗门玩法深度、轮回后长线体验与数值再平衡。
+
 ## 2026-12-28 · 会话 9（P8 表现打磨）
 
 ### 已完成

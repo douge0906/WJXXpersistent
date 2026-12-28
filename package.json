@@ -1,6 +1,6 @@
 {
   "name": "wanjie-wenxian",
-  "version": "0.1.0",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "description": "万劫问仙 - 像素风文字修仙模拟游戏",
@@ -17,7 +17,8 @@
     "e2e:combat": "node scripts/e2e_combat.mjs",
     "e2e:sect": "node scripts/e2e_sect.mjs",
     "e2e:reincarnation": "node scripts/e2e_reincarnation.mjs",
-    "e2e:polish": "node scripts/e2e_polish.mjs"
+    "e2e:polish": "node scripts/e2e_polish.mjs",
+    "e2e:all": "node scripts/e2e_smoke.mjs && node scripts/e2e_social.mjs && node scripts/e2e_combat.mjs && node scripts/e2e_sect.mjs && node scripts/e2e_reincarnation.mjs && node scripts/e2e_polish.mjs"
   },
   "dependencies": {
     "@fontsource/fusion-pixel-12px-proportional-sc": "^6.0.0",

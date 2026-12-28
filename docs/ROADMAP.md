@@ -113,11 +113,21 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] 截图审阅：`docs/screenshots/10_title_meta.png`、`11_reincarnate.png`、`12_death_gallery.png`
 - [x] 提交并打 tag `p7`
 
-## P8 · 表现打磨（待细化）
+## P8 · 表现打磨 ✅（tag p8）
 
 **目标**：动效、音效、引导、设置、移动端适配。
 
-**验收**：E2E 无错；截图审阅。
+**计划**：见 `docs/plans/P8-polish.md`。
+
+**交付**：`src/core/save.ts` `sanitizeSettings` + `src/ui/theme.ts` 字号档位；`src/ui/SettingsModal.ts`（标题/游戏共用设置面板：音效、正文字号小/中/大、AI 提案、种子显示）；`src/ui/sfx.ts`（Web Audio 合成音效与手势解锁）；`src/ui/motion.ts`（淡入/闪动/飘字/粒子，尊重 reduced-motion）；`src/ui/widgets.ts` 按钮音效与按压缩放；`src/ui/guide.ts` 新手引导提示；`GameScene` 接入设置/音效/动效/飘字/顶栏数值闪动/种子显示/引导；`TitleScene` 设置入口与版本；`index.html` 触控与竖屏提示；`src/main.ts` 多点触控；`tests/settings.test.ts`；`scripts/e2e_polish.mjs`。
+
+**验收清单（2026-12-28）**
+- [x] `npm run typecheck` 通过
+- [x] `npx vitest run` 168/168 通过（新增 `tests/settings.test.ts` 8 项）
+- [x] `npm run build` 成功
+- [x] `node scripts/e2e_smoke.mjs`、`e2e_social.mjs`、`e2e_combat.mjs`、`e2e_sect.mjs`、`e2e_reincarnation.mjs`、`e2e_polish.mjs` 全部通过且零运行时错误
+- [x] 截图审阅：`docs/screenshots/13_settings.png`、`14_guide.png`、`15_mobile_portrait.png`、`16_settings_in_game.png`
+- [x] 提交并打 tag `p8`
 
 ## P9 · 平衡与发布（待细化）
 

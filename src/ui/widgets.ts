@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { COLORS, HEX, FONT_STACK, FONT_SIZE } from './theme';
+import { playSfx, unlockAudio, type SfxName } from './sfx';
 
 /** 中文/中英混排换行回调：按字符宽度逐字折行，英文单词尽量不拆开，标点避头尾 */
 export function cjkWordWrap(text: string, textObject: Phaser.GameObjects.Text): string[] {
@@ -75,6 +76,8 @@ export interface ButtonOpts {
   border?: number;
   fontSize?: string;
   disabled?: boolean;
+  /** 点击音效；默认 click，传 'none' 关闭 */
+  sfx?: SfxName | 'none';
 }
 
 /** 像素风按钮：返回容器，带 hover/click */
@@ -105,7 +108,12 @@ export function makeButton(
     bg.setInteractive({ useHandCursor: true });
     bg.on('pointerover', () => bg.setFillStyle(0x1a2740));
     bg.on('pointerout', () => bg.setFillStyle(opts.fill ?? 0x0d1526));
-    bg.on('pointerdown', () => onClick());
+    bg.on('pointerdown', () => {
+      unlockAudio();
+      const snd = opts.sfx ?? 'click';
+      if (snd !== 'none') playSfx(snd);
+      onClick();
+    });
   }
   c.setSize(w, h);
   return c;

@@ -1,5 +1,24 @@
 # 进度台账 · 万劫问仙
 
+## 2026-12-28 · 会话 9（P8 表现打磨）
+
+### 已完成
+- 设置：`src/core/save.ts` 新增 `sanitizeSettings`（照默认值清洗非法字段），`loadSettings` 走清洗；`src/core/types.ts` 的 `GameSettings` 四字段（音效/字号/AI 提案/种子显示）。
+- 设置面板：新建 `src/ui/SettingsModal.ts`（标题页「天机设置」与游戏页左栏「设置」共用，改即保存）；`src/ui/theme.ts` 新增 `setFontScale/getFontScale/bodyFontSize`，`FONT_SIZE.sm` 随档位 11/12/14px；`src/ui/TitleScene.ts` 接入设置按钮与版本/种子显示。
+- 音效：新建 `src/ui/sfx.ts`（Web Audio 实时合成，零资源；`click/step/success/fail/breakthrough/combat/death/coin/levelup`），`unlockAudio` 于首次手势解锁，受设置 `sound` 开关控制。
+- 动效：新建 `src/ui/motion.ts`（`fadeIn` 淡入、`flashText` 闪动、`floatText` 飘字、`burstParticles` 粒子、尊重 `prefers-reduced-motion`）；`src/ui/widgets.ts` `makeButton` 支持 `sfx` 选项（默认 click）、按下缩放回弹；`GameScene` 接入面板淡入、行动/突破/移动/战斗/事件音效、战斗受击飘字、顶栏数值闪动、突破粒子。
+- 引导：新建 `src/ui/guide.ts`（纯函数 `currentGuideHint`，不写存档不阻塞），在待机界面行动栏上方(614,600)居中提示；覆盖突破/精力耗尽/初次打坐/坊市/宗门/通用提示。
+- 移动端：`index.html` 加 `touch-action:none`、去点击高亮、`#rotate-tip` 竖屏横屏提示（`@media (orientation: portrait) and (max-width: 900px)`）；`src/main.ts` 加 `input: { activePointers: 2 }`；`scale` 保持 FIT+CENTER。
+- 测试与 E2E：新增 `tests/settings.test.ts`（8 项：默认值、脏数据清洗、持久化往返、字号档位、引导各分支）；新增 `scripts/e2e_polish.mjs`（端口 5195，标题设置面板→游戏内设置改动并验证 `__wanjie.settings` 与 localStorage→刷新后保持→竖屏提示→零 console error）；`package.json` 加 `e2e:polish`。
+
+### 验证
+- `npm run typecheck` 通过；`npx vitest run` 168/168（11 文件）；`npm run build` 成功。
+- E2E：smoke / social / combat / sect / reincarnation / polish 全部通过；截图 `13_settings.png`、`14_guide.png`、`15_mobile_portrait.png`、`16_settings_in_game.png` 审阅通过。
+- 模拟 100 局 balanced sanity 无崩溃（筑基 77% / 结丹 36% / 元婴 15% / 化神 5%）。
+
+### 下一步（P9 平衡与发布）
+- 先写 `docs/plans/P9-balance-release.md`：1000 局调参对齐验收曲线、AI 提案校验管线（提案白名单+确定性回放）、发布包与 README。
+
 ## 2026-12-28 · 会话 8（P7 轮回与长线）
 
 ### 已完成

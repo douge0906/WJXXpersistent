@@ -30,10 +30,33 @@ export const HEX = {
   purple: '#b48ae0',
 } as const;
 
-/** 像素字体：字号只用 12 的整数倍（12 / 24 / 36 / 48 / 72） */
+/** 像素字体：字号只用 12 的整数倍（12 / 24 / 36 / 48 / 72）；正文字号可随设置微调 */
 export const FONT_STACK = '"Fusion Pixel 12px Proportional SC", "Microsoft YaHei", "PingFang SC", sans-serif';
+
+/** 设置里的字号档位（P8） */
+export type FontSizeKey = 'small' | 'normal' | 'large';
+
+let currentFontSize: FontSizeKey = 'normal';
+
+/** 切换界面正文字号档位（标题/大数字号保持稳定，只影响 sm 正文） */
+export function setFontScale(key: FontSizeKey): void {
+  currentFontSize = key === 'small' || key === 'large' ? key : 'normal';
+}
+
+export function getFontScale(): FontSizeKey {
+  return currentFontSize;
+}
+
+export function bodyFontSize(): string {
+  if (currentFontSize === 'small') return '11px';
+  if (currentFontSize === 'large') return '14px';
+  return '12px';
+}
+
 export const FONT_SIZE = {
-  sm: '12px',
+  get sm(): string {
+    return bodyFontSize();
+  },
   md: '24px',
   lg: '36px',
   xl: '48px',

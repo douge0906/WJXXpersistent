@@ -3,7 +3,12 @@ import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT } from './t
 import { loadGame, hasSave as hasSavedGame } from '../core/save';
 import { ENDINGS } from '../content/endings';
 import { loadMeta } from '../core/meta';
+import { loadSettings } from '../core/save';
 import { drawPanel, makeButton, wrapStyle } from './widgets';
+import { openSettingsModal, type SettingsModalHandle } from './SettingsModal';
+import { setFontScale } from './theme';
+import { fadeIn } from './motion';
+import { playSfx } from './sfx';
 
 /** 绘制背景像素场景：夜空、星辰、云、远山、楼阁、松树 */
 export function drawNightScene(scene: Phaser.Scene): void {
@@ -93,6 +98,7 @@ export function drawNightScene(scene: Phaser.Scene): void {
 /** 标题场景（M0 最小版本） */
 export class TitleScene extends Phaser.Scene {
   private galleryContainer?: Phaser.GameObjects.Container;
+  private settingsModal?: SettingsModalHandle;
 
   constructor() {
     super('Title');
@@ -101,6 +107,9 @@ export class TitleScene extends Phaser.Scene {
   create(): void {
     this.galleryContainer?.destroy(true);
     this.galleryContainer = undefined;
+    this.settingsModal?.destroy();
+    this.settingsModal = undefined;
+    setFontScale(loadSettings().fontSize);
     drawNightScene(this);
 
     this.registry.set('hasSave', hasSavedGame());
@@ -140,11 +149,14 @@ export class TitleScene extends Phaser.Scene {
         bg.on('pointerover', () => bg.setFillStyle(0x1a2740));
         bg.on('pointerout', () => bg.setFillStyle(0x0d1526));
         bg.on('pointerdown', () => {
+          playSfx('click');
           if (i === 0) {
             this.scene.start('Character', { seed: Math.floor(Math.random() * 0xffffffff) });
           } else if (i === 1) {
             const loaded = loadGame();
             if (loaded) this.scene.start('Game', { state: loaded });
+          } else if (i === 2) {
+            this.openSettings();
           } else if (i === 3) {
             this.openGallery();
           }
@@ -157,6 +169,27 @@ export class TitleScene extends Phaser.Scene {
       fontSize: FONT_SIZE.sm,
       color: HEX.textDim,
     }).setOrigin(0.5);
+
+    if (loadSettings().showSeed) {
+      this.add.text(GAME_WIDTH - 16, GAME_HEIGHT - 14, '构建 v0.8 · 万劫问仙 P8', {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.textDim,
+      }).setOrigin(1, 0.5).setAlpha(0.7);
+    }
+  }
+
+  /** 打开天机设置面板 */
+  private openSettings(): void {
+    this.galleryContainer?.destroy(true);
+    this.galleryContainer = undefined;
+    this.settingsModal?.destroy();
+    this.settingsModal = openSettingsModal(this, {
+      onClose: () => {
+        this.settingsModal = undefined;
+        this.scene.restart();
+      },
+    });
   }
 
   /** 打开轮回图鉴面板 */
@@ -230,5 +263,6 @@ export class TitleScene extends Phaser.Scene {
       this.galleryContainer = undefined;
     }, { width: 140, height: 34 });
     ctn.add(close);
+    fadeIn(this, ctn, 160);
   }
 }

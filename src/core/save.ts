@@ -304,10 +304,24 @@ export function loadSettings(): GameSettings {
   try {
     const raw = st.getItem(SETTINGS_KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<GameSettings>) };
+    return sanitizeSettings(JSON.parse(raw));
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
+}
+
+export function sanitizeSettings(raw: any): GameSettings {
+  const base = { ...DEFAULT_SETTINGS };
+  if (!raw || typeof raw !== 'object') return base;
+  const fontSize = raw.fontSize === 'small' || raw.fontSize === 'normal' || raw.fontSize === 'large'
+    ? raw.fontSize
+    : base.fontSize;
+  return {
+    sound: typeof raw.sound === 'boolean' ? raw.sound : base.sound,
+    fontSize,
+    aiProposalEnabled: typeof raw.aiProposalEnabled === 'boolean' ? raw.aiProposalEnabled : base.aiProposalEnabled,
+    showSeed: typeof raw.showSeed === 'boolean' ? raw.showSeed : base.showSeed,
+  };
 }
 
 export function saveSettings(settings: GameSettings): void {

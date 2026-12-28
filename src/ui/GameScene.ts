@@ -40,7 +40,7 @@ import {
   type ShopKind,
 } from '../content/items';
 import { canBuy, combatPills } from '../core/items';
-import { saveGame } from '../core/save';
+import { loadSettings, saveGame } from '../core/save';
 import { currentTile, moveTo } from '../core/engine';
 import { neighborsOf, TILE_INFO } from '../core/world';
 import { factionOf, npcById, npcsAt } from '../core/npc';
@@ -58,8 +58,12 @@ import { ENDINGS } from '../content/endings';
 import { allocationCost, normalizeMeta, MAX_STONES_POINTS, STONES_PER_LEGACY_POINT, type ReincarnationAllocation } from '../core/meta';
 import { talentSummary } from '../core/talents';
 import type { GameState, WorldTile } from '../core/types';
-import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT } from './theme';
+import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT, setFontScale } from './theme';
 import { drawPanel, makeButton, wrapStyle } from './widgets';
+import { openSettingsModal, type SettingsModalHandle } from './SettingsModal';
+import { playSfx, unlockAudio } from './sfx';
+import { fadeIn, flashText, floatText, burstParticles } from './motion';
+import { currentGuideHint } from './guide';
 
 export class GameScene extends Phaser.Scene {
   private state!: GameState;
@@ -83,6 +87,13 @@ export class GameScene extends Phaser.Scene {
   /** 死亡结算里的图鉴页与当前选中结局 */
   private deathShowGallery = false;
   private deathGalleryId: string | null = null;
+  /** 天机设置弹窗句柄（纯 UI 状态） */
+  private settingsModal?: SettingsModalHandle;
+  /** 上一次顶栏数值快照（用于变化闪动） */
+  private prevTop?: { spiritStones: number; cultivation: number; energy: number };
+  /** 上一次战斗快照（用于飘字） */
+  /** 上一次突破境界（用于庆祝粒子） */
+  private prevRealmId = 0;
 
   constructor() {
     super('Game');
@@ -93,6 +104,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
+    setFontScale(loadSettings().fontSize);
+    this.settingsModal?.destroy();
+    this.settingsModal = undefined;
+    this.prevTop = undefined;
+    this.prevRealmId = this.state?.character?.realmId ?? 0;
     this.cameras.main.setBackgroundColor(COLORS.bg);
     this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, COLORS.bg);
 
@@ -166,10 +182,12 @@ export class GameScene extends Phaser.Scene {
     row1.forEach((a, i) => {
       const x = 344 + i * 180;
       const btn = makeButton(this, x, 632, `${a.label} · 1精力`, () => {
+        unlockAudio();
         this.state = doAction(this.state, a.key);
         saveGame(this.state);
+        playSfx(a.key === 'rest' ? 'success' : 'click');
         this.renderAll();
-      }, { width: 160, height: 40, fontSize: FONT_SIZE.sm, disabled: noEnergy });
+      }, { width: 160, height: 40, fontSize: FONT_SIZE.sm, disabled: noEnergy, sfx: 'none' });
       c.add(btn);
     });
 
@@ -177,10 +195,12 @@ export class GameScene extends Phaser.Scene {
     if (canBreakthrough(this.state)) {
       const next = getRealm(this.state.character.realmId + 1).name;
       const btn = makeButton(this, 884, 632, `冲击${next} ${Math.round(breakthroughChance(this.state) * 100)}%`, () => {
+        unlockAudio();
         this.state = doAction(this.state, 'breakthrough');
         saveGame(this.state);
+        playSfx('breakthrough');
         this.renderAll();
-      }, { width: 160, height: 40, fontSize: FONT_SIZE.sm, fill: 0x2a1a08, border: COLORS.orange, color: HEX.orange, disabled: noEnergy });
+      }, { width: 160, height: 40, fontSize: FONT_SIZE.sm, fill: 0x2a1a08, border: COLORS.orange, color: HEX.orange, disabled: noEnergy, sfx: 'none' });
       c.add(btn);
     } else {
       const btn = makeButton(this, 884, 632, '修为未满', () => {}, { width: 160, height: 40, fontSize: FONT_SIZE.sm, disabled: true });
@@ -192,23 +212,30 @@ export class GameScene extends Phaser.Scene {
     retreats.forEach((y, i) => {
       const x = 344 + i * 180;
       const btn = makeButton(this, x, 684, `闭关 ${y} 年`, () => {
+        unlockAudio();
         this.state = retreat(this.state, y);
         saveGame(this.state);
+        playSfx('levelup');
         this.renderAll();
-      }, { width: 160, height: 40, fontSize: FONT_SIZE.sm });
+      }, { width: 160, height: 40, fontSize: FONT_SIZE.sm, sfx: 'none' });
       c.add(btn);
     });
     const endBtn = makeButton(this, 884, 684, '结束本月', () => {
+      unlockAudio();
       this.state = endMonth(this.state);
       saveGame(this.state);
+      playSfx('step');
       this.renderAll();
-    }, { width: 160, height: 40, fontSize: FONT_SIZE.sm, border: COLORS.border, color: HEX.text });
+    }, { width: 160, height: 40, fontSize: FONT_SIZE.sm, border: COLORS.border, color: HEX.text, sfx: 'none' });
     c.add(endBtn);
   }
 
   private renderAll(): void {
     // 测试钩子：供 E2E 读取真实状态做断言（不参与游戏逻辑）
-    (window as unknown as { __wanjie?: { state: GameState } }).__wanjie = { state: this.state };
+    (window as unknown as { __wanjie?: { state: GameState; settings: ReturnType<typeof loadSettings> } }).__wanjie = {
+      state: this.state,
+      settings: loadSettings(),
+    };
     this.renderTop();
     this.renderLeft();
     this.renderLog();
@@ -255,6 +282,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.renderIdle();
     this.setActionButtons();
+    if (this.eventContainer) fadeIn(this, this.eventContainer, 140);
   }
 
   /** 左栏底部常驻按钮：行囊（随时）/ 坊市（城镇） */
@@ -282,6 +310,24 @@ export class GameScene extends Phaser.Scene {
       this.renderAll();
     }, { width: 72, height: 28, fontSize: FONT_SIZE.sm, disabled: busy || !inTown, border: COLORS.gold, color: HEX.gold, fill: 0x1a1408 });
     c.add(shop);
+    const settingsBtn = makeButton(this, 52, 536, '设置', () => {
+      this.openSettingsFromGame();
+    }, { width: 72, height: 24, fontSize: FONT_SIZE.sm, border: COLORS.border, color: HEX.textDim, fill: 0x0d1526 });
+    c.add(settingsBtn);
+  }
+
+  /** 游戏内打开天机设置：修改即时生效，关闭后重绘 */
+  private openSettingsFromGame(): void {
+    if (this.settingsModal) return;
+    this.settingsModal = openSettingsModal(this, {
+      onClose: () => {
+        this.settingsModal = undefined;
+        this.renderAll();
+      },
+      onChanged: () => {
+        this.renderAll();
+      },
+    });
   }
 
   private renderTop(): void {
@@ -297,7 +343,14 @@ export class GameScene extends Phaser.Scene {
       `修为 ${c.cultivation}/${realm.cultivationNeeded}`,
       `精力 ${this.state.energy}/${ENERGY_MAX} ${energyDots}`,
     ];
+    const settings = loadSettings();
+    if (settings.showSeed) parts.push(`种子 ${this.state.seed}`);
     this.topText.setText(parts.join('  |  '));
+    const prev = this.prevTop;
+    if (prev && (prev.spiritStones !== c.spiritStones || prev.cultivation !== c.cultivation || prev.energy !== this.state.energy)) {
+      flashText(this, this.topText, HEX.gold, 220);
+    }
+    this.prevTop = { spiritStones: c.spiritStones, cultivation: c.cultivation, energy: this.state.energy };
   }
 
   private renderLeft(): void {
@@ -367,6 +420,15 @@ export class GameScene extends Phaser.Scene {
         color: HEX.textDim,
         wordWrap: wrapStyle(616),
       }));
+    }
+
+    const hint = currentGuideHint(this.state);
+    if (hint) {
+      c.add(this.add.text(614, 600, hint.text, {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: hint.tone === 'gold' ? HEX.gold : HEX.textDim,
+      }).setOrigin(0.5));
     }
 
     // 此地人物栏：地图下方一排 NPC 标签，点击打开社交面板
@@ -470,10 +532,13 @@ export class GameScene extends Phaser.Scene {
           zone.on('pointerover', () => g.lineStyle(2, COLORS.orange, 1));
           zone.on('pointerdown', () => {
             this.socialNpcId = null;
+            unlockAudio();
             if (isHere) {
               this.state = doAction(this.state, 'wander');
+              playSfx('click');
             } else {
               this.state = moveTo(this.state, t.id);
+              playSfx('step');
             }
             saveGame(this.state);
             this.renderAll();
@@ -1037,10 +1102,18 @@ export class GameScene extends Phaser.Scene {
     ];
     basics.forEach((b, i) => {
       const btn = makeButton(this, 430 + i * 170, 400, b.label, () => {
+        unlockAudio();
+        const before = this.state.pendingCombat ? { enemyHp: this.state.pendingCombat.enemy.hp, playerHp: this.state.pendingCombat.player.hp, turn: this.state.pendingCombat.turn } : null;
         this.state = combatPlayerAction(this.state, b.action);
         saveGame(this.state);
+        playSfx('combat');
+        const after = this.state.pendingCombat;
+        if (before && after) {
+          if (after.enemy.hp < before.enemyHp) floatText(this, 520, 196, `-${before.enemyHp - after.enemy.hp}`, HEX.danger);
+          if (after.player.hp < before.playerHp) floatText(this, 520, 170, `-${before.playerHp - after.player.hp}`, HEX.orange);
+        }
         this.renderAll();
-      }, { width: 150, height: 34, fontSize: FONT_SIZE.sm, border: b.action.type === 'flee' ? COLORS.border : COLORS.gold, color: b.action.type === 'flee' ? HEX.textDim : HEX.gold });
+      }, { width: 150, height: 34, fontSize: FONT_SIZE.sm, border: b.action.type === 'flee' ? COLORS.border : COLORS.gold, color: b.action.type === 'flee' ? HEX.textDim : HEX.gold, sfx: 'none' });
       c.add(btn);
     });
 
@@ -1056,10 +1129,12 @@ export class GameScene extends Phaser.Scene {
       const eff = t!.combatEffect!;
       const disabled = cs.player.mana < eff.manaCost;
       const btn = makeButton(this, 470 + col * 300, 456 + row * 36, `${t!.name}（耗${eff.manaCost}灵）`, () => {
+        unlockAudio();
         this.state = combatPlayerAction(this.state, { type: 'technique', techniqueId: t!.id });
         saveGame(this.state);
+        playSfx('combat');
         this.renderAll();
-      }, { width: 280, height: 30, fontSize: FONT_SIZE.sm, disabled });
+      }, { width: 280, height: 30, fontSize: FONT_SIZE.sm, disabled, sfx: 'none' });
       c.add(btn);
     });
 
@@ -1071,10 +1146,12 @@ export class GameScene extends Phaser.Scene {
     }
     pills.slice(0, 3).forEach((p, i) => {
       const btn = makeButton(this, 470 + i * 170, 546, `${p.def.name} ×${p.count}`, () => {
+        unlockAudio();
         this.state = combatPlayerAction(this.state, { type: 'pill', pillId: p.def.id });
         saveGame(this.state);
+        playSfx('click');
         this.renderAll();
-      }, { width: 150, height: 30, fontSize: FONT_SIZE.sm, border: COLORS.orange, color: HEX.orange });
+      }, { width: 150, height: 30, fontSize: FONT_SIZE.sm, border: COLORS.orange, color: HEX.orange, sfx: 'none' });
       c.add(btn);
     });
   }
@@ -1204,8 +1281,11 @@ export class GameScene extends Phaser.Scene {
         btnBg.on('pointerover', () => btnBg.setFillStyle(0x1a2740));
         btnBg.on('pointerout', () => btnBg.setFillStyle(0x0d1526));
         btnBg.on('pointerdown', () => {
+          unlockAudio();
           this.state = resolveEventOption(this.state, opt.id);
           saveGame(this.state);
+          const ok = this.state.lastResolution?.roll?.success ?? true;
+          playSfx(ok ? 'success' : 'fail');
           this.renderAll();
         });
       }
@@ -1232,10 +1312,16 @@ export class GameScene extends Phaser.Scene {
       wordWrap: wrapStyle(500),
     }).setOrigin(0.5));
     const btn = makeButton(this, 640, 388, '继 续', () => {
+      unlockAudio();
       this.state = dismissBreakthroughFlash(this.state);
       saveGame(this.state);
+      playSfx('levelup');
       this.renderAll();
-    }, { width: 160, height: 40 });
+    }, { width: 160, height: 40, sfx: 'none' });
+    if (this.prevRealmId !== this.state.character.realmId) {
+      this.prevRealmId = this.state.character.realmId;
+      burstParticles(this, 640, 300, COLORS.gold, 20);
+    }
     c.add(btn);
   }
 
@@ -1267,10 +1353,12 @@ export class GameScene extends Phaser.Scene {
       wordWrap: wrapStyle(560),
     }).setOrigin(0.5, 0));
     const btn = makeButton(this, 640, 500, '继 续', () => {
+      unlockAudio();
       this.state = dismissResolution(this.state);
       saveGame(this.state);
+      playSfx('click');
       this.renderAll();
-    }, { width: 160, height: 40 });
+    }, { width: 160, height: 40, sfx: 'none' });
     c.add(btn);
   }
 
@@ -1373,13 +1461,15 @@ export class GameScene extends Phaser.Scene {
     }).setOrigin(0.5));
 
     const b1 = makeButton(this, 460, 548, '轮 回 转 世', () => {
+      unlockAudio();
       this.state = reincarnate(this.state, this.reincarnateAlloc);
       this.reincarnateAlloc = {};
       this.deathShowGallery = false;
       this.deathGalleryId = null;
       saveGame(this.state);
+      playSfx('breakthrough');
       this.renderAll();
-    }, { width: 170, height: 42, disabled: !preview.ok });
+    }, { width: 170, height: 42, disabled: !preview.ok, sfx: 'none' });
     const bGallery = makeButton(this, 640, 548, '轮 回 图 鉴', () => {
       this.deathShowGallery = !this.deathShowGallery;
       this.renderAll();

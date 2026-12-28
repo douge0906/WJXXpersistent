@@ -1,5 +1,24 @@
 # 进度台账 · 万劫问仙
 
+## 2026-12-28 · 会话 11（P10 长线深化）
+
+### 已完成
+- 事件内容扩容：`src/content/events.ts` 新增 14 个事件模板（42 → 56），其中 10 个高境界（`minRealm >= 4`，元婴及以上）与 4 个宗门深度剧情（`sect`，覆盖 `need_rank2`/`need_rank3` 与势力关系门控）。
+- 内容覆盖断言：`tests/content.test.ts` 新增 P10 覆盖断言（模板 ≥ 50、高境界 ≥ 6、宗门深度 ≥ 4 且 `minRealm >= 2`、所有 `gainTreasure` 引用存在于 `TREASURE_BY_ID`）；6 → 7 项。
+- 轮回长线回顾：`src/ui/TitleScene.ts` 图鉴副标题增加「历史最高境界 / 已解锁结局 n/N / 累计历事」，底部（330,528）新增「前世回响：X 残韵，来世灵石 +N」提示；`src/ui/GameScene.ts` 死亡结算（640,496）与死亡图鉴副标题（640,158）同步补充累计历事与前世回响行，并补 `echoStonesFor` 导入。
+- 平衡回稳：高境界事件奖励收敛（不再直接发放带突破加成的玄/天灵宝；修为收益下调），高境界事件权重下调（元婴以上总权重 38）。
+- 稳定性：`scripts/e2e_polish.mjs` 增加 `try/finally` 关闭浏览器；`scripts/e2e_social.mjs` 端口 5198 → 5194，消除与 `e2e_sect` 的端口冲突。
+- 版本：`package.json` 0.9.0 → 0.10.0；`TitleScene` 版本文本改 `构建 v0.10 · 万劫问仙 P10`；`README.md` 版本说明同步。
+
+### 验证
+- `npm run typecheck` 通过；`npx vitest run` 180/180（12 文件）；`npm run build` 成功。
+- 1000 局 balanced：筑基 73% / 结丹 32% / 元婴 14% / 化神 5%（`balanceOk=true`），avgAge 282，重复率 6.1%。
+- `npm run e2e:all` 串行一次通过：smoke / social / combat / sect / reincarnation / polish 全部 OK 且零 console error。
+- 截图审阅：`10_title_meta.png`、`12_death_gallery.png` 正常，无遮挡。
+
+### 下一步（P11 内容与深度）
+- 写 `docs/plans/P11-*.md`：NPC 关系网深化（NPC 专属事件链、师徒/道侣关系）、多结局解锁引导、事件链（连续剧情而非单次抽取）。
+
 ## 2026-12-28 · 会话 10（P9 平衡与发布）
 
 ### 已完成

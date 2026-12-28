@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const PORT = 5198;
+const PORT = 5194;
 const root = resolve(import.meta.dirname, '..');
 const outDir = resolve(root, 'docs', 'screenshots');
 mkdirSync(outDir, { recursive: true });

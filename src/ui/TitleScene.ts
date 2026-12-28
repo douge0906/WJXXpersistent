@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT } from './theme';
+import { getRealm } from '../core/constants';
 import { loadGame, hasSave as hasSavedGame } from '../core/save';
 import { ENDINGS } from '../content/endings';
-import { loadMeta } from '../core/meta';
+import { loadMeta, echoStonesFor } from '../core/meta';
 import { loadSettings } from '../core/save';
 import { drawPanel, makeButton, wrapStyle } from './widgets';
 import { openSettingsModal, type SettingsModalHandle } from './SettingsModal';
@@ -171,7 +172,7 @@ export class TitleScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     if (loadSettings().showSeed) {
-      this.add.text(GAME_WIDTH - 16, GAME_HEIGHT - 14, '构建 v0.9 · 万劫问仙 P9', {
+      this.add.text(GAME_WIDTH - 16, GAME_HEIGHT - 14, '构建 v0.10 · 万劫问仙 P10', {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
         color: HEX.textDim,
@@ -206,7 +207,9 @@ export class TitleScene extends Phaser.Scene {
       color: HEX.gold,
       fontStyle: 'bold',
     }).setOrigin(0.5));
-    ctn.add(this.add.text(GAME_WIDTH / 2, 158, `已历 ${meta.lives} 世　历史最高境界 ${meta.bestRealm}　已解锁结局 ${meta.endings.length}/${ENDINGS.length}`, {
+    const prevRealmName = getRealm(meta.prevRealm).name;
+    const echoHint = meta.prevRealm > 0 ? `前世回响：${prevRealmName}境残韵，来世灵石 +${echoStonesFor(meta.prevRealm)}` : '前世回响：尚无前世记忆';
+    ctn.add(this.add.text(GAME_WIDTH / 2, 158, `已历 ${meta.lives} 世　历史最高境界 ${getRealm(meta.bestRealm).name}　已解锁结局 ${meta.endings.length}/${ENDINGS.length}　累计历事 ${meta.totalEvents}`, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: HEX.textDim,
@@ -263,6 +266,11 @@ export class TitleScene extends Phaser.Scene {
       this.galleryContainer = undefined;
     }, { width: 140, height: 34 });
     ctn.add(close);
+    ctn.add(this.add.text(330, 528, echoHint, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.textDim,
+    }).setOrigin(0.5));
     fadeIn(this, ctn, 160);
   }
 }

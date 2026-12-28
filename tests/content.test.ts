@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { EVENT_TEMPLATES } from '../src/content/events';
+import { TREASURE_BY_ID } from '../src/content/items';
 import { REALMS } from '../src/core/constants';
 import type { EventCategory } from '../src/core/types';
 
@@ -103,6 +104,39 @@ describe('content · 事件模板合法性', () => {
       }
       if (t.tags?.includes('karma')) {
         expect(t.category, t.id).toBe('crisis');
+      }
+    }
+  });
+
+  it('P10 高境界内容与宗门深度剧情覆盖充分', () => {
+    // 至少 50 个模板
+    expect(EVENT_TEMPLATES.length).toBeGreaterThanOrEqual(50);
+    // 元婴（4）及以上专属模板至少 6 个
+    const highRealm = EVENT_TEMPLATES.filter((t) => (t.minRealm ?? 0) >= 4);
+    expect(highRealm.length).toBeGreaterThanOrEqual(6);
+    // 覆盖宗门高职位阶线索（need_rank2 / need_rank3）的深度剧情至少 4 个
+    const sectDeep = EVENT_TEMPLATES.filter((t) =>
+      t.tags?.some((tag) => tag === 'need_rank2' || tag === 'need_rank3'),
+    );
+    expect(sectDeep.length).toBeGreaterThanOrEqual(4);
+    for (const t of sectDeep) {
+      expect(t.minRealm, t.id).toBeGreaterThanOrEqual(2);
+    }
+    // 模板引用的灵宝 id 必须存在于物品表中
+    for (const t of EVENT_TEMPLATES) {
+      for (const o of t.options) {
+        if (o.success?.gainTreasure) {
+          expect(
+            Boolean(TREASURE_BY_ID[o.success.gainTreasure]),
+            `${t.id}.${o.id} gainTreasure=${o.success.gainTreasure}`,
+          ).toBe(true);
+        }
+        if (o.failure?.gainTreasure) {
+          expect(
+            Boolean(TREASURE_BY_ID[o.failure.gainTreasure]),
+            `${t.id}.${o.id} failure gainTreasure=${o.failure.gainTreasure}`,
+          ).toBe(true);
+        }
       }
     }
   });

@@ -55,7 +55,7 @@ import {
 } from '../core/sect';
 import { SECTS, type SectDef, type SectTaskDef } from '../content/sects';
 import { ENDINGS } from '../content/endings';
-import { allocationCost, normalizeMeta, MAX_STONES_POINTS, STONES_PER_LEGACY_POINT, type ReincarnationAllocation } from '../core/meta';
+import { allocationCost, echoStonesFor, normalizeMeta, MAX_STONES_POINTS, STONES_PER_LEGACY_POINT, type ReincarnationAllocation } from '../core/meta';
 import { talentSummary } from '../core/talents';
 import type { GameState, WorldTile } from '../core/types';
 import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT, setFontScale } from './theme';
@@ -1454,7 +1454,7 @@ export class GameScene extends Phaser.Scene {
         color: HEX.danger,
       }));
     }
-    ctn.add(this.add.text(640, 496, `图鉴 ${meta.endings.length}/${ENDINGS.length}　已历 ${meta.lives} 世　最高境界 ${getRealm(meta.bestRealm).name}`, {
+    ctn.add(this.add.text(640, 496, `图鉴 ${meta.endings.length}/${ENDINGS.length}　已历 ${meta.lives} 世　最高境界 ${getRealm(meta.bestRealm).name}　累计历事 ${meta.totalEvents}　前世回响 +${echoStonesFor(meta.prevRealm)} 灵石`, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: HEX.textDim,
@@ -1492,7 +1492,12 @@ export class GameScene extends Phaser.Scene {
       color: HEX.gold,
       fontStyle: 'bold',
     }).setOrigin(0.5));
-    ctn.add(this.add.text(640, 158, `已历 ${meta.lives} 世　历史最高境界 ${getRealm(meta.bestRealm).name}　已解锁结局 ${meta.endings.length}/${ENDINGS.length}`, {
+    ctn.add(this.add.text(640, 158, `已历 ${meta.lives} 世　最高境界 ${getRealm(meta.bestRealm).name}　已解锁结局 ${meta.endings.length}/${ENDINGS.length}　累计历事 ${meta.totalEvents}`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.textDim,
+    }).setOrigin(0.5));
+    ctn.add(this.add.text(640, 538, meta.prevRealm > 0 ? `前世回响：${getRealm(meta.prevRealm).name}境残韵　来世灵石 +${echoStonesFor(meta.prevRealm)}` : '前世回响：尚无前世记忆', {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: HEX.textDim,

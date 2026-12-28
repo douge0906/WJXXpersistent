@@ -1,6 +1,6 @@
 # 路线图 · 万劫问仙
 
-> 版本 v2.0 ｜ 2026-12-28 ｜ 与 `MASTERPLAN.md` 的 P0–P9 对齐
+> 版本 v2.0 ｜ 2026-12-28 ｜ 与 `MASTERPLAN.md` 的 P0–P10 对齐
 > 规则：每阶段开工前先在本文件写「目标 / 改动文件 / 验收」，完成后更新 `PROGRESS.md` 并打 tag。
 
 ## 阶段总览
@@ -8,7 +8,7 @@
 ```
 P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 → P3 NPC与关系账本
 → P4 事件导演与内容 → P5 构筑与战斗 → P6 宗门与势力 → P7 轮回与长线
-→ P8 表现打磨 → P9 平衡与发布
+→ P8 表现打磨 → P9 平衡与发布 → P10 长线深化
 ```
 
 ---
@@ -147,3 +147,21 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] 6 个 E2E 逐个通过且零 console error
 - [x] 截图审阅：`docs/screenshots/01_title.png` 显示「构建 v0.9 · 万劫问仙 P9」
 - [x] 提交并打 tag `p9`
+
+## P10 · 长线深化 ✅（tag p10）
+
+**目标**：扩充高境界与宗门深度事件、轮回长线回顾 UI、E2E 串行稳定性。
+
+**计划**：见 `docs/plans/P10-deepening.md`。
+
+**交付**：`src/content/events.ts` 新增 14 个模板（10 个 `minRealm >= 4` 高境界事件 + 4 个宗门深度剧情，总数 42 → 56，奖励收敛）；`tests/content.test.ts` 新增 P10 覆盖断言；`src/ui/TitleScene.ts` 图鉴副标题（历史最高境界/已解锁结局/累计历事）与底部前世回响提示；`src/ui/GameScene.ts` 死亡结算与死亡图鉴的累计历事、前世回响行；`scripts/e2e_polish.mjs` 关闭浏览器修复；`scripts/e2e_social.mjs` 端口 5198 → 5194；版本 0.10.0 与 `构建 v0.10 · 万劫问仙 P10`。
+
+**验收清单（2026-12-28）**
+- [x] `npm run typecheck` 通过
+- [x] `npx vitest run` 180/180 通过（新增 P10 内容覆盖断言）
+- [x] `npm run build` 成功
+- [x] 1000 局 balanced：筑基 73% / 结丹 32% / 元婴 14% / 化神 5%（`balanceOk=true`），重复率 6.1%
+- [x] `npm run e2e:all` 串行一次通过，零 console error
+- [x] 截图审阅：`docs/screenshots/10_title_meta.png`、`12_death_gallery.png`
+- [x] 提交并打 tag `p10`
+

@@ -32,8 +32,9 @@ const errors = [];
 const getState = (page) => page.evaluate(() => window.__wanjie?.state ?? null);
 const getSettings = (page) => page.evaluate(() => window.__wanjie?.settings ?? null);
 
+let browser;
 try {
-  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  browser = await chromium.launch({ channel: 'chrome', headless: true });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + '\n' + (e.stack || '')));
   page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('favicon')) errors.push('console: ' + m.text()); });
@@ -117,5 +118,6 @@ try {
   if (errors.length) throw new Error('运行时错误:\n' + errors.join('\n'));
   console.log('P8 E2E 通过：标题设置面板、游戏内设置生效并持久化、新手引导、移动端竖屏提示、零运行时错误');
 } finally {
+  await browser?.close().catch(() => {});
   server.kill();
 }

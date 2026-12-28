@@ -1,6 +1,6 @@
 # 路线图 · 万劫问仙
 
-> 版本 v2.0 ｜ 2026-12-28 ｜ 与 `MASTERPLAN.md` 的 P0–P11 对齐
+> 版本 v2.0 ｜ 2026-12-28 ｜ 与 `MASTERPLAN.md` 的 P0–P12 对齐
 > 规则：每阶段开工前先在本文件写「目标 / 改动文件 / 验收」，完成后更新 `PROGRESS.md` 并打 tag。
 
 ## 阶段总览
@@ -8,7 +8,7 @@
 ```
 P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 → P3 NPC与关系账本
 → P4 事件导演与内容 → P5 构筑与战斗 → P6 宗门与势力 → P7 轮回与长线
-→ P8 表现打磨 → P9 平衡与发布 → P10 长线深化 → P11 情缘与传承
+→ P8 表现打磨 → P9 平衡与发布 → P10 长线深化 → P11 情缘与传承 → P12 事件链
 ```
 
 ---
@@ -182,3 +182,21 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] 1000 局 balanced：筑基 75% / 结丹 35% / 元婴 15% / 化神 6%（`balanceOk=true`）
 - [x] `npm run e2e:all` 串行通过，`07_social_panel.png` 审阅无遮挡
 - [x] 提交并打 tag `p11`
+
+## P12 · 事件链（连续剧情）✅（tag p12）
+
+**目标**：关键抉择在多回合间延续——事件选项推进/结束剧情链，后续章节受前置章节与进度门控；导演优先推进进行中的链，链条状态可回放、可持久化。
+
+**计划**：见 `docs/plans/P12-event-chains.md`。
+
+**交付**：新建 `src/core/chains.ts`（`ChainDefinition`/`ChainChapter`/`CHAINS`，`chainProgressKey`/`chainDoneKey`/`chainOfTemplate`/`activeChainTemplateIds`/`templateChainAllowed`/`advanceChainOnResolved`/`isChainDone`/`chainProgress`）；`src/content/events.ts` 新增 9 个链模板（`chain_tomb_1..3` 古墓疑云、`chain_caravan_1..3` 商队疑云、`chain_heart_1..3` 心魔三问）；`src/core/storyteller.ts` 接入 `templateChainAllowed` 门控与 `activeChainTemplateIds` 加权 ×2.5；`src/core/engine.ts` 在 `resolveEventOption`/`finishCombat` 结算后调用 `advanceChainOnResolved`；新增 `tests/chains.test.ts`（10 项）；`tests/content.test.ts` 同步断言。
+
+**验收清单**
+- [x] `npm run typecheck` 通过
+- [x] `npx vitest run` 199/199 通过（14 文件，新增 chains 10 项）
+- [x] `npm run build` 成功
+- [x] 1000 局 balanced：筑基 75% / 结丹 35% / 元婴 15% / 化神 6%（`balanceOk=true`）
+- [x] `npm run e2e:all` 串行通过，零 console error
+- [x] 提交并打 tag `p12`
+
+

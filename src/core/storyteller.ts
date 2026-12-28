@@ -4,6 +4,7 @@ import { EVENT_TEMPLATES } from '../content/events';
 import { EVENT_COOLDOWN, RECENT_EVENT_MEMORY, TENSION_PER_SEVERITY, TENSION_DECAY_PER_MONTH, TENSION_MAX, TENSION_STORM_BOOST, TENSION_CALM_SUPPRESS, CALM_STREAK_FORCE_STIR, CALM_GUARANTEE_MONTHS, getRealm } from './constants';
 import type { EventCategory, EventTemplate, GameState, Severity, WorldTile } from './types';
 import { eventWeightBias, tileAt } from './world';
+import { templateChainAllowed, activeChainTemplateIds } from './chains';
 
 /** 当前所在地格（避免与 engine 循环依赖） */
 function currentTile(state: GameState): WorldTile | undefined {
@@ -65,6 +66,8 @@ export function filterCandidates(state: GameState, templates: EventTemplate[] = 
     if (t.maxAge !== undefined && c.age > t.maxAge) return false;
     if (t.requiresFlag && !c.flags[t.requiresFlag]) return false;
     if (t.excludesFlag && c.flags[t.excludesFlag]) return false;
+    // P12：事件链模板仅在激活章节可抽
+    if (!templateChainAllowed(t.id, c.flags)) return false;
     // P6 势力/宗门标签过滤
     if (t.tags?.includes('need_sect') && !c.sectId) return false;
     if (t.tags?.includes('no_sect') && c.sectId) return false;
@@ -123,6 +126,8 @@ export function templateWeight(state: GameState, t: EventTemplate, tile: ReturnT
   }
   if (t.id === 'sect_grand_exam' && state.sectState?.examPending) w *= 3;
   if (t.tags?.includes('echo') && state.character.flags['past_life_echo']) w *= 1.5;
+  // P12：激活中的事件链模板更易被抽到
+  if (activeChainTemplateIds(state.character.flags).has(t.id)) w *= 2.5;
   return w;
 }
 

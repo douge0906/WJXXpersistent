@@ -1,0 +1,168 @@
+import { describe, it, expect } from 'vitest';
+import {
+  CHAINS,
+  CHAIN_TEMPLATE_IDS,
+  chainProgressKey,
+  chainDoneKey,
+  chainOfTemplate,
+  activeChainTemplateIds,
+  templateChainAllowed,
+  advanceChainOnResolved,
+  chainProgress,
+  isChainDone,
+} from '../src/core/chains';
+import { EVENT_TEMPLATES, getTemplate } from '../src/content/events';
+import { filterCandidates, weightedCandidates } from '../src/core/storyteller';
+import { makeDraft, startGame, resolveEventOption, autoCombat } from '../src/core/engine';
+import { serializeSave, parseSave } from '../src/core/save';
+
+function freshGame(seed = 2026) {
+  const { draft, counter } = makeDraft(seed, 0);
+  return startGame(seed, counter, draft);
+}
+
+function enterEvent(s: ReturnType<typeof freshGame>, templateId: string) {
+  s.phase = 'event';
+  s.pendingEvent = { templateId, year: s.year, month: s.month };
+  return s;
+}
+
+describe('chains · 定义与内容', () => {
+  it('三条事件链各三章，模板均存在于事件表且 id 唯一', () => {
+    expect(CHAINS.length).toBeGreaterThanOrEqual(3);
+    for (const c of CHAINS) {
+      expect(c.chapters.length).toBeGreaterThanOrEqual(3);
+      expect(new Set(c.chapters.map((ch) => ch.templateId)).size).toBe(c.chapters.length);
+    }
+    for (const tplId of CHAIN_TEMPLATE_IDS) {
+      const tpl = EVENT_TEMPLATES.find((t) => t.id === tplId);
+      expect(Boolean(tpl), tplId).toBe(true);
+      expect(tpl!.tags, tplId).toContain('chain');
+    }
+    expect(chainOfTemplate('chain_tomb_1')?.chain.id).toBe('ancient_tomb');
+    expect(chainOfTemplate('daily_herbs')).toBeNull();
+  });
+
+  it('链模板具备合法选项与效果（沿用内容约束）', () => {
+    for (const tplId of CHAIN_TEMPLATE_IDS) {
+      const tpl = getTemplate(tplId)!;
+      expect(tpl.options.length).toBeGreaterThanOrEqual(2);
+      for (const o of tpl.options) {
+        expect(
+          Boolean(o.cost || o.check || o.success || o.failure || o.combat),
+          `${tpl.id}.${o.id}`,
+        ).toBe(true);
+      }
+    }
+  });
+});
+
+describe('chains · 进度与过滤', () => {
+  it('初始只激活每条链的第一章', () => {
+    const active = activeChainTemplateIds({});
+    for (const c of CHAINS) {
+      expect(active.has(c.chapters[0].templateId)).toBe(true);
+      expect(active.has(c.chapters[1].templateId)).toBe(false);
+    }
+    expect(active.size).toBe(CHAINS.length);
+  });
+
+  it('未激活章节的链模板被导演过滤掉', () => {
+    const s = freshGame();
+    s.character.realmId = 3;
+    const cands = filterCandidates(s).map((t) => t.id);
+    expect(cands).toContain('chain_tomb_1');
+    expect(cands).not.toContain('chain_tomb_2');
+    expect(cands).not.toContain('chain_tomb_3');
+  });
+
+  it('advanceChainOnResolved 只按章节顺序推进并可完结', () => {
+    const flags: Record<string, boolean | number | string> = {};
+    // 未到顺序时直接结算后续章节不会推进
+    expect(advanceChainOnResolved('chain_tomb_2', flags)).toBeNull();
+    expect(flags[chainProgressKey('ancient_tomb')]).toBeUndefined();
+    expect(advanceChainOnResolved('chain_tomb_1', flags)).toContain('第 1 章');
+    expect(flags[chainProgressKey('ancient_tomb')]).toBe(1);
+    expect(advanceChainOnResolved('chain_tomb_1', flags)).toBeNull();
+    expect(advanceChainOnResolved('chain_tomb_2', flags)).toContain('第 2 章');
+    expect(advanceChainOnResolved('chain_tomb_3', flags)).toContain('圆满');
+    expect(isChainDone('ancient_tomb', flags)).toBe(true);
+    expect(chainProgress('ancient_tomb', flags)).toBe(3);
+    // 完结后整条链的模板都不再激活
+    expect(templateChainAllowed('chain_tomb_1', flags)).toBe(false);
+    expect(templateChainAllowed('chain_tomb_2', flags)).toBe(false);
+    expect(templateChainAllowed('chain_tomb_3', flags)).toBe(false);
+  });
+
+  it('推进到下一章后新章节模板被激活且权重更高', () => {
+    const s = freshGame();
+    s.character.realmId = 3;
+    s.character.flags[chainProgressKey('ancient_tomb')] = 1;
+    const active = activeChainTemplateIds(s.character.flags);
+    expect(active.has('chain_tomb_2')).toBe(true);
+    expect(active.has('chain_tomb_1')).toBe(false);
+    const w = weightedCandidates(s).find((x) => x.t.id === 'chain_tomb_2');
+    expect(Boolean(w)).toBe(true);
+    expect(w!.weight).toBeGreaterThan(0);
+    // 链模板被过滤后不会出现在候选中
+    expect(filterCandidates(s).some((t) => t.id === 'chain_tomb_1')).toBe(false);
+  });
+});
+
+describe('chains · 结算接入', () => {
+  it('resolveEventOption 结算第一章后写入链进度', () => {
+    const s = freshGame();
+    s.character.realmId = 1;
+    s.character.attributes.comprehension = 100;
+    s.character.flags[chainDoneKey('ancient_tomb')] = false;
+    enterEvent(s, 'chain_tomb_1');
+    const after = resolveEventOption(s, 'study');
+    expect(after.phase).toBe('playing');
+    expect(after.character.flags[chainProgressKey('ancient_tomb')]).toBe(1);
+    expect(after.stats.eventsResolved).toBe(s.stats.eventsResolved + 1);
+    // 第二章可抽，第一章不再激活
+    expect(templateChainAllowed('chain_tomb_2', after.character.flags)).toBe(true);
+    expect(templateChainAllowed('chain_tomb_1', after.character.flags)).toBe(false);
+  });
+
+  it('第三章结算后链完结并标记 done', () => {
+    const s = freshGame();
+    s.character.realmId = 3;
+    s.character.attributes.comprehension = 100;
+    s.character.flags[chainProgressKey('ancient_tomb')] = 2;
+    enterEvent(s, 'chain_tomb_3');
+    const after = resolveEventOption(s, 'seal');
+    expect(after.character.flags[chainProgressKey('ancient_tomb')]).toBe(3);
+    expect(after.character.flags[chainDoneKey('ancient_tomb')]).toBe(true);
+    expect(isChainDone('ancient_tomb', after.character.flags)).toBe(true);
+    expect(activeChainTemplateIds(after.character.flags).has('chain_tomb_3')).toBe(false);
+  });
+
+  it('事件战斗链章经自动战斗后同样推进链进度', () => {
+    const s = freshGame();
+    s.character.realmId = 3;
+    s.character.flags[chainProgressKey('merchant_caravan')] = 2;
+    enterEvent(s, 'chain_caravan_3');
+    const inCombat = resolveEventOption(s, 'fight');
+    expect(inCombat.phase).toBe('combat');
+    const after = autoCombat(inCombat);
+    expect(after.phase).not.toBe('combat');
+    if (!after.dead) {
+      expect(after.character.flags[chainProgressKey('merchant_caravan')]).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('同种子事件链结算结果可回放（序列化前后一致）', () => {
+    const s = freshGame(4242);
+    s.character.realmId = 1;
+    s.character.attributes.comprehension = 100;
+    enterEvent(s, 'chain_tomb_1');
+    const a = resolveEventOption(s, 'study');
+    const b = resolveEventOption(s, 'study');
+    expect(serializeSave(a)).toBe(serializeSave(b));
+    const restored = parseSave(serializeSave(a));
+    expect(restored).not.toBeNull();
+    expect(restored!.character.flags[chainProgressKey('ancient_tomb')]).toBe(1);
+    expect(restored!.character.flags).toEqual(a.character.flags);
+  });
+});

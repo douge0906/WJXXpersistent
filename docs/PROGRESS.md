@@ -1,5 +1,25 @@
 # 进度台账 · 万劫问仙
 
+## 2026-12-28 · 会话 13（P12 事件链）
+
+### 已完成
+- 新建 `src/core/chains.ts`：`ChainDefinition`/`ChainChapter`/`CHAINS`（ancient_tomb、merchant_caravan、heart_demon 三条链），`chainProgressKey(id)=`chain:<id>``、`chainDoneKey`、`chainOfTemplate`、`activeChainTemplateIds`、`templateChainAllowed`、`advanceChainOnResolved`、`isChainDone`、`chainProgress`。链进度存 `character.flags`，完结写 `chain:<id>:done` 防重入。
+- `src/content/events.ts`：新增 9 个链模板 `chain_tomb_1..3`（古墓疑云）、`chain_caravan_1..3`（商队疑云）、`chain_heart_1..3`（心魔三问）；终章分别给 `tre_iron_ring`、带 `combat: enemy_rogue`、扣心魔/结丹向。
+- `src/core/storyteller.ts`：`filterCandidates` 增加 `templateChainAllowed(t.id, c.flags)` 门控；`templateWeight` 对 `activeChainTemplateIds` 加权 ×2.5。
+- `src/core/engine.ts`：`resolveEventOption` 与 `finishCombat` 事件分支在结算后调用 `advanceChainOnResolved`，把链进度行追加到日志。
+- 测试：新增 `tests/chains.test.ts`（10 项：定义完整性、章节门控、推进/完结、加权、持久化、回放确定性）；`tests/content.test.ts` 同步校验链模板合法性。
+- 版本：`package.json` 0.11.0 → 0.12.0；`TitleScene` 版本文本 `构建 v0.12 · 万劫问仙 P12`；README 同步（新增事件链玩法条目、结局 13）。
+
+### 验证
+- `npm run typecheck` 通过；`npx vitest run` 199/199（14 文件）通过。
+- 1000 局 balanced（seed 20261228）：筑基 75% / 结丹 35% / 元婴 15% / 化神 6%（`balanceOk=true`）。
+- `npm run e2e:all` 串行一次通过：6 个 E2E 全部 OK，零 console error。
+- `npm run build` 成功（3.23s）。
+
+### 下一步（P13）
+- 结局图鉴与结局引导深化，或境界专属事件链扩写。
+
+
 ## 2026-12-28 · 会话 12（P11 情缘与传承）
 
 ### 已完成

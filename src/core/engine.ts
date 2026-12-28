@@ -28,6 +28,7 @@ import {
 import { generateFactions, generateNpcs } from './npc';
 import { applySocial, tickWorld, type SocialAction } from './social';
 import { activeBonds, applyBondAction, bondCultivationMultiplier, onLifeEnded, tickBonds, type BondAction } from './bonds';
+import { advanceChainOnResolved } from './chains';
 import {
   acceptSectTaskInPlace,
   activeSectTask,
@@ -634,6 +635,10 @@ export function resolveEventOption(state: GameState, optionId: string): GameStat
   }
 
   putRng(s, rng);
+  if (!s.dead) {
+    const chainLine = advanceChainOnResolved(template.id, s.character.flags);
+    if (chainLine) lines.push(chainLine);
+  }
   s.stats.eventsResolved += 1;
   s.templateLastTurn[template.id] = s.turn;
   if (template.once) s.usedTemplates.push(template.id);
@@ -802,6 +807,10 @@ function finishCombat(s: GameState, outcome: 'won' | 'lost' | 'fled'): void {
       if (outcome === 'won') applyEffect(s, opt.success, lines);
       else if (outcome === 'lost') applyEffect(s, opt.failure, lines);
       else applyEffect(s, opt.failure, lines);
+      if (!s.dead) {
+        const chainLine = advanceChainOnResolved(tpl.id, s.character.flags);
+        if (chainLine) lines.push(chainLine);
+      }
       s.stats.eventsResolved += 1;
       s.templateLastTurn[tpl.id] = s.turn;
       if (tpl.once) s.usedTemplates.push(tpl.id);

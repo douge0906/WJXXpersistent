@@ -1,5 +1,24 @@
 # 进度台账 · 万劫问仙
 
+## 2026-12-28 · 会话 12（P11 情缘与传承）
+
+### 已完成
+- 新建 `src/core/bonds.ts`（情缘账本）：四类情缘 mentor/partner/sworn/enemy；`bondKindLabel`、`bondBlockReason`、`bondAvailable`、`applyBondAction`、`activeBonds`、`currentBonds`；修炼倍率（道侣 ×1.08、师尊 ×1.05）；`tickBonds` 月度联动（确定性哈希，不动全局 RNG）；`onLifeEnded` 死亡传承点（道侣 +4、师尊 +2、结义 +1、世仇 -2）。
+- 引擎接入 `src/core/engine.ts`：`cultivationRate` 乘情缘倍率；`checkDeath` 结算情缘传承点；`advanceMonth` 调 `tickBonds`；新增 `makeBond(state, npcId, action)`（耗 1 精力）与 `currentBonds(state)`。
+- 结局扩充 `src/content/endings.ts`：《道侣同归》（priority 52）与《师恩如海》（priority 51），结局 11 → 13。
+- UI `src/ui/GameScene.ts`：社交面板增加情缘状态行与 4 个情缘按钮（拜师/结道侣/结义/断缘，各 1 精力）；社交动作按钮上移至 (480/770, 360/412)；侧栏新增【情缘】清单。
+- 测试：新增 `tests/bonds.test.ts`（9 项）；`scripts/e2e_social.mjs` 更新按钮坐标并增加情缘按钮条件不足不改状态断言。
+- 版本：`package.json` 0.10.0 → 0.11.0；`TitleScene` 版本文本 `构建 v0.11 · 万劫问仙 P11`；README 同步。
+
+### 验证
+- `npm run typecheck` 通过；`npx vitest run` 189/189（13 文件）；`npm run build` 成功。
+- 1000 局 balanced：筑基 75% / 结丹 35% / 元婴 15% / 化神 6%（`balanceOk=true`），avgAge 294，因果兑现率 98%。
+- `npm run e2e:all` 串行一次通过：6 个 E2E 零 console error。
+- 截图审阅：`07_social_panel.png` 情缘按钮无遮挡；`12_death_gallery.png` 前世回响行正常。
+
+### 下一步（P12）
+- 事件链：连续剧情（状态机/多步模板），让关键抉择在多回合间延续。
+
 ## 2026-12-28 · 会话 11（P10 长线深化）
 
 ### 已完成

@@ -1,6 +1,6 @@
 # 路线图 · 万劫问仙
 
-> 版本 v2.0 ｜ 2026-12-28 ｜ 与 `MASTERPLAN.md` 的 P0–P10 对齐
+> 版本 v2.0 ｜ 2026-12-28 ｜ 与 `MASTERPLAN.md` 的 P0–P11 对齐
 > 规则：每阶段开工前先在本文件写「目标 / 改动文件 / 验收」，完成后更新 `PROGRESS.md` 并打 tag。
 
 ## 阶段总览
@@ -8,7 +8,7 @@
 ```
 P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 → P3 NPC与关系账本
 → P4 事件导演与内容 → P5 构筑与战斗 → P6 宗门与势力 → P7 轮回与长线
-→ P8 表现打磨 → P9 平衡与发布 → P10 长线深化
+→ P8 表现打磨 → P9 平衡与发布 → P10 长线深化 → P11 情缘与传承
 ```
 
 ---
@@ -165,3 +165,20 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] 截图审阅：`docs/screenshots/10_title_meta.png`、`12_death_gallery.png`
 - [x] 提交并打 tag `p10`
 
+
+
+## P11 · 情缘与传承 ✅（tag p11）
+
+**目标**：NPC 关系账本深化——师徒/道侣/结义/世仇四类情缘，影响修炼效率、月度维护、传承点与结局。
+
+**计划**：见 `docs/plans/P11-bonds.md`。
+
+**交付**：新建 `src/core/bonds.ts`（四类情缘、门槛、`tickBonds` 月度联动、修炼倍率、死亡传承点、结局钩子）；`src/content/endings.ts` 新增《道侣同归》《师恩如海》（结局 11 → 13）；`src/core/engine.ts` 接入修炼倍率、checkDeath 传承点与 `makeBond`/`currentBonds`；`src/ui/GameScene.ts` 社交面板情缘行与 4 个情缘按钮、侧栏【情缘】清单；新增 `tests/bonds.test.ts`（9 项）。
+
+**验收清单**
+- [x] `npm run typecheck` 通过
+- [x] `npx vitest run` 189/189 通过（新增 bonds 9 项）
+- [x] `npm run build` 成功
+- [x] 1000 局 balanced：筑基 75% / 结丹 35% / 元婴 15% / 化神 6%（`balanceOk=true`）
+- [x] `npm run e2e:all` 串行通过，`07_social_panel.png` 审阅无遮挡
+- [x] 提交并打 tag `p11`

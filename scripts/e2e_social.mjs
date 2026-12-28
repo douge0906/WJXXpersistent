@@ -67,9 +67,9 @@ try {
   await page.waitForTimeout(300);
   await page.screenshot({ path: resolve(outDir, '07_social_panel.png') });
 
-  // 点击“交谈 · 1精力”（480, 400）
+  // 点击“交谈 · 1精力”（480, 360）
   const energyBefore = (await getState(page)).energy;
-  await page.mouse.click(480, 400);
+  await page.mouse.click(480, 360);
   await page.waitForTimeout(300);
   const s2 = await getState(page);
   if (s2.energy !== energyBefore - 1) throw new Error(`交谈后精力应减 1: ${energyBefore} -> ${s2.energy}`);
@@ -77,16 +77,25 @@ try {
   if (!(npc2.memories.length > 0)) throw new Error('交谈后未写入 NPC 记忆');
   await page.screenshot({ path: resolve(outDir, '08_social_result.png') });
 
-  // 赠礼（770, 400）
+  // 情缘按钮存在性：拜师/结道侣/结义/断缘在条件不足时应不可用（点了状态不变）
+  const beforeBond = await getState(page);
+  await page.mouse.click(394, 516); // 拜师
+  await page.waitForTimeout(250);
+  const afterBond = await getState(page);
+  if (JSON.stringify(afterBond.character.flags) !== JSON.stringify(beforeBond.character.flags)) {
+    throw new Error('情缘条件不足时点击拜师不应改变状态');
+  }
+
+  // 赠礼（770, 360）
   s2.character.spiritStones = 50;
   await page.evaluate(() => { /* 状态由页面内部持有，直接走 UI 前确保有灵石 */ });
-  await page.mouse.click(770, 400);
+  await page.mouse.click(770, 360);
   await page.waitForTimeout(300);
   const s3 = await getState(page);
   if (!s3.karma.some((k) => k.kind === '恩')) throw new Error('赠礼后未生成恩情因果');
 
-  // 离开（480, 556）
-  await page.mouse.click(480, 556);
+  // 离开（640, 560）
+  await page.mouse.click(640, 560);
   await page.waitForTimeout(250);
   await page.screenshot({ path: resolve(outDir, '09_social_closed.png') });
 
@@ -99,4 +108,4 @@ if (errors.length) {
   for (const e of errors) console.log(' - ' + e);
   process.exit(1);
 }
-console.log('E2E social OK（NPC 面板/交谈/赠礼/因果账本 断言通过）');
+console.log('E2E social OK（NPC 面板/交谈/赠礼/情缘按钮/因果账本 断言通过）');

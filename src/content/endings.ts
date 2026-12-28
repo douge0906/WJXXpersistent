@@ -39,6 +39,20 @@ export const ENDINGS: Ending[] = [
     condition: (s) => s.character.realmId >= 7,
   },
   {
+    id: 'partner_soul',
+    title: '道侣同归',
+    description: '修行路上有人执手同行，风霜雨雪皆成风景。纵未飞升，亦不虚此生。',
+    priority: 52,
+    condition: (s) => s.character.realmId >= 2 && (typeof s.character.flags['has_partner'] === 'number' || String(s.character.flags['bonds'] ?? '').includes('"partner"')),
+  },
+  {
+    id: 'mentor_legacy',
+    title: '师恩如海',
+    description: '你未必成仙，却有一人为你点过灯。山高水长，师恩难忘。',
+    priority: 51,
+    condition: (s) => s.character.realmId >= 2 && (typeof s.character.flags['has_mentor'] === 'number' || String(s.character.flags['bonds'] ?? '').includes('"mentor"')),
+  },
+  {
     id: 'grandmaster',
     title: '一代宗师',
     description: '开宗立派，桃李满天下。你的名字被刻在宗门祖师堂上，香火千年不绝。',

@@ -25,10 +25,13 @@ import {
   retreat,
   sectExchangeEntries,
   socialize,
+  makeBond,
+  currentBonds,
   takePill,
   type TurnAction,
 } from '../core/engine';
 import { ATTR_LABELS, ENERGY_MAX, getRealm, MONTHS_PER_YEAR } from '../core/constants';
+import { bondKindLabel, bondAvailable, type BondAction } from '../core/bonds';
 import { getTemplate } from '../content/events';
 import { getEnding } from '../content/endings';
 import {
@@ -380,6 +383,14 @@ export class GameScene extends Phaser.Scene {
     }
     const mySect = sectOf(c.sectId);
     if (mySect) {
+      const bonds = currentBonds(this.state);
+      if (bonds.length > 0) {
+        lines.push('', '【情缘】');
+        for (const bond of bonds) {
+          const p = npcById(this.state.npcs, bond.npcId);
+          if (p) lines.push(`${bondKindLabel(bond.kind)} · ${p.name}`);
+        }
+      }
       lines.push('', '【宗门】');
       lines.push(`${mySect.name} · ${sectRankName(mySect, c.sectRank)}`);
       lines.push(`贡献 ${c.sectContribution}`);
@@ -1179,7 +1190,8 @@ export class GameScene extends Phaser.Scene {
       fontSize: FONT_SIZE.sm,
       color: HEX.text,
     }));
-    c.add(this.add.text(324, 160, `信任 ${npc.trust}   怨恨 ${npc.grudge}   恩情 ${npc.gratitude}`, {
+    const kb = currentBonds(this.state).find((x) => x.npcId === npc.id);
+    c.add(this.add.text(324, 160, `信任 ${npc.trust}   怨恨 ${npc.grudge}   恩情 ${npc.gratitude}${kb ? `   情缘：${bondKindLabel(kb.kind)}` : ''}`, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: HEX.textDim,
@@ -1214,7 +1226,7 @@ export class GameScene extends Phaser.Scene {
       const col = i % 2;
       const row = Math.floor(i / 2);
       const x = 480 + col * 290;
-      const y = 400 + row * 52;
+      const y = 360 + row * 52;
       const disabled = noEnergy || (a.key === 'gift' && this.state.character.spiritStones < 5) || (a.key === 'askHelp' && npc.gratitude + npc.trust < 40) || (a.key === 'pact' && (npc.trust < 30 || !!this.state.character.flags[`pact_${npc.id}`]));
       const btn = makeButton(this, x, y, a.label, () => {
         const before = this.state;
@@ -1231,11 +1243,34 @@ export class GameScene extends Phaser.Scene {
       }, { width: 270, height: 40, fontSize: FONT_SIZE.sm, disabled, border: a.key === 'provoke' ? COLORS.danger : COLORS.gold, color: a.key === 'provoke' ? HEX.danger : HEX.gold });
       c.add(btn);
     });
-    const leave = makeButton(this, 480, 556, '离开', () => {
+    const bondActs: { key: BondAction; label: string }[] = [
+      { key: 'mentor', label: '拜师 · 1精力' },
+      { key: 'partner', label: '结道侣 · 1精力' },
+      { key: 'sworn', label: '结义 · 1精力' },
+      { key: 'breakup', label: '断缘 · 1精力' },
+    ];
+    bondActs.forEach((a, i) => {
+      const ok = !noEnergy && bondAvailable(this.state, npc, a.key);
+      const btn = makeButton(this, 394 + i * 150, 516, a.label, () => {
+        const before = this.state;
+        const next = makeBond(this.state, npc.id, a.key);
+        if (next === before) {
+          this.socialResult = ['缘分未到，未能成事。'];
+        } else {
+          const last = next.logs[next.logs.length - 1];
+          this.socialResult = [last?.text ?? ''];
+          this.state = next;
+          saveGame(this.state);
+        }
+        this.renderAll();
+      }, { width: 140, height: 34, fontSize: FONT_SIZE.sm, disabled: !ok, border: COLORS.gold, color: HEX.gold });
+      c.add(btn);
+    });
+    const leave = makeButton(this, 640, 560, '离开', () => {
       this.socialNpcId = null;
       this.socialResult = [];
       this.renderAll();
-    }, { width: 270, height: 40, fontSize: FONT_SIZE.sm, border: COLORS.border, color: HEX.text });
+    }, { width: 200, height: 34, fontSize: FONT_SIZE.sm, border: COLORS.border, color: HEX.text });
     c.add(leave);
   }
 

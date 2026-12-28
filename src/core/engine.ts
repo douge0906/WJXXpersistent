@@ -27,6 +27,7 @@ import {
 } from './world';
 import { generateFactions, generateNpcs } from './npc';
 import { applySocial, tickWorld, type SocialAction } from './social';
+import { activeBonds, applyBondAction, bondCultivationMultiplier, onLifeEnded, tickBonds, type BondAction } from './bonds';
 import {
   acceptSectTaskInPlace,
   activeSectTask,
@@ -223,7 +224,7 @@ export function cultivationRate(state: GameState): number {
   const qi = tileQiMultiplier(currentTile(state));
   const te = aggregateTalentEffects(c.talents);
   const late = te.lateBloomAge > 0 && c.age >= te.lateBloomAge ? te.lateBloomMult : 1;
-  const base = root * comp * mood * demon * qi * te.cultivationMult * te.rootSpeedMult * late * te.qiMult;
+  const base = root * comp * mood * demon * qi * te.cultivationMult * te.rootSpeedMult * late * te.qiMult * bondCultivationMultiplier(state);
   return Math.max(0.2, base);
 }
 
@@ -291,6 +292,11 @@ function checkDeath(state: GameState): void {
     meta.lives = Math.max(meta.lives, 1);
     meta.bestRealm = Math.max(meta.bestRealm, c.realmId);
     meta.totalEvents = Math.max(meta.totalEvents, state.stats.eventsResolved);
+    const bondEnd = onLifeEnded(state);
+    if (bondEnd.bonusLegacy !== 0) {
+      state.legacyPoints = Math.max(0, state.legacyPoints + bondEnd.bonusLegacy);
+      for (const line of bondEnd.lines) addLog(state, line, 'death');
+    }
     meta.legacyPoints += state.legacyPoints;
     meta.prevRealm = c.realmId;
     meta.prevEndingId = ending.id;
@@ -405,6 +411,7 @@ export function advanceMonth(state: GameState): boolean {
   decayTension(state);
   tickWorld(state);
   updateSectMonthly(state);
+  for (const line of tickBonds(state, state.turn)) addLog(state, line, 'event');
   checkDeath(state);
   return state.dead;
 }
@@ -424,6 +431,25 @@ export function socialize(state: GameState, npcId: number, action: SocialAction)
   checkDeath(s);
   autoAdvanceIfExhausted(s);
   return s;
+}
+
+/** 情缘行动：师徒/道侣/结义/断缘，耗 1 精力 */
+export function makeBond(state: GameState, npcId: number, action: BondAction): GameState {
+  if (state.dead || state.phase === 'event' || state.phase === 'combat' || state.phase === 'dead') return state;
+  if (state.energy < 1) return state;
+  const s = cloneState(state);
+  const r = applyBondAction(s, npcId, action);
+  if (!r.ok) return state;
+  s.energy -= 1;
+  for (const line of r.lines) addLog(s, line, 'event');
+  checkDeath(s);
+  autoAdvanceIfExhausted(s);
+  return s;
+}
+
+/** 当前有效情缘（供 UI 展示） */
+export function currentBonds(state: GameState) {
+  return activeBonds(state);
 }
 
 /** 结束本月：直接推进到下一个月（未用精力可结转，上限 5） */

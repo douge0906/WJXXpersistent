@@ -74,8 +74,12 @@ import { drawPanel, makeButton, wrapStyle } from './widgets';
 import { openSettingsModal, type SettingsModalHandle } from './SettingsModal';
 import { playSfx, unlockAudio } from './sfx';
 import { fadeIn, flashText, floatText, burstParticles } from './motion';
-import { currentGuideHint } from './guide';
-import { openCodexModal, type CodexModalHandle, type CodexTab } from './CodexModal';
+import { currentGuideHint } from './guide';
+
+import { openCodexModal, type CodexModalHandle, type CodexTab } from './CodexModal';
+import { buildBeatFromEvent, renderBeatOffline } from '../core/narrative';
+import { planBeat } from '../core/director';
+
 import { activeWorldEvents, effectiveTileQi, tileRegion } from '../core/world-sim';
 import { TILE_TEXTURE, TILE_LANDMARK, TILE_TINT, npcFrame, pillFrame, spellFrame, treasureFrame, beastFrame } from './assets';
 
@@ -1377,24 +1381,38 @@ export class GameScene extends Phaser.Scene {
 
     const box = drawPanel(this, 300, 80, 628, 508, { fill: COLORS.panel, alpha: 0.96 });
     c.add(box);
-    c.add(this.add.text(324, 96, tpl.title, {
+    // P16：事件卡文案走叙事层离线渲染（同 seed 同文本，只换说法不改数值）
+    const beat = buildBeatFromEvent(this.state, tpl);
+    const rendered = renderBeatOffline(beat, (this.state.seed ?? 1) + this.state.turn * 17 + tpl.id.length);
+    // 导演语气标签（仅展示，不影响数值）
+    const plan = planBeat(this.state);
+    const toneMark = plan.tone === 'breathe' ? ' · 喘息' : plan.tone === 'stir' && plan.forced ? ' · 风起' : '';
+    c.add(this.add.text(324, 96, rendered.title + toneMark, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.md,
       color: HEX.gold,
     }));
-    c.add(this.add.text(324, 140, tpl.text, {
+    c.add(this.add.text(324, 140, rendered.body, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: HEX.text,
       lineSpacing: 6,
       wordWrap: wrapStyle(580),
     }));
+    if (plan.foreshadowHints.length > 0) {
+      c.add(this.add.text(324, 196, `※ ${plan.foreshadowHints[0]}`, {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.textDim,
+        wordWrap: wrapStyle(580),
+      }));
+    }
 
     let y = 236;
-    for (const opt of tpl.options) {
+    tpl.options.forEach((opt, idx) => {
       const avail = optionAvailable(this.state, opt);
       const btnBg = this.add.rectangle(624, y + 20, 580, 56, 0x0d1526).setStrokeStyle(1, avail ? COLORS.gold : COLORS.border);
-      const lbl = this.add.text(348, y + 8, opt.label, {
+      const lbl = this.add.text(348, y + 8, rendered.labels[idx] ?? opt.label, {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
         color: avail ? HEX.gold : HEX.textDim,
@@ -1417,7 +1435,7 @@ export class GameScene extends Phaser.Scene {
         });
       }
       y += 74;
-    }
+    });
   }
 
   private renderBreakthroughFlash(): void {

@@ -26,7 +26,8 @@ import {
 } from './world';
 import { generateFactions, generateNpcs } from './npc';
 import { applySocial, tickWorld, type SocialAction } from './social';
-import { initWorldState, effectiveTileQi } from './world-sim';
+import { initWorldState, effectiveTileQi, addChronicle } from './world-sim';
+import { initDirectorState, directorPickCandidates, tickForeshadow, settleForeshadow, openForeshadow } from './director';
 import { initFactionStates } from './factions';
 import { activeBonds, applyBondAction, bondCultivationMultiplier, onLifeEnded, tickBonds, type BondAction } from './bonds';
 import { advanceChainOnResolved } from './chains';
@@ -50,7 +51,7 @@ import {
   updateSectMonthly,
 } from './sect';
 import { GRAND_EXAM, SECT_TASK_BY_ID } from '../content/sects';
-import { decayTension, registerEventOutcome, shouldGuaranteeEvent, weightedCandidates } from './storyteller';
+import { decayTension, registerEventOutcome, shouldGuaranteeEvent } from './storyteller';
 import { resolveEnding } from '../content/endings';
 import { BEAST_BY_ID, ENEMY_TEMPLATES, TECHNIQUE_BY_ID, TREASURE_BY_ID, shopEntries } from '../content/items';
 import { breakthroughBonusOf, buyEntry as buyShopEntry, effectiveAttributes, grantBeast, grantTechnique, grantTreasure, useDailyPill } from './items';
@@ -151,6 +152,7 @@ function cloneState(s: GameState): GameState {
     rumors: s.rumors ? s.rumors.map((r) => ({ ...r })) : undefined,
     market: s.market ? { ...s.market, prices: { ...s.market.prices }, history: { ...s.market.history } } : undefined,
     playerOpinions: s.playerOpinions ? s.playerOpinions.map((o) => ({ ...o })) : undefined,
+    foreshadows: s.foreshadows ? s.foreshadows.map((f) => ({ ...(f as Record<string, unknown>) })) : undefined,
     karma: (s.karma ?? []).map((k) => ({ ...k })),
     lastRoll: s.lastRoll ? { ...s.lastRoll } : null,
     lastResolution: s.lastResolution
@@ -260,6 +262,7 @@ export function startGame(seed: number, counter: number, draft: CharacterDraft, 
   }
   initWorldState(state);
   initFactionStates(state);
+  initDirectorState(state);
   return state;
 }
 
@@ -463,7 +466,7 @@ function pickEvent(state: GameState, rng: RngState): { template: EventTemplate; 
   const aiEnabled = state.replayOrigin ? state.replayOrigin.aiEnabled : loadSettings().aiProposalEnabled;
   const useAi = aiEnabled && hasProposals();
   const templates = useAi ? [...EVENT_TEMPLATES, ...proposalCandidates()] : EVENT_TEMPLATES;
-  const items = weightedCandidates(state, templates);
+  const items = directorPickCandidates(state, templates);
   if (items.length === 0) return null;
   const picked = weightedPick(rng, items.map((it) => ({ weight: it.weight, t: it.t })));
   return { template: items[picked.index].t, next: picked.next };
@@ -503,6 +506,7 @@ export function advanceMonth(state: GameState): boolean {
   state.energy = Math.min(ENERGY_MAX, state.energy + ENERGY_PER_MONTH);
   decayTension(state);
   tickWorld(state);
+  tickForeshadow(state);
   updateSectMonthly(state);
   for (const line of tickBonds(state, state.turn)) addLog(state, line, 'event');
   checkDeath(state);
@@ -735,6 +739,7 @@ export function resolveEventOption(state: GameState, optionId: string): GameStat
   s.templateLastTurn[template.id] = s.turn;
   if (template.once) s.usedTemplates.push(template.id);
   registerEventOutcome(s, template);
+  applyDirectorResolution(s, template.id, template.title, lines);
   s.lastRoll = roll;
   s.lastResolution = { title: template.title, lines: [...lines], roll };
   addLog(s, `【${template.title}】${option.label}：${lines.join(' ')}`, 'event');
@@ -747,6 +752,20 @@ export function resolveEventOption(state: GameState, optionId: string): GameStat
   }
   checkDeath(s);
   return s;
+}
+
+
+/** P16：结算后处理伏笔兑现与开启（只写展示态与伏笔数组，不改任何数值） */
+function applyDirectorResolution(s: GameState, templateId: string, title: string, lines: string[]): void {
+  const settled = settleForeshadow(s, templateId);
+  if (settled) {
+    lines.push(settled.hint);
+    addChronicle(s, { scope: {}, kind: 'event', title: `伏笔兑现 · ${title}`, text: settled.hint, importance: 2 });
+  }
+  const opened = openForeshadow(s, templateId);
+  if (opened) {
+    addLog(s, `你心中隐约记下一桩事：${opened.hint}`, 'event');
+  }
 }
 
 /** 尝试突破到下一境界（内部：不扣精力、不自动过月） */
@@ -907,6 +926,7 @@ function finishCombat(s: GameState, outcome: 'won' | 'lost' | 'fled'): void {
       s.templateLastTurn[tpl.id] = s.turn;
       if (tpl.once) s.usedTemplates.push(tpl.id);
       registerEventOutcome(s, tpl);
+      applyDirectorResolution(s, tpl.id, tpl.title, lines);
       addLog(s, `【${tpl.title}】${opt.label}：${lines.join(' ')}`, 'event');
     }
   } else {

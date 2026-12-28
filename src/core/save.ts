@@ -112,6 +112,8 @@ export function normalizeState(s: any): GameState {
     initFactionStates(s);
   }
   if (!Array.isArray(s.npcs)) s.npcs = [];
+  // P16：导演伏笔层兜底（旧存档补齐，伏笔数组参与回放指纹）
+  if (!Array.isArray(s.foreshadows)) s.foreshadows = [];
   for (const npc of s.npcs) {
     if (!Array.isArray(npc.goals)) npc.goals = [];
     if (!Array.isArray(npc.agentMemories)) npc.agentMemories = [];

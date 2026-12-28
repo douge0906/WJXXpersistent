@@ -3,10 +3,10 @@ import type { RealmInfo, SpiritRootName } from './types';
 /** 境界表 */
 export const REALMS: RealmInfo[] = [
   { id: 0, name: '凡人', lifespan: 80, breakthroughBase: 0.9, stages: 1, cultivationNeeded: 60, tribulation: null, tribulationDC: 0 },
-  { id: 1, name: '炼气', lifespan: 120, breakthroughBase: 0.7, stages: 13, cultivationNeeded: 8500, tribulation: null, tribulationDC: 0 },
+  { id: 1, name: '炼气', lifespan: 120, breakthroughBase: 0.68, stages: 13, cultivationNeeded: 8500, tribulation: null, tribulationDC: 0 },
   { id: 2, name: '筑基', lifespan: 200, breakthroughBase: 0.58, stages: 4, cultivationNeeded: 8600, tribulation: '心魔劫', tribulationDC: 45 },
   { id: 3, name: '结丹', lifespan: 350, breakthroughBase: 0.42, stages: 4, cultivationNeeded: 14000, tribulation: '风火劫', tribulationDC: 55 },
-  { id: 4, name: '元婴', lifespan: 600, breakthroughBase: 0.32, stages: 4, cultivationNeeded: 27500, tribulation: '雷劫', tribulationDC: 65 },
+  { id: 4, name: '元婴', lifespan: 600, breakthroughBase: 0.27, stages: 4, cultivationNeeded: 27500, tribulation: '雷劫', tribulationDC: 65 },
   { id: 5, name: '化神', lifespan: 1000, breakthroughBase: 0.24, stages: 4, cultivationNeeded: 160000, tribulation: '因果劫', tribulationDC: 72 },
   { id: 6, name: '炼虚', lifespan: 1600, breakthroughBase: 0.18, stages: 4, cultivationNeeded: 380000, tribulation: '心魔劫', tribulationDC: 78 },
   { id: 7, name: '合体', lifespan: 2500, breakthroughBase: 0.12, stages: 4, cultivationNeeded: 850000, tribulation: '雷劫', tribulationDC: 84 },

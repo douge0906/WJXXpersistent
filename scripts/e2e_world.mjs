@@ -96,6 +96,9 @@ try {
   await page.mouse.click(586, 148);
   await page.waitForTimeout(250);
   await page.screenshot({ path: resolve(outDir, '15_codex_people.png') });
+  await page.mouse.click(654, 144);
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: resolve(outDir, '15_codex_foreshadow.png') });
   await page.mouse.click(640, 574);
   await page.waitForTimeout(250);
   await page.screenshot({ path: resolve(outDir, '15_world_map.png') });
@@ -110,4 +113,4 @@ if (errors.length) {
   for (const e of errors) console.log(' - ' + e);
   process.exit(1);
 }
-console.log('E2E world OK（世界态初始化、月份推进、世界志三页签与地图渲染通过）');
+console.log('E2E world OK（世界态初始化、月份推进、世界志四页签与地图渲染通过）');

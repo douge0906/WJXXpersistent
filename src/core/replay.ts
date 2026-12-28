@@ -165,6 +165,8 @@ export function stateFingerprint(state: GameState): string {
     })),
     market: state.market,
     playerOpinions: state.playerOpinions,
+    // P16 导演伏笔（影响事件抽取，必须入指纹）
+    foreshadows: state.foreshadows ?? [],
   };
   return contentHash(canonicalJson(core));
 }

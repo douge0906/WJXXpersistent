@@ -6,7 +6,7 @@ import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT } from './t
 import { drawPanel, makeButton, makeChip, wrapStyle } from './widgets';
 import { activeWorldEvents } from '../core/world-sim';
 
-export type CodexTab = 'chronicle' | 'rumor' | 'people';
+export type CodexTab = 'chronicle' | 'rumor' | 'people' | 'foreshadow';
 
 export interface CodexModalHandle {
   destroy: () => void;
@@ -17,6 +17,7 @@ const TAB_LABEL: Record<CodexTab, string> = {
   chronicle: '年鉴',
   rumor: '市井',
   people: '人物',
+  foreshadow: '伏笔',
 };
 
 export function openCodexModal(scene: Phaser.Scene, state: GameState, initial: CodexTab, onClose: () => void): CodexModalHandle {
@@ -60,7 +61,7 @@ export function openCodexModal(scene: Phaser.Scene, state: GameState, initial: C
 
     // 页签
     (Object.keys(TAB_LABEL) as CodexTab[]).forEach((key, i) => {
-      const chip = makeChip(scene, px + 78 + i * 104, py + 58, TAB_LABEL[key], () => {
+      const chip = makeChip(scene, px + 78 + i * 92, py + 58, TAB_LABEL[key], () => {
         tab = key;
         render();
       }, tab === key);
@@ -92,6 +93,19 @@ export function openCodexModal(scene: Phaser.Scene, state: GameState, initial: C
         body = '坊间暂无传闻。去城镇走走，或等潮汐与大事件起落。';
       } else {
         body = rumors.map((r) => `· ${r.text}（真信 ${r.truth}%）`).join('\n');
+      }
+    } else if (tab === 'foreshadow') {
+      const threads = (Array.isArray(state.foreshadows) ? state.foreshadows : []) as Array<{
+        id: string; sourceTemplateId: string; payoffTemplateId: string; hint: string;
+        openedTurn: number; dueTurn: number; resolvedTurn?: number; outcome?: string;
+      }>;
+      if (threads.length === 0) {
+        body = '尚无线索在心头。某些奇遇之后，你会隐隐记住一些未了之事。';
+      } else {
+        body = threads.slice(-12).reverse().map((t) => {
+          const status = t.outcome === 'resolved' ? `已兑现·第${t.resolvedTurn}月` : t.outcome === 'expired' ? '已断了线索' : `第${t.dueTurn}月前后或将应验`;
+          return `· ${t.hint}（${status}）`;
+        }).join('\n');
       }
     } else {
       const npcs = state.npcs

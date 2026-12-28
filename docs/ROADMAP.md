@@ -265,3 +265,32 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] `npm run e2e`、`e2e:social`、`e2e:combat`、`e2e:sect`、`e2e:reincarnation`、`e2e:polish`、`e2e:replay`、`e2e:world` 全部通过
 - [x] 截图审阅：`01_title.png`、`03_game_idle.png`、`06_shop.png`、`08_combat.png`、`15_world_map.png`
 - [x] 提交并打 tag `p16`
+
+---
+
+## P17 · 导演与叙事层（伏笔闭环 + 离线确定性文本 + AI 旁白回退）✅（tag p17）
+
+**目标**：世界模拟之上的「事件导演」——按紧张度节拍安排喘息/风起，主动埋设伏笔并在到期回合以高权重兑现，形成跨回合叙事闭环；同时把事件卡片的标题/正文/选项包装为结构化叙事节拍（`NarrativeBeat`），离线渲染确定性可复现，在线 AI 旁白可提案但只写展示态、失败自动回退。
+
+**计划**：见 `docs/plans/P15-ai-world-sim.md` P16 章节（工程内阶段编号顺延为 P17）。
+
+**改动文件**：
+- 新建 `src/core/director.ts`（`DirectorContext` / `ForeshadowThread` / `DirectorBeat`，`initDirectorState` / `buildDirectorContext` / `planBeat` / `openForeshadow` / `settleForeshadow` / `tickForeshadow` / `directorPickCandidates`）
+- 新建 `src/content/foreshadow-hints.ts`（链/事件伏笔暗示 ≥3 句 + `PAYOFF_TARGETS`）
+- 新建 `src/content/narrative-variants.ts`（旁白/对话/标题多变体）
+- 新建 `src/core/narrative.ts`（`NarrativeBeat`、`buildBeatFromEvent`、`renderBeatOffline`）
+- 新建 `src/ai/narrator.ts`（`renderBeatOnline`、`renderDialogue`、`renderDialogueOnline`、长度与字符白名单校验、失败回退离线）
+- 改 `src/core/storyteller.ts`（伏笔加权 + `FENCE_CONSTANTS`）、`src/core/chains.ts`（`chainSummaryForDirector`）、`src/core/engine.ts`（导演接入 + 伏笔结算写编年史）、`src/core/types.ts`（`foreshadows`/`directorState`）、`src/core/save.ts`、`src/core/replay.ts`、`src/ui/GameScene.ts`（事件卡用叙事节拍）、`src/ui/CodexModal.ts`（新增「伏笔」页签）
+- 新增 `tests/director.test.ts`、`tests/narrative.test.ts`、`scripts/verify_p16.mjs`
+
+**验收**：
+- [x] `npm run typecheck` 通过
+- [x] `npx vitest run` 19 文件 / 269 项全绿
+- [x] 120 月模拟：链章节/伏笔兑现占比 15.4% ≥ 15%，平均编年史 108.1 条/局 ≥ 30
+- [x] 离线渲染同 seed 同文本；在线旁白异常自动回退不抛错
+- [x] `npm run build` 成功
+- [x] `e2e:world` 四页签（年鉴/市井/人物/伏笔）通过
+- [x] 1000 局 balanced `balanceOk=true`（筑基 72% / 结丹 34% / 元婴 16% / 化神 5%）
+- [x] `npm run e2e:all` 串行通过
+- [x] 截图审阅 `15_codex_foreshadow.png`
+- [x] 提交并打 tag `p17`

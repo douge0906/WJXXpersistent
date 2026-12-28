@@ -1,6 +1,27 @@
 # 进度台账 · 万劫问仙
 
 
+## 2026-12-29 · 会话 18（P17 导演与叙事层：伏笔闭环 + 离线确定性文本 + AI 旁白回退）
+
+### 已完成
+- 新建 `src/core/director.ts`：导演上下文 `DirectorContext`、伏笔线索 `ForeshadowThread`、一拍节拍 `DirectorBeat`；`initDirectorState` / `buildDirectorContext` / `planBeat`（连 calm 后必 stir、风暴后优先生 breathe、同模板冷却 ≥6 月）/ `openForeshadow` / `settleForeshadow` / `tickForeshadow`（到期 `payoff` 权重 ×3）/ `directorPickCandidates`。
+- 新建 `src/content/foreshadow-hints.ts`（每条链/伏笔事件 ≥3 句暗示，含 `PAYOFF_TARGETS`）；`src/content/narrative-variants.ts`（标题/旁白/对话多变体）；`src/core/narrative.ts`（`NarrativeBeat`、`buildBeatFromEvent`、`renderBeatOffline(beat,seed)` 基于 hash01 确定性选变体）；`src/ai/narrator.ts`（`renderBeatOnline` / `renderDialogue` / `renderDialogueOnline`，长度与字符白名单校验 `script`/`http`/`<`/`>`/`${`，失败自动回退离线，只写展示态不入指纹）。
+- 改 `src/core/storyteller.ts`（伏笔加权 + `FENCE_CONSTANTS` 导出）、`src/core/chains.ts`（`chainSummaryForDirector`）、`src/core/engine.ts`（接入 `directorPick`/`settleForeshadow`/`initDirectorState`，伏笔结算写编年史）、`src/core/types.ts`（`foreshadows`/`directorState`）、`src/core/save.ts`、`src/core/replay.ts`（指纹纳入 `foreshadows` 与导演态）。
+- UI：`src/ui/GameScene.ts` 事件卡改用叙事节拍（离线渲染兜底，在线旁白失败回退）；`src/ui/CodexModal.ts` 世界志新增「伏笔」页签（四页签：年鉴/市井/人物/伏笔），显示线索来源、到期月份与结局。
+- 测试与验收：新增 `tests/director.test.ts`、`tests/narrative.test.ts`；新增 `scripts/verify_p16.mjs` / `scripts/verify_p16_run.mjs`（120 月模拟统计链/伏笔占比与编年史条数）。
+- 数值微调：`src/core/constants.ts` 炼气 `breakthroughBase 0.70→0.68`、元婴 `0.32→0.27`，压回 1000 局平衡目标区间。
+- 元数据：`package.json` 升至 0.17.0；`scripts/e2e_world.mjs` 扩充伏笔页签断言与截图 `15_codex_foreshadow.png`。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 19 文件 / 269 项全部通过。
+- `npm run build` 成功。
+- 120 月模拟：链章节/伏笔兑现占比 15.4% ≥ 15%，平均编年史 108.1 条/局 ≥ 30；离线渲染同 seed 同文本；在线旁白异常自动回退不抛错。
+- 1000 局 balanced：筑基 72% / 结丹 34% / 元婴 16% / 化神 5%（`balanceOk=true`）。
+- `npm run e2e:all` 串行通过，零 console error；截图审阅 `15_codex_foreshadow.png` 显示四页签无重叠。
+
+### 下一步
+- 提交并打 tag `p17`；随后进入 P18：玩家涟漪反馈（行为引起世界/NPC 反应并进入编年史与舆论）、P19：在线 AI provider 接入与更多视觉呈现（地图动画/事件插画）。
+
 ## 2026-12-29 · 会话 17（P16 像素美术全面接入与界面视觉升级）
 
 ### 已完成

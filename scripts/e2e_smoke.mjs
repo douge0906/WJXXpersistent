@@ -75,9 +75,22 @@ try {
   if (s1.energy !== 1) throw new Error(`修炼后精力应为 1，实际 ${s1.energy}`);
   if (!(s1.character.cultivation > s0.character.cultivation)) throw new Error('修炼后修为未上升');
 
-  // 反复游历直到出现事件（704,632；精力尽则结束本月 884,684）
+  // 反复游历直到出现事件（704,632；精力尽则结束本月 884,684）；途中若遭遇战斗则自动打完
   let s2 = s1;
-  for (let i = 0; i < 40 && s2.phase !== 'event' && !s2.dead; i++) {
+  for (let i = 0; i < 60 && s2.phase !== 'event' && !s2.dead; i++) {
+    if (s2.phase === 'combat') {
+      for (let k = 0; k < 40 && s2.phase === 'combat'; k++) {
+        await page.mouse.click(430, 400);
+        await page.waitForTimeout(180);
+        s2 = await getState(page);
+      }
+      if (s2.lastResolution) {
+        await page.mouse.click(640, 500);
+        await page.waitForTimeout(200);
+        s2 = await getState(page);
+      }
+      continue;
+    }
     if (s2.energy <= 0) {
       await page.mouse.click(884, 684);
     } else {

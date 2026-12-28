@@ -3,6 +3,8 @@ import { generateWorld, startPos } from './world';
 import { generateFactions, generateNpcs } from './npc';
 import { defaultSectState } from './sect';
 import { defaultMeta, loadMeta, mergeMeta, normalizeMeta, saveMeta } from './meta';
+import { normalizeLedger } from './replay';
+import { findOriginDesc } from './character';
 import type { GameSettings, GameState } from './types';
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -85,6 +87,18 @@ export function normalizeState(s: any): GameState {
   if (!Array.isArray(s.character.talents)) s.character.talents = [];
   if (typeof s.character.deathSaves !== 'number') s.character.deathSaves = 0;
   s.meta = normalizeMeta(s.meta);
+  // P14：回放字段兜底（旧存档无账本时置空；有账本则做结构校验）
+  if (s.replayOrigin !== undefined) {
+    const ro = s.replayOrigin;
+    if (!ro || typeof ro !== 'object' || typeof ro.seed !== 'number' || typeof ro.counter !== 'number' || !ro.draft || !ro.metaStart) {
+      s.replayOrigin = undefined;
+    }
+  }
+  if (s.replay !== undefined) {
+    const ledger = normalizeLedger(s.replay);
+    if (ledger) s.replay = ledger;
+    else s.replay = undefined;
+  }
   s.version = SAVE_VERSION;
   return s as GameState;
 }
@@ -102,6 +116,7 @@ export function parseSave(raw: string): GameState | null {
     if (env.version === 5) return normalizeState(migrateV5(s));
     if (env.version === 6) return normalizeState(migrateV6(s));
     if (env.version === 7) return normalizeState(migrateV7(s));
+    if (env.version === 8) return normalizeState(migrateV8(s));
     if (env.version !== SAVE_VERSION) return null;
     return normalizeState(s);
   } catch {
@@ -205,6 +220,28 @@ export function migrateV7(old: any): GameState {
   });
 }
 
+/** 把 v8 存档（无回放账本）迁移到 v9：保留字段，置空账本 */
+export function migrateV8(old: any): GameState {
+  const s = normalizeState(old);
+  const c = s.character;
+  s.replayOrigin = {
+    seed: s.seed,
+    counter: 0,
+    draft: {
+      name: c.name,
+      origin: c.origin,
+      originDesc: findOriginDesc(c.origin),
+      spiritRoot: { ...c.spiritRoot },
+      attributes: { ...c.attributes },
+      spiritStones: c.spiritStones,
+      talents: [...(c.talents ?? [])],
+    },
+    metaStart: normalizeMeta(s.meta),
+  };
+  s.replay = undefined;
+  return s;
+}
+
 /** localStorage 封装（Node 测试环境下静默降级） */
 function storage(): Storage | null {
   try {
@@ -277,6 +314,11 @@ export function loadGame(): GameState | null {
     if (v7Raw) {
       const v7 = parseSave(v7Raw);
       if (v7) return v7;
+    }
+    const v8Raw = st.getItem('wanjie-save-v8');
+    if (v8Raw) {
+      const v8 = parseSave(v8Raw);
+      if (v8) return v8;
     }
     return null;
   } catch {

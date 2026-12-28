@@ -45,6 +45,13 @@ import {
 } from '../content/items';
 import { canBuy, combatPills } from '../core/items';
 import { loadSettings, saveGame } from '../core/save';
+import {
+  appendCommand,
+  checkpointLedger,
+  createLedgerFromState,
+  stateFingerprint,
+  type ReplayCommand,
+} from '../core/replay';
 import { currentTile, moveTo } from '../core/engine';
 import { neighborsOf, TILE_INFO } from '../core/world';
 import { factionOf, npcById, npcsAt } from '../core/npc';
@@ -162,11 +169,29 @@ export class GameScene extends Phaser.Scene {
     // 快捷键：空格=继续
     this.input.keyboard?.on('keydown-SPACE', () => {
       if (this.state.breakthroughFlash) {
-        this.state = dismissBreakthroughFlash(this.state);
-        saveGame(this.state);
-        this.renderAll();
+        this.commit(dismissBreakthroughFlash(this.state), 'dismissBreakthroughFlash');
       }
     });
+  }
+
+  /** 统一状态提交口：记录命令与指纹、写盘并重绘（P14 回放账本） */
+  private commit(next: GameState, type: string, arg?: ReplayCommand['arg']): void {
+    const before = this.state;
+    if (next === before) {
+      this.renderAll();
+      return;
+    }
+    if (next.seed !== before.seed && !next.replay) {
+      // 转世进入新世：以新世开局参数重建本世账本
+      next.replay = createLedgerFromState(next);
+    } else {
+      const base = before.replay ?? createLedgerFromState(before);
+      const beforeFp = stateFingerprint(before);
+      next.replay = checkpointLedger(appendCommand(base, beforeFp, type, arg), stateFingerprint(next));
+    }
+    this.state = next;
+    saveGame(this.state);
+    this.renderAll();
   }
 
   private setActionButtons(): void {
@@ -187,10 +212,8 @@ export class GameScene extends Phaser.Scene {
       const x = 344 + i * 180;
       const btn = makeButton(this, x, 632, `${a.label} · 1精力`, () => {
         unlockAudio();
-        this.state = doAction(this.state, a.key);
-        saveGame(this.state);
+        this.commit(doAction(this.state, a.key), 'doAction', a.key);
         playSfx(a.key === 'rest' ? 'success' : 'click');
-        this.renderAll();
       }, { width: 160, height: 40, fontSize: FONT_SIZE.sm, disabled: noEnergy, sfx: 'none' });
       c.add(btn);
     });
@@ -200,10 +223,8 @@ export class GameScene extends Phaser.Scene {
       const next = getRealm(this.state.character.realmId + 1).name;
       const btn = makeButton(this, 884, 632, `冲击${next} ${Math.round(breakthroughChance(this.state) * 100)}%`, () => {
         unlockAudio();
-        this.state = doAction(this.state, 'breakthrough');
-        saveGame(this.state);
+        this.commit(doAction(this.state, 'breakthrough'), 'doAction', 'breakthrough');
         playSfx('breakthrough');
-        this.renderAll();
       }, { width: 160, height: 40, fontSize: FONT_SIZE.sm, fill: 0x2a1a08, border: COLORS.orange, color: HEX.orange, disabled: noEnergy, sfx: 'none' });
       c.add(btn);
     } else {
@@ -217,19 +238,15 @@ export class GameScene extends Phaser.Scene {
       const x = 344 + i * 180;
       const btn = makeButton(this, x, 684, `闭关 ${y} 年`, () => {
         unlockAudio();
-        this.state = retreat(this.state, y);
-        saveGame(this.state);
+        this.commit(retreat(this.state, y), 'retreat', y);
         playSfx('levelup');
-        this.renderAll();
       }, { width: 160, height: 40, fontSize: FONT_SIZE.sm, sfx: 'none' });
       c.add(btn);
     });
     const endBtn = makeButton(this, 884, 684, '结束本月', () => {
       unlockAudio();
-      this.state = endMonth(this.state);
-      saveGame(this.state);
+      this.commit(endMonth(this.state), 'endMonth');
       playSfx('step');
-      this.renderAll();
     }, { width: 160, height: 40, fontSize: FONT_SIZE.sm, border: COLORS.border, color: HEX.text, sfx: 'none' });
     c.add(endBtn);
   }
@@ -546,14 +563,12 @@ export class GameScene extends Phaser.Scene {
             this.socialNpcId = null;
             unlockAudio();
             if (isHere) {
-              this.state = doAction(this.state, 'wander');
+              this.commit(doAction(this.state, 'wander'), 'doAction', 'wander');
               playSfx('click');
             } else {
-              this.state = moveTo(this.state, t.id);
+              this.commit(moveTo(this.state, t.id), 'moveTo', t.id);
               playSfx('step');
             }
-            saveGame(this.state);
-            this.renderAll();
           });
         }
         c.add(zone);
@@ -674,9 +689,7 @@ export class GameScene extends Phaser.Scene {
       }));
       if (def.use !== 'combat') {
         const btn = makeButton(this, 840, y + 16, '服 用', () => {
-          this.state = takePill(this.state, pid);
-          saveGame(this.state);
-          this.renderAll();
+          this.commit(takePill(this.state, pid), 'takePill', pid);
         }, { width: 90, height: 30, fontSize: FONT_SIZE.sm });
         c.add(btn);
       }
@@ -731,9 +744,7 @@ export class GameScene extends Phaser.Scene {
         color: HEX.textDim,
       }));
       const btn = makeButton(this, 850, y + 14, owned ? '已拥有' : `${e.price} 灵石`, () => {
-        this.state = buyFromShop(this.state, e.id);
-        saveGame(this.state);
-        this.renderAll();
+        this.commit(buyFromShop(this.state, e.id), 'buyFromShop', e.id);
       }, { width: 108, height: 28, fontSize: FONT_SIZE.sm, disabled: !chk.ok });
       c.add(btn);
     });
@@ -833,11 +844,9 @@ export class GameScene extends Phaser.Scene {
         else if (!energyOk) reason = '精力不足';
         const canJoin = req.ok && here && energyOk;
         const btn = makeButton(this, 850, y + 24, canJoin ? '拜 入' : reason, () => {
-          this.state = joinSect(this.state, sd.id);
           this.sectTab = 'overview';
           this.sectLeaveConfirm = false;
-          saveGame(this.state);
-          this.renderAll();
+          this.commit(joinSect(this.state, sd.id), 'joinSect', sd.id);
         }, { width: 120, height: 32, fontSize: FONT_SIZE.sm, disabled: !canJoin });
         c.add(btn);
       });
@@ -906,21 +915,15 @@ export class GameScene extends Phaser.Scene {
 
       const canPromote = need !== null && ch.sectContribution >= need && ss.lastPromoteTurn !== this.state.turn;
       const promote = makeButton(this, 430, 380, need === null ? '已至掌门' : `晋 升（需${need}）`, () => {
-        this.state = promoteSect(this.state);
-        saveGame(this.state);
-        this.renderAll();
+        this.commit(promoteSect(this.state), 'promoteSect');
       }, { width: 144, height: 34, fontSize: FONT_SIZE.sm, disabled: !canPromote });
       c.add(promote);
       const donate10 = makeButton(this, 590, 380, '捐献 10 灵石', () => {
-        this.state = contributeStones(this.state, 10);
-        saveGame(this.state);
-        this.renderAll();
+        this.commit(contributeStones(this.state, 10), 'contributeStones', 10);
       }, { width: 144, height: 34, fontSize: FONT_SIZE.sm, disabled: ch.spiritStones < 10 });
       c.add(donate10);
       const donate50 = makeButton(this, 750, 380, '捐献 50 灵石', () => {
-        this.state = contributeStones(this.state, 50);
-        saveGame(this.state);
-        this.renderAll();
+        this.commit(contributeStones(this.state, 50), 'contributeStones', 50);
       }, { width: 144, height: 34, fontSize: FONT_SIZE.sm, disabled: ch.spiritStones < 50 });
       c.add(donate50);
 
@@ -929,10 +932,8 @@ export class GameScene extends Phaser.Scene {
         ? '报名大比（1精力）'
         : (ss.lastExamYear === this.state.year ? '本届已参加' : '报名大比');
       const examBtn = makeButton(this, 430, 440, examLabel, () => {
-        this.state = enterGrandExam(this.state);
         this.panel = 'none';
-        saveGame(this.state);
-        this.renderAll();
+        this.commit(enterGrandExam(this.state), 'enterGrandExam');
       }, { width: 144, height: 34, fontSize: FONT_SIZE.sm, disabled: !examCheck.ok });
       c.add(examBtn);
       if (!examCheck.ok && examCheck.reason) {
@@ -944,11 +945,9 @@ export class GameScene extends Phaser.Scene {
       }
       if (this.sectLeaveConfirm) {
         const yes = makeButton(this, 590, 440, '确认退出', () => {
-          this.state = leaveSect(this.state);
           this.sectLeaveConfirm = false;
           this.sectTab = 'overview';
-          saveGame(this.state);
-          this.renderAll();
+          this.commit(leaveSect(this.state), 'leaveSect');
         }, { width: 110, height: 34, fontSize: FONT_SIZE.sm, border: COLORS.danger, color: HEX.danger });
         const no = makeButton(this, 710, 440, '再想想', () => {
           this.sectLeaveConfirm = false;
@@ -988,9 +987,7 @@ export class GameScene extends Phaser.Scene {
         const needStones = def.kind === 'donate' ? (def.stonesCost ?? 0) : 0;
         const canDo = this.state.energy >= 1 && ch.spiritStones >= needStones;
         const doBtn = makeButton(this, 840, 200, '执行任务（1精力）', () => {
-          this.state = doSectTask(this.state);
-          saveGame(this.state);
-          this.renderAll();
+          this.commit(doSectTask(this.state), 'doSectTask');
         }, { width: 130, height: 34, fontSize: FONT_SIZE.sm, disabled: !canDo });
         c.add(doBtn);
         if (def.kind === 'donate') {
@@ -1027,9 +1024,7 @@ export class GameScene extends Phaser.Scene {
           }));
           const canAccept = this.state.energy >= 1;
           const btn = makeButton(this, 840, y + 18, '接 取', () => {
-            this.state = acceptSectTask(this.state, def.id);
-            saveGame(this.state);
-            this.renderAll();
+            this.commit(acceptSectTask(this.state, def.id), 'acceptSectTask', def.id);
           }, { width: 100, height: 28, fontSize: FONT_SIZE.sm, disabled: !canAccept });
           c.add(btn);
         });
@@ -1060,9 +1055,7 @@ export class GameScene extends Phaser.Scene {
           color: HEX.textDim,
         }));
         const btn = makeButton(this, 840, y + 18, check.ok ? `兑 换 ${entry.cost}` : check.reason, () => {
-          this.state = exchangeSectReward(this.state, entry.id);
-          saveGame(this.state);
-          this.renderAll();
+          this.commit(exchangeSectReward(this.state, entry.id), 'exchangeSectReward', entry.id);
         }, { width: 120, height: 28, fontSize: FONT_SIZE.sm, disabled: !check.ok });
         c.add(btn);
       });
@@ -1116,15 +1109,13 @@ export class GameScene extends Phaser.Scene {
       const btn = makeButton(this, 430 + i * 170, 400, b.label, () => {
         unlockAudio();
         const before = this.state.pendingCombat ? { enemyHp: this.state.pendingCombat.enemy.hp, playerHp: this.state.pendingCombat.player.hp, turn: this.state.pendingCombat.turn } : null;
-        this.state = combatPlayerAction(this.state, b.action);
-        saveGame(this.state);
+        this.commit(combatPlayerAction(this.state, b.action), 'combatPlayerAction', b.action);
         playSfx('combat');
         const after = this.state.pendingCombat;
         if (before && after) {
           if (after.enemy.hp < before.enemyHp) floatText(this, 520, 196, `-${before.enemyHp - after.enemy.hp}`, HEX.danger);
           if (after.player.hp < before.playerHp) floatText(this, 520, 170, `-${before.playerHp - after.player.hp}`, HEX.orange);
         }
-        this.renderAll();
       }, { width: 150, height: 34, fontSize: FONT_SIZE.sm, border: b.action.type === 'flee' ? COLORS.border : COLORS.gold, color: b.action.type === 'flee' ? HEX.textDim : HEX.gold, sfx: 'none' });
       c.add(btn);
     });
@@ -1142,10 +1133,8 @@ export class GameScene extends Phaser.Scene {
       const disabled = cs.player.mana < eff.manaCost;
       const btn = makeButton(this, 470 + col * 300, 456 + row * 36, `${t!.name}（耗${eff.manaCost}灵）`, () => {
         unlockAudio();
-        this.state = combatPlayerAction(this.state, { type: 'technique', techniqueId: t!.id });
-        saveGame(this.state);
+        this.commit(combatPlayerAction(this.state, { type: 'technique', techniqueId: t!.id }), 'combatPlayerAction', { type: 'technique', techniqueId: t!.id });
         playSfx('combat');
-        this.renderAll();
       }, { width: 280, height: 30, fontSize: FONT_SIZE.sm, disabled, sfx: 'none' });
       c.add(btn);
     });
@@ -1159,10 +1148,8 @@ export class GameScene extends Phaser.Scene {
     pills.slice(0, 3).forEach((p, i) => {
       const btn = makeButton(this, 470 + i * 170, 546, `${p.def.name} ×${p.count}`, () => {
         unlockAudio();
-        this.state = combatPlayerAction(this.state, { type: 'pill', pillId: p.def.id });
-        saveGame(this.state);
+        this.commit(combatPlayerAction(this.state, { type: 'pill', pillId: p.def.id }), 'combatPlayerAction', { type: 'pill', pillId: p.def.id });
         playSfx('click');
-        this.renderAll();
       }, { width: 150, height: 30, fontSize: FONT_SIZE.sm, border: COLORS.orange, color: HEX.orange, sfx: 'none' });
       c.add(btn);
     });
@@ -1234,13 +1221,12 @@ export class GameScene extends Phaser.Scene {
         const next = socialize(this.state, npc.id, a.key);
         if (next === before) {
           this.socialResult = ['条件不足，未能成事。'];
+          this.renderAll();
         } else {
           const last = next.logs[next.logs.length - 1];
           this.socialResult = [last?.text ?? ''];
-          this.state = next;
-          saveGame(this.state);
+          this.commit(next, 'socialize', { npcId: npc.id, action: a.key });
         }
-        this.renderAll();
       }, { width: 270, height: 40, fontSize: FONT_SIZE.sm, disabled, border: a.key === 'provoke' ? COLORS.danger : COLORS.gold, color: a.key === 'provoke' ? HEX.danger : HEX.gold });
       c.add(btn);
     });
@@ -1257,13 +1243,12 @@ export class GameScene extends Phaser.Scene {
         const next = makeBond(this.state, npc.id, a.key);
         if (next === before) {
           this.socialResult = ['缘分未到，未能成事。'];
+          this.renderAll();
         } else {
           const last = next.logs[next.logs.length - 1];
           this.socialResult = [last?.text ?? ''];
-          this.state = next;
-          saveGame(this.state);
+          this.commit(next, 'makeBond', { npcId: npc.id, action: a.key });
         }
-        this.renderAll();
       }, { width: 140, height: 34, fontSize: FONT_SIZE.sm, disabled: !ok, border: COLORS.gold, color: HEX.gold });
       c.add(btn);
     });
@@ -1318,11 +1303,9 @@ export class GameScene extends Phaser.Scene {
         btnBg.on('pointerout', () => btnBg.setFillStyle(0x0d1526));
         btnBg.on('pointerdown', () => {
           unlockAudio();
-          this.state = resolveEventOption(this.state, opt.id);
-          saveGame(this.state);
+          this.commit(resolveEventOption(this.state, opt.id), 'resolveEventOption', opt.id);
           const ok = this.state.lastResolution?.roll?.success ?? true;
           playSfx(ok ? 'success' : 'fail');
-          this.renderAll();
         });
       }
       y += 74;
@@ -1349,10 +1332,8 @@ export class GameScene extends Phaser.Scene {
     }).setOrigin(0.5));
     const btn = makeButton(this, 640, 388, '继 续', () => {
       unlockAudio();
-      this.state = dismissBreakthroughFlash(this.state);
-      saveGame(this.state);
+      this.commit(dismissBreakthroughFlash(this.state), 'dismissBreakthroughFlash');
       playSfx('levelup');
-      this.renderAll();
     }, { width: 160, height: 40, sfx: 'none' });
     if (this.prevRealmId !== this.state.character.realmId) {
       this.prevRealmId = this.state.character.realmId;
@@ -1390,10 +1371,8 @@ export class GameScene extends Phaser.Scene {
     }).setOrigin(0.5, 0));
     const btn = makeButton(this, 640, 500, '继 续', () => {
       unlockAudio();
-      this.state = dismissResolution(this.state);
-      saveGame(this.state);
+      this.commit(dismissResolution(this.state), 'dismissResolution');
       playSfx('click');
-      this.renderAll();
     }, { width: 160, height: 40, sfx: 'none' });
     c.add(btn);
   }
@@ -1498,13 +1477,12 @@ export class GameScene extends Phaser.Scene {
 
     const b1 = makeButton(this, 460, 548, '轮 回 转 世', () => {
       unlockAudio();
-      this.state = reincarnate(this.state, this.reincarnateAlloc);
+      const alloc = this.reincarnateAlloc;
       this.reincarnateAlloc = {};
       this.deathShowGallery = false;
       this.deathGalleryId = null;
-      saveGame(this.state);
+      this.commit(reincarnate(this.state, alloc), 'reincarnate', alloc as unknown as { [key: string]: unknown });
       playSfx('breakthrough');
-      this.renderAll();
     }, { width: 170, height: 42, disabled: !preview.ok, sfx: 'none' });
     const bGallery = makeButton(this, 640, 548, '轮 回 图 鉴', () => {
       this.deathShowGallery = !this.deathShowGallery;

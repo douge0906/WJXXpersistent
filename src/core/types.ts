@@ -1,5 +1,15 @@
 // 万劫问仙 · 领域类型定义
 
+export interface CharacterDraft {
+  name: string;
+  origin: string;
+  originDesc: string;
+  spiritRoot: SpiritRoot;
+  attributes: Attributes;
+  spiritStones: number;
+  talents?: string[];
+}
+
 export type RealmName =
   | '凡人'
   | '炼气'
@@ -456,6 +466,16 @@ export interface GameState {
   sectState: SectState;
   /** 轮回元进度（P7） */
   meta: MetaProgress;
+  /** 本世开局原始参数（P14：供命令账本重建与逐帧回放校验） */
+  replayOrigin?: {
+    seed: number;
+    counter: number;
+    draft: CharacterDraft;
+    metaStart: MetaProgress;
+    aiEnabled?: boolean;
+  };
+  /** 回放账本（P14，仅存储于存档层，不随状态指纹变化） */
+  replay?: import('./replay').ReplayLedger;
 }
 
 export interface GameSettings {

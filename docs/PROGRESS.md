@@ -1,5 +1,26 @@
 # 进度台账 · 万劫问仙
 
+
+## 2026-12-28 · 会话 15（P14 回放一致性与命令账本）
+
+### 已完成
+- `src/core/replay.ts`：`canonicalJson` / `contentHash`（64 位六位十六进制）/ `stateFingerprint`（排除 logs/lastResolution 展示态）；`ReplayLedger`（seed/counter/draft/metaStart/aiEnabled/commands/lastFingerprint）、23 类白名单命令、`createLedger` / `appendCommand` / `createLedgerFromState` / `checkpointLedger` / `normalizeLedger` / `applyReplayCommand` / `rebuildStartState` / `replayLedger` / `createReplayOrigin`。
+- 引擎：`startReplaySession` 默认关闭 AI 提案（`disableAi !== false` 时置 `replayOrigin.aiEnabled=false`）；`reincarnate` 继承 `replayOrigin.aiEnabled`；`types.ts` `GameState` 增 `replayOrigin` / `replay`。
+- 存档：v9 解析校验账本，v8 迁移补 `replayOrigin` 并置空账本。
+- UI：`CharacterScene.confirm()` 开局创建账本；`GameScene` 新增 `commit(next,type,arg)` 统一提交口替代 25+ 处直接赋值；`SettingsModal` 右上角新增「验证回放」按钮（读取当前存档账本，展示「回放通过：N 步全部一致」或失败原因）。
+- 测试：新增 `tests/replay.test.ts`（13 项：指纹稳定/展示态不入指纹/脏数据拒绝/多步回放一致/篡改必检出/未知命令/AI 隔离/存档往返/非法参数不崩溃）；新增 `scripts/e2e_replay.mjs`（开局账本、修炼记账、存档条数一致、面板验证）。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 221/221（16 文件）通过。
+- `npm run build` 成功。
+- 1000 局 balanced（seed 20261228）：筑基 73% / 结丹 35% / 元婴 16% / 化神 6%（`balanceOk=true`）。
+- `npm run e2e`、`npm run e2e:polish`、`npm run e2e:replay` 通过；截图 `14_settings_replay.png` 显示「回放通过：2 步全部一致」。
+- 注意：`npm run simulate` 脚本自身使用 `Math.random` 策略，同种子不同运行会小幅波动（首次运行化神 7% 超 1%），需多跑取稳定值。
+- 修复两个 E2E 漂移：`scripts/e2e_reincarnation.mjs` 存档键/版本断言 v8 → v9；`scripts/e2e_smoke.mjs` 游历途中遇战斗时自动打完再继续（否则偶发「40 次游历内未触发事件」）。`npm run e2e:all` 已加入 `e2e_replay`，7 脚本串行一次通过。
+
+### 下一步
+- 已提交并打 tag `p14`；随后进入 P15：AI 驱动的庞大世界模拟（见 `docs/plans/P15-ai-world-sim.md`）+ 像素美术升级。
+
 ## 2026-12-28 · 会话 14（P13 成就与结局线索）
 
 ### 已完成

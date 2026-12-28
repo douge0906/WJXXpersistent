@@ -1,7 +1,8 @@
 // 万劫问仙 · 天机设置面板（P8）
 // 标题页与游戏内共用；修改立即保存到 wanjie-settings-v1。
 import Phaser from 'phaser';
-import { loadSettings, saveSettings } from '../core/save';
+import { loadGame, loadSettings, saveSettings } from '../core/save';
+import { replayLedger } from '../core/replay';
 import type { GameSettings } from '../core/types';
 import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT, setFontScale } from './theme';
 import { drawPanel, makeButton } from './widgets';
@@ -19,6 +20,7 @@ interface CreateOpts {
 /** 打开天机设置面板（每次切换选项重建面板内容） */
 export function openSettingsModal(scene: Phaser.Scene, opts: CreateOpts): SettingsModalHandle {
   let container: Phaser.GameObjects.Container | undefined;
+  let replayMsg: string | null = null;
 
   const destroy = () => {
     container?.destroy(true);
@@ -144,10 +146,27 @@ export function openSettingsModal(scene: Phaser.Scene, opts: CreateOpts): Settin
       fill: s.showSeed ? 0x1a2740 : 0x0d1526,
     }));
 
-    c.add(scene.add.text(GAME_WIDTH / 2, py + 318, '音效由 Web Audio 实时合成；字号只影响正文小字；设置即时生效。', {
+    // P14：验证当前存档的回放账本（放在右上角，不移动既有按钮坐标）
+    c.add(makeButton(scene, px + pw - 62, py + 26, '验证回放', () => {
+      const saved = loadGame();
+      if (!saved || !saved.replay) {
+        replayMsg = '暂无回放账本（旧存档或尚未开局）';
+      } else {
+        const res = replayLedger(saved.replay);
+        replayMsg = res.ok
+          ? `回放通过：${saved.replay.commands.length} 步全部一致`
+          : `回放失败：第 ${res.mismatchAt + 1} 条 · ${res.reason}`;
+      }
+      render();
+    }, { width: 96, height: 28, fontSize: FONT_SIZE.sm, color: HEX.gold }));
+
+    const hintText = replayMsg ?? '音效由 Web Audio 实时合成；字号只影响正文小字；设置即时生效。';
+    c.add(scene.add.text(GAME_WIDTH / 2, py + 318, hintText, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
-      color: HEX.textDim,
+      color: replayMsg ? HEX.gold : HEX.textDim,
+      align: 'center',
+      wordWrap: { width: 420 },
     }).setOrigin(0.5));
 
     c.add(makeButton(scene, GAME_WIDTH / 2, py + ph - 44, '关 闭', () => {

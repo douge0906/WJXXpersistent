@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { makeDraft, rollTalentIds, startGame } from '../core/engine';
+import { createLedger } from '../core/replay';
 import type { CharacterDraft } from '../core/character';
 import { saveGame } from '../core/save';
 import { loadMeta, normalizeMeta, REROLL_TALENT_COST } from '../core/meta';
@@ -168,6 +169,13 @@ export class CharacterScene extends Phaser.Scene {
 
   private confirm(): void {
     const state = startGame(this.seed, this.counter, this.draft, this.meta);
+    state.replay = createLedger(
+      this.seed,
+      this.counter,
+      this.draft,
+      this.meta,
+      state,
+    );
     saveGame(state);
     this.scene.start('Game', { state });
   }

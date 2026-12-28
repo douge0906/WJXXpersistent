@@ -159,7 +159,12 @@ describe('chains · 结算接入', () => {
     enterEvent(s, 'chain_tomb_1');
     const a = resolveEventOption(s, 'study');
     const b = resolveEventOption(s, 'study');
-    expect(serializeSave(a)).toBe(serializeSave(b));
+    const strip = (raw: string) => {
+      const env = JSON.parse(raw);
+      delete env.savedAt;
+      return JSON.stringify(env);
+    };
+    expect(strip(serializeSave(a))).toBe(strip(serializeSave(b)));
     const restored = parseSave(serializeSave(a));
     expect(restored).not.toBeNull();
     expect(restored!.character.flags[chainProgressKey('ancient_tomb')]).toBe(1);

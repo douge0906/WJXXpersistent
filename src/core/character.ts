@@ -14,16 +14,12 @@ const ORIGINS: { name: string; desc: string; attrs: Partial<Character['attribute
 
 export const ORIGIN_NAMES = ORIGINS.map((o) => o.name);
 
-export interface CharacterDraft {
-  name: string;
-  origin: string;
-  originDesc: string;
-  spiritRoot: SpiritRoot;
-  attributes: Character['attributes'];
-  spiritStones: number;
-  /** 天赋 id 列表（P7，可选：由开局流程/轮回注入） */
-  talents?: string[];
+/** 按出身名查描述（旧存档/迁移重建草稿用） */
+export function findOriginDesc(name: string): string {
+  return ORIGINS.find((o) => o.name === name)?.desc ?? '';
 }
+
+export type CharacterDraft = import('./types').CharacterDraft;
 
 function pickSpiritRoot(state: RngState): { root: SpiritRoot; next: RngState } {
   const names = Object.keys(SPIRIT_ROOTS) as SpiritRootName[];

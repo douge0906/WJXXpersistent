@@ -166,11 +166,19 @@ export function rollTalentIds(seed: number, counter: number, count: number): { t
 
 /** 用草稿正式开局 */
 export function startGame(seed: number, counter: number, draft: CharacterDraft, meta?: MetaProgress): GameState {
+  const metaStart = normalizeMeta(meta ?? defaultMeta());
+  const aiEnabled = loadSettings().aiProposalEnabled;
+  const draftStart: CharacterDraft = {
+    ...draft,
+    attributes: { ...draft.attributes },
+    spiritRoot: { ...draft.spiritRoot },
+    talents: [...(draft.talents ?? [])],
+  };
   const character = createCharacter(draft);
   const world = generateWorld(seed);
   const factions = generateFactions(world, seed);
   const npcs = generateNpcs(world, factions, seed);
-  const m = normalizeMeta(meta ?? defaultMeta());
+  const m = normalizeMeta(metaStart);
   m.lives += 1;
   const state: GameState = {
     version: SAVE_VERSION_LOCAL,
@@ -208,6 +216,13 @@ export function startGame(seed: number, counter: number, draft: CharacterDraft, 
     pendingCombat: null,
     sectState: defaultSectState(0),
     meta: m,
+    replayOrigin: {
+      seed,
+      counter,
+      draft: draftStart,
+      metaStart: normalizeMeta(metaStart),
+      aiEnabled,
+    },
   };
   addLog(state, `${character.name}，${character.origin}出身，${character.spiritRoot.name}。十六岁这年，你踏上了问仙之路。`, 'system');
   if (m.lives >= 2) {
@@ -217,6 +232,27 @@ export function startGame(seed: number, counter: number, draft: CharacterDraft, 
 }
 
 /** 玩家当前所在地格 */
+export interface ReplaySessionOpts {
+  /** 关闭 AI 提案池，保证重放不受设置或动态提案影响 */
+  disableAi?: boolean;
+}
+
+/** 从存档/账本给定的开局参数重建一局（确定性，不读取设置与提案池） */
+export function startReplaySession(
+  seed: number,
+  counter: number,
+  draft: CharacterDraft,
+  metaStart: MetaProgress,
+  opts: ReplaySessionOpts = {},
+): GameState {
+  const state = startGame(seed, counter, draft, metaStart);
+  // 重放会话默认关闭 AI 提案池，保证确定性；需要按提案池重放时显式传 disableAi: false
+  if (opts.disableAi !== false && state.replayOrigin) {
+    state.replayOrigin.aiEnabled = false;
+  }
+  return state;
+}
+
 export function currentTile(state: GameState): WorldTile | undefined {
   return tileAt(state.world ?? [], state.pos ?? -1);
 }
@@ -392,7 +428,8 @@ function applyEffect(state: GameState, eff: Effect | undefined, lines: string[])
 /** 选出一个可触发的事件模板（由事件导演决定过滤与权重） */
 function pickEvent(state: GameState, rng: RngState): { template: EventTemplate; next: RngState } | null {
   // P9：设置开启且存在已校验提案时，把提案作为候选模板纳入导演；结算仍走既有白名单效果。
-  const useAi = loadSettings().aiProposalEnabled && hasProposals();
+  const aiEnabled = state.replayOrigin ? state.replayOrigin.aiEnabled : loadSettings().aiProposalEnabled;
+  const useAi = aiEnabled && hasProposals();
   const templates = useAi ? [...EVENT_TEMPLATES, ...proposalCandidates()] : EVENT_TEMPLATES;
   const items = weightedCandidates(state, templates);
   if (items.length === 0) return null;
@@ -1082,6 +1119,10 @@ export function reincarnate(state: GameState, allocation?: ReincarnationAllocati
     prevEndingId: state.endingId ?? meta.prevEndingId,
   };
   const s = startGame(newSeed, r.counter, draft, nextMeta);
+  // 跨世重放：沿用前世固化的 AI 提案开关，保证 reincarnate 命令可确定性重放
+  if (s.replayOrigin && state.replayOrigin) {
+    s.replayOrigin.aiEnabled = state.replayOrigin.aiEnabled;
+  }
   // 注意：传承点余额只保存在 meta.legacyPoints，避免下次死亡重复累加
   // 前世回响（第 2 世起：专属事件标记 + 按前世境界的少量灵石，总灵石不超 60）
   if (prevLives >= 1) {

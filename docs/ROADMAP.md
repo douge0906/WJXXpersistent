@@ -8,7 +8,7 @@
 ```
 P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 → P3 NPC与关系账本
 → P4 事件导演与内容 → P5 构筑与战斗 → P6 宗门与势力 → P7 轮回与长线
-→ P8 表现打磨 → P9 平衡与发布 → P10 长线深化 → P11 情缘与传承 → P12 事件链 → P13 成就与结局线索
+→ P8 表现打磨 → P9 平衡与发布 → P10 长线深化 → P11 情缘与传承 → P12 事件链 → P13 成就与结局线索 → P14 回放一致性与命令账本
 ```
 
 ---
@@ -215,3 +215,21 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [ ] `npm run e2e:all` 串行通过，零 console error
 - [ ] 截图审阅 `10_title_meta.png`、`12_death_gallery.png`
 - [ ] 提交并打 tag `p13`
+
+## P14 · 回放一致性与命令账本 ✅（tag p14）
+
+**目标**：把「账本可回放」从约束变成可验证功能。每局记录开局参数（seed/counter/draft/metaStart）与全部玩家命令（带执行前状态指纹），可一键重放并逐条校验，任一偏差即报出第几条命令不一致。
+
+**计划**：见 `docs/plans/P14-replay.md`。
+
+**交付**：新建 `src/core/replay.ts`（`canonicalJson` / `contentHash` / `stateFingerprint`、`ReplayLedger`、23 类白名单命令、`createLedger` / `appendCommand` / `createLedgerFromState` / `checkpointLedger` / `normalizeLedger` / `applyReplayCommand` / `rebuildStartState` / `replayLedger` / `createReplayOrigin`）；`src/core/engine.ts` 新增 `ReplaySessionOpts` 与 `startReplaySession`（默认关闭 AI 提案池）；`src/core/types.ts` `GameState` 增 `replayOrigin` / `replay`；`src/core/save.ts` 存档 v9 解析与 v8 迁移保留账本字段；`src/ui/CharacterScene.ts` 开局创建账本；`src/ui/GameScene.ts` 新增统一提交口 `commit()` 替换全部 25+ 处直接状态赋值（登记命令与前后指纹）；`src/ui/SettingsModal.ts` 右上角新增「验证回放」按钮与结果显示；新增 `tests/replay.test.ts`（13 项）与 `scripts/e2e_replay.mjs`（端到端验证记账、存档账本与面板校验）。
+
+**验收清单**
+- [x] `npm run typecheck` 通过
+- [x] `npx vitest run` 221/221 通过（16 文件，新增 replay 13 项）
+- [x] `npm run build` 成功
+- [x] 1000 局 balanced 达标（筑基 73% / 结丹 35% / 元婴 16% / 化神 6%，`balanceOk=true`）
+- [x] `npm run e2e`、`npm run e2e:polish`、`npm run e2e:replay` 通过，零 console error
+- [x] 截图审阅：`docs/screenshots/14_settings_replay.png` 显示「回放通过：2 步全部一致」
+- [x] `npm run e2e:all` 串行全量 7 个脚本一次通过，零 console error
+- [x] 提交并打 tag `p14`

@@ -212,7 +212,7 @@ export function chooseGoalRule(npc: Npc, state: GameState): AgentGoalKind {
 export function applyNpcGoal(
   state: GameState,
   npcId: number,
-  spec: { kind: AgentGoalKind; priority: number; targetNpcId?: number; targetTileId?: number; targetFactionId?: string },
+  spec: { kind: AgentGoalKind; priority: number; targetNpcId?: number; targetTileId?: number; targetFactionId?: string; rationale?: string },
 ): AgentGoal | null {
   const npc = state.npcs.find((n) => n.id === npcId);
   if (!npc || !npc.alive) return null;
@@ -228,6 +228,7 @@ export function applyNpcGoal(
     ...(spec.targetNpcId !== undefined ? { targetNpcId: spec.targetNpcId } : {}),
     ...(spec.targetTileId !== undefined ? { targetTileId: spec.targetTileId } : {}),
     ...(spec.targetFactionId !== undefined ? { targetFactionId: spec.targetFactionId } : {}),
+    ...(spec.rationale ? { rationale: spec.rationale.slice(0, 40) } : {}),
   };
   goal.steps = planNextSteps(npc, goal, state);
   npc.goals = [goal];

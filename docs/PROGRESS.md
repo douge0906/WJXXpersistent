@@ -447,3 +447,24 @@
 ### 下一步
 - 确认 1000 局模拟 `balanceOk=true` 后跑全量 `vitest` 与 `e2e:all`，提交并打 tag `p21`；
 - 之后进入 P22：继续深化 AI 驱动的世界模拟（AI 推演命中、NPC 主动目标、事件导演联动）并继续像素风视觉美化（地图环境动效、界面图标化）。
+
+## 2026-12-29 · 会话 23（P22 AI 全面融入：批量 NPC 计划 + 在线叙事 + 世界异象缘由）
+
+### 已完成
+- 批量 NPC 计划：`validateNpcPlanBatch` 支持 `npc_plan_batch`（1–3 个不重复活跃 NPC，兼容 goal 包装/扁平字段，单次调用出计划）；`proposeNpcPlanBatch` / `applyNpcPlanBatch` / `aiPulseApply` 返回 `applyNpcPlanBatch` 账本命令并二次复核；`applyNpcPlanBatch` 改为整批预校验，任一非法整批放弃。
+- 在线叙事接入 UI：`GameScene` 新增 `onlineNarrative()` 适配只读 `NarrativeProvider`，事件卡异步接入 `renderBeatOnline`（过期回包丢弃，校验失败保留离线文本）；社交面板在线 NPC 台词（`generateDialogueLine`，只展示不写状态）；世界异象入册后用 `generateWorldNarrative` 润色右栏编年史（纯展示态 `worldNarrative`，不入指纹）。
+- 世界与 NPC 展示：`WorldEventState.reason`、`AgentGoal.rationale` 写入缘由（≤40 字）；Codex 世界志异象摘要与人物目标显示 AI 缘由；`applyNpcPlan` / 回放命令保留 `rationale`。
+- 回放一致性：`clonePlain` 补齐 NPC 的 goals/memories/agentMemories 默认数组，与 `cloneForReplayCommand` 对齐；账本 `applyNpcPlanBatch` 可完整重放且指纹一致。
+- 视觉：标题主视觉换用原创修仙主视觉 `bg_key_visual.png`（1280×720，裁除角标）；版本号 0.22.0，标题构建标记更新。
+- 测试：新增 `tests/ai-p22.test.ts`（14 项），覆盖批量校验/整批拒绝/批量提议/回放/在线对白/世界叙事。
+
+### 验证
+- `npx tsc --noEmit` 通过。
+- `npx vitest run`：26 文件 / 330 项全绿。
+- `npm run build` 成功。
+- `node scripts/run-simulate.mjs`：`balanceOk=true`，化神 6%，伏笔兑现率 31%，涟漪均 11.4。
+- `node scripts/e2e_all.mjs` 串行 8/8 通过。
+
+### 下一步
+- 提交并打 tag `p22`。
+- P23：继续深化 AI 驱动世界（NPC 记忆与关系演进、事件链在线导演提案、更多 AI 拨动频率/可见度）。

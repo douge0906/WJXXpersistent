@@ -79,7 +79,17 @@ import { currentGuideHint } from './guide';
 
 import { openCodexModal, type CodexModalHandle, type CodexTab } from './CodexModal';
 import { buildBeatFromEvent, renderBeatOffline } from '../core/narrative';
-import { aiPulseApply } from '../ai/runtime';
+import { renderBeatOnline } from '../ai/narrator';
+import {
+  aiPulseApply,
+  generateDialogueLine,
+  generateWorldNarrative,
+  providerFor,
+  resolveAiConfig,
+  type RuntimeDeps,
+} from '../ai/runtime';
+import type { AIProvider } from '../ai/providers';
+import type { NarrativeProvider } from '../ai/narrator';
 import { isProposalId, proposalMetaOf } from '../ai/proposal';
 import { planBeat } from '../core/director';
 
@@ -123,6 +133,10 @@ export class GameScene extends Phaser.Scene {
   /** P19：AI 推演异步任务防重入（纯 UI 状态） */
   private aiBusy = false;
   private aiLastTurn = -1;
+  /** P22：在线叙事异步序号（纯 UI 状态，过期回包丢弃） */
+  private narrativeSeq = 0;
+  /** P22：在线世界叙事润色文本（纯展示态，不写入存档/指纹） */
+  private worldNarrative: string | null = null;
 
   constructor() {
     super('Game');
@@ -215,6 +229,19 @@ export class GameScene extends Phaser.Scene {
     this.maybeAiPulse();
   }
 
+  /** P22：把 RuntimeDeps 的 AIProvider 适配成只读文本的 NarrativeProvider（不改状态） */
+  private onlineNarrative(deps: RuntimeDeps = {}): NarrativeProvider | null {
+    const cfg = resolveAiConfig();
+    if (!cfg.online) return null;
+    const provider: AIProvider = providerFor(deps, this.state);
+    if (!provider.online) return null;
+    return {
+      id: provider.id,
+      online: true,
+      render: (req) => provider.generate({ system: req.system, user: req.user, maxTokens: req.maxTokens }),
+    };
+  }
+
   /** 每回合最多一次在线 AI 推演（仅 online provider 生效；失败静默回落规则） */
   private maybeAiPulse(): void {
     if (this.aiBusy) return;
@@ -231,10 +258,29 @@ export class GameScene extends Phaser.Scene {
       if (this.state !== snapshot) return;
       if (r.next && r.command) {
         this.commit(r.next, r.command.type, r.command.arg);
+        if (r.command.type === 'applyWorldProposal') {
+          this.refreshWorldNarrative(r.next);
+        }
       } else if (r.kind === 'event' && r.outcome.status === 'ok') {
         this.renderAll();
       }
     }).catch(() => { this.aiBusy = false; });
+  }
+
+  /** P22：世界异象入册后在线润色编年史文本（只更新右栏展示态，不改 state） */
+  private refreshWorldNarrative(snapshot: GameState): void {
+    const chronicle = snapshot.chronicle ?? [];
+    const entry = [...chronicle].reverse().find((c) => c.kind === 'event' || c.kind === 'tide' || c.kind === 'faction');
+    if (!entry) return;
+    const expectedTurn = snapshot.turn;
+    const expectedFp = stateFingerprint(snapshot);
+    void generateWorldNarrative(snapshot, { kind: entry.kind, title: entry.title, text: entry.text }).then((line) => {
+      if (!line) return;
+      if (!this.state || this.state.turn !== expectedTurn) return;
+      if (stateFingerprint(this.state) !== expectedFp) return;
+      this.worldNarrative = `【天机推演】${entry.title}：${line}`;
+      this.renderLog();
+    });
   }
 
   private setActionButtons(): void {
@@ -479,7 +525,9 @@ export class GameScene extends Phaser.Scene {
 
   private renderLog(): void {
     const logs = this.state.logs.slice(-12).reverse();
-    this.logText.setText(logs.map((l) => `· ${l.text}`).join('\n'));
+    const lines = logs.map((l) => `· ${l.text}`);
+    if (this.worldNarrative) lines.unshift(this.worldNarrative);
+    this.logText.setText(lines.join('\n'));
   }
 
   private renderIdle(): void {
@@ -1406,8 +1454,23 @@ export class GameScene extends Phaser.Scene {
           this.renderAll();
         } else {
           const last = next.logs[next.logs.length - 1];
-          this.socialResult = [last?.text ?? ''];
+          const baseLine = last?.text ?? '';
+          this.socialResult = [baseLine];
           this.commit(next, 'socialize', { npcId: npc.id, action: a.key });
+          // P22：在线 NPC 角色台词（只展示，不写入状态；失败静默保留原句）
+          const narrative = this.onlineNarrative();
+          if (narrative === null) { /* 离线模式：沿用规则层原句 */ }
+          const seq = ++this.narrativeSeq;
+          const expectedTurn = next.turn;
+          const expectedNpc = npc.id;
+          void generateDialogueLine(next, npc.id, { title: `${npc.name} · ${a.label}`, body: baseLine }, a.key).then((line) => {
+            if (!line) return;
+            if (seq !== this.narrativeSeq) return;
+            if (!this.state || this.state.turn !== expectedTurn) return;
+            if (this.socialNpcId !== expectedNpc) return;
+            this.socialResult = [line];
+            this.renderAll();
+          });
         }
       }, { width: 270, height: 40, fontSize: FONT_SIZE.sm, disabled, border: a.key === 'provoke' ? COLORS.danger : COLORS.gold, color: a.key === 'provoke' ? HEX.danger : HEX.gold });
       c.add(btn);
@@ -1483,15 +1546,17 @@ export class GameScene extends Phaser.Scene {
     c.add(this.add.rectangle(324, 226, 592, 1, theme.accent, 0.35).setOrigin(0, 0));
     // P16：事件卡文案走叙事层离线渲染（同 seed 同文本，只换说法不改数值）
     const beat = buildBeatFromEvent(this.state, tpl);
-    const rendered = renderBeatOffline(beat, (this.state.seed ?? 1) + this.state.turn * 17 + tpl.id.length);
+    const narrSeed = (this.state.seed ?? 1) + this.state.turn * 17 + tpl.id.length;
+    const rendered = renderBeatOffline(beat, narrSeed);
     // 导演语气标签（仅展示，不影响数值）
     const plan = planBeat(this.state);
     const toneMark = plan.tone === 'breathe' ? ' · 喘息' : plan.tone === 'stir' && plan.forced ? ' · 风起' : '';
-    c.add(this.add.text(324, 96, rendered.title + toneMark, {
+    const titleText = this.add.text(324, 96, rendered.title + toneMark, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.md,
       color: HEX.gold,
-    }));
+    });
+    c.add(titleText);
     // P19：AI 提案来源角标（纯展示，不改变任何数值）
     if (isProposalId(pe.templateId)) {
       const meta = proposalMetaOf(pe.templateId);
@@ -1511,13 +1576,14 @@ export class GameScene extends Phaser.Scene {
     }
     const hasIllu = this.textures.exists(illuKey);
     const textWrap = hasIllu ? 356 : 560;
-    c.add(this.add.text(324, 140, rendered.body, {
+    const bodyText = this.add.text(324, 140, rendered.body, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: HEX.text,
       lineSpacing: 6,
       wordWrap: wrapStyle(textWrap),
-    }));
+    });
+    c.add(bodyText);
     if (plan.foreshadowHints.length > 0) {
       c.add(this.add.text(324, 196, `※ ${plan.foreshadowHints[0]}`, {
         fontFamily: FONT_STACK,
@@ -1528,6 +1594,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     let y = 236;
+    const labelTexts: Phaser.GameObjects.Text[] = [];
     tpl.options.forEach((opt, idx) => {
       const avail = optionAvailable(this.state, opt);
       const accent = optionAccent(opt);
@@ -1539,6 +1606,7 @@ export class GameScene extends Phaser.Scene {
         fontSize: FONT_SIZE.sm,
         color: avail ? HEX.gold : HEX.textDim,
       });
+      labelTexts.push(lbl);
       const hnt = this.add.text(348, y + 32, opt.hint ?? '', {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
@@ -1558,6 +1626,24 @@ export class GameScene extends Phaser.Scene {
       }
       y += 74;
     });
+    // P22：在线叙事润色（仅展示态文本；异步回包校验事件/回合未变、校验失败自动保留离线文本）
+    const narrative = this.onlineNarrative();
+    if (narrative) {
+      const seq = ++this.narrativeSeq;
+      const expectedTurn = this.state.turn;
+      const expectedTpl = pe.templateId;
+      const baseTitle = rendered.title;
+      void renderBeatOnline(beat, narrative, narrSeed).then((online) => {
+        if (seq !== this.narrativeSeq) return;
+        if (!this.state || this.state.turn !== expectedTurn) return;
+        if (this.state.phase !== 'event' || this.state.pendingEvent?.templateId !== expectedTpl) return;
+        if (online.title !== baseTitle) titleText.setText(online.title + toneMark);
+        if (online.body !== rendered.body) bodyText.setText(online.body);
+        online.labels.forEach((lb, i) => {
+          if (labelTexts[i] && lb && lb !== rendered.labels[i]) labelTexts[i].setText(lb);
+        });
+      });
+    }
   }
 
   private renderBreakthroughFlash(): void {

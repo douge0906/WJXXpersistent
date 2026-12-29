@@ -187,6 +187,88 @@ export function validateNpcPlan(
   };
 }
 
+export interface NpcPlanBatchValidated {
+  kind: 'npc_plan_batch';
+  plans: NpcPlanValidated[];
+}
+
+/**
+ * 批量 NPC 计划校验（P22）：一次可提议 1-3 个不同活跃 NPC 的目标；
+ * 每项都复用 validateNpcPlan 的字段/引用/境界校验，拒绝重复 NPC 与越界项。
+ */
+export function validateNpcPlanBatch(
+  raw: unknown,
+  ctx: { state?: GameState; maxPlans?: number; candidateIds?: readonly number[] },
+): ValidationResult<NpcPlanBatchValidated> {
+  const issues: ProposalIssue[] = [];
+  const maxPlans = Math.min(3, Math.max(1, ctx.maxPlans ?? 3));
+  if (!isRecord(raw)) return { ok: false, kind: 'npc_plan', issues: [{ path: '$', message: '批量计划必须是对象' }] };
+  const allowed = ['kind', 'plans'];
+  for (const k of Object.keys(raw)) {
+    if (!allowed.includes(k)) issues.push({ path: k, message: `字段不在白名单内：${k}` });
+  }
+  if (raw.kind !== 'npc_plan_batch' && raw.kind !== 'npc_plan') {
+    issues.push({ path: 'kind', message: 'kind 必须为 npc_plan_batch' });
+  }
+  if (!Array.isArray(raw.plans)) {
+    issues.push({ path: 'plans', message: 'plans 必须是数组' });
+    return { ok: false, kind: 'npc_plan', issues };
+  }
+  if (raw.plans.length < 1 || raw.plans.length > maxPlans) {
+    issues.push({ path: 'plans', message: `plans 数量必须为 1-${maxPlans}` });
+  }
+  const seen = new Set<number>();
+  const plans: NpcPlanValidated[] = [];
+  raw.plans.forEach((item, i) => {
+    if (!isRecord(item)) {
+      issues.push({ path: `plans[${i}]`, message: '计划项必须是对象' });
+      return;
+    }
+    for (const k of Object.keys(item)) {
+      if (!['npcId', 'goal', 'kind', 'priority', 'rationale', 'targetNpcId', 'targetTileId', 'targetFactionId'].includes(k)) {
+        issues.push({ path: `plans[${i}].${k}`, message: `字段不在白名单内：${k}` });
+      }
+    }
+    const npcId = item.npcId;
+    if (typeof npcId !== 'number' || !Number.isInteger(npcId)) {
+      issues.push({ path: `plans[${i}].npcId`, message: 'npcId 必须是整数' });
+      return;
+    }
+    if (seen.has(npcId)) {
+      issues.push({ path: `plans[${i}].npcId`, message: '同一 NPC 不得重复出现' });
+      return;
+    }
+    seen.add(npcId);
+    if (ctx.candidateIds && !ctx.candidateIds.includes(npcId)) {
+      issues.push({ path: `plans[${i}].npcId`, message: 'NPC 不在本次候选列表内' });
+      return;
+    }
+    if (ctx.state) {
+      const npc = ctx.state.npcs.find((n) => n.id === npcId);
+      if (!npc || !npc.alive || !npc.active) {
+        issues.push({ path: `plans[${i}].npcId`, message: 'NPC 不存在、已故或不活跃' });
+        return;
+      }
+    }
+    // 兼容两种输出形态：goal 包装或扁平目标字段
+    let goalRaw: Record<string, unknown>;
+    if (isRecord(item.goal)) {
+      goalRaw = item.goal;
+    } else {
+      const { npcId: _npcId, goal: _goal, ...rest } = item;
+      goalRaw = rest;
+    }
+    const single = validateNpcPlan(goalRaw, { npcId, state: ctx.state });
+    if (!single.ok || !single.value) {
+      issues.push(...single.issues.map((x) => ({ path: `plans[${i}].${x.path}`, message: x.message })));
+      return;
+    }
+    plans.push(single.value);
+  });
+  if (issues.length > 0) return { ok: false, kind: 'npc_plan', issues };
+  return { ok: true, kind: 'npc_plan', issues: [], value: { kind: 'npc_plan_batch', plans } };
+}
+
 export function validateWorldProposal(
   raw: unknown,
   ctx?: { validTemplateIds?: readonly string[]; regionCount?: number },
@@ -301,3 +383,32 @@ export function assertEnvelopeSafety(raw: unknown): boolean {
 
 // 保持链条相关导出被引用（防止 tree-shake 与测试导入失误）
 export { CHAINS, chainProgressKey, chainDoneKey, chainOfTemplate, activeChainTemplateIds };
+
+
+/** P22：在线 NPC 台词校验（≤80 字、无数字/英文/标记，供运行时与 UI 共用） */
+export function validateDialogueText(raw: unknown, maxLen = 80): ValidationResult<{ text: string }> {
+  const issues: ProposalIssue[] = [];
+  if (typeof raw !== 'string') return { ok: false, issues: [{ path: '$', message: '台词必须是字符串' }] };
+  const text = raw.trim();
+  if (text.length === 0 || text.length > maxLen) issues.push({ path: '$', message: `台词必须是 1-${maxLen} 字` });
+  if (hasScriptOrMarkup(text)) issues.push({ path: '$', message: '台词含非法标记' });
+  if (/[0-9０-９]/.test(text)) issues.push({ path: '$', message: '在线台词不得包含数字' });
+  if (/[A-Za-z]{3,}/.test(text)) issues.push({ path: '$', message: '在线台词不得包含英文' });
+  if (issues.length > 0) return { ok: false, issues };
+  return { ok: true, issues: [], value: { text } };
+}
+
+/** P22：世界叙事摘要（编年史/传闻 AI 润色）校验：只换说法，≤120 字无数字/标记 */
+export function validateWorldNarrative(raw: unknown, maxLen = 120): ValidationResult<{ text: string }> {
+  const issues: ProposalIssue[] = [];
+  if (!isRecord(raw)) return { ok: false, issues: [{ path: '$', message: '世界叙事必须是对象' }] };
+  for (const k of Object.keys(raw)) {
+    if (k !== 'text') issues.push({ path: k, message: `字段不在白名单内：${k}` });
+  }
+  const text = typeof raw.text === 'string' ? raw.text.trim() : '';
+  if (text.length === 0 || text.length > maxLen) issues.push({ path: 'text', message: `text 必须是 1-${maxLen} 字` });
+  if (hasScriptOrMarkup(text)) issues.push({ path: 'text', message: '世界叙事含非法标记' });
+  if (/[0-9０-９]/.test(text)) issues.push({ path: 'text', message: '世界叙事不得包含数字' });
+  if (issues.length > 0) return { ok: false, issues };
+  return { ok: true, issues: [], value: { text } };
+}

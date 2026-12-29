@@ -14,8 +14,9 @@ import { playSfx } from './sfx';
 
 /** 绘制背景像素场景：优先用原创修仙仙山云海图 + 夜幕遮罩，缺图时回退旧村镇图/矢量夜空 */
 export function drawNightScene(scene: Phaser.Scene): void {
-  if (scene.textures.exists('xx_bg_mountain')) {
-    const bg = scene.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, 'xx_bg_mountain').setDisplaySize(GAME_WIDTH, GAME_HEIGHT);
+  const heroBg = scene.textures.exists('xx_bg_key_visual') ? 'xx_bg_key_visual' : (scene.textures.exists('xx_bg_mountain') ? 'xx_bg_mountain' : null);
+  if (heroBg) {
+    const bg = scene.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, heroBg).setDisplaySize(GAME_WIDTH, GAME_HEIGHT);
     bg.setOrigin(0.5);
     if (motionEnabled()) {
       scene.tweens.add({ targets: bg, y: GAME_HEIGHT / 2 - 6, duration: 6000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -233,7 +234,7 @@ export class TitleScene extends Phaser.Scene {
     }
 
     if (loadSettings().showSeed) {
-      this.add.text(GAME_WIDTH - 16, GAME_HEIGHT - 14, '构建 v0.21 · 万劫问仙 P21', {
+      this.add.text(GAME_WIDTH - 16, GAME_HEIGHT - 14, '构建 v0.22 · 万劫问仙 P22', {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
         color: HEX.textDim,

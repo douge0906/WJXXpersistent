@@ -169,7 +169,7 @@ export async function renderDialogueOnline(
       `请用该 NPC 口吻说一句不超过 ${NARRATOR_LIMITS.DIALOGUE} 字的中文台词，不加表情/英文/数字。`,
     ].join('\n');
     const raw = await Promise.race([
-      provider.render({ system: '你是修仙世界的 NPC 扮演助手，只返回纯文本台词。', user, maxTokens: 120 }),
+      provider.render({ system: '你是修仙世界的 NPC 扮演助手。只返回 JSON：{"text":"台词"}。', user, maxTokens: 120 }),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
     ]);
     let text: unknown = raw;

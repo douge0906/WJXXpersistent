@@ -387,3 +387,18 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] 300 局 balanced 确定性模拟 `balanceOk=true`（筑基 73% / 结丹 36% / 元婴 17% / 化神 6%）
 - [x] `npm run typecheck`、`npx vitest run`（25 文件 / 316 项全绿）、`npm run build`、`e2e:all`（8/8）全绿
 - [x] 提交并打 tag `p21`
+
+---
+
+## P22 · AI 全面融入：批量 NPC 计划、在线叙事与世界异象缘由（已完成）
+
+**目标**：让 NPC、事件、世界三端更深度融入 AI：单次调用批量规划 1–3 位 NPC 目标；事件卡与社交对话接入在线叙事（只展示、校验失败回落）；世界异象带 AI 缘由进入世界志与编年史；保持账本可回放。
+
+**验收（P22）**：
+- [x] `validateNpcPlanBatch` / `proposeNpcPlanBatch` / `applyNpcPlanBatch` 单次 1–3 位活跃 NPC、去重/越界/非候选/未知字段均拒绝，任一非法整批放弃
+- [x] `aiPulseApply` 返回 `applyNpcPlanBatch` 命令，账本重放与直接应用状态指纹一致
+- [x] `generateDialogueLine` / `generateWorldNarrative` 只展示不改状态，数字/英文/标记/超长被拒并回落 null
+- [x] `GameScene` 事件卡在线旁白、社交面板在线台词、世界编年史润色接入（过期回包丢弃）
+- [x] `WorldEventState.reason` 与 `AgentGoal.rationale` 入 Codex 展示
+- [x] `npx vitest run` 26 文件 / 330 项全绿；`npm run build` 成功；`e2e:all` 8/8；平衡模拟 `balanceOk=true`
+- [x] 提交并打 tag `p22`

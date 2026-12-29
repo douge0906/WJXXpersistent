@@ -430,6 +430,8 @@ export interface WorldEventState {
   scope: { tileId?: number; factionId?: string; regionId?: number };
   severity: Severity;
   announced: boolean;
+  /** P22：AI 世界提案给出的缘由（≤40字，仅展示/编年史用，不带数值效果） */
+  reason?: string;
 }
 
 /** 编年史条目 */
@@ -516,6 +518,8 @@ export interface AgentGoal {
   createdTurn: number;
   deadlineTurn: number;
   steps: AgentPlanStep[];
+  /** P22：AI 提出该目标时的简短缘由（仅展示，≤40 字） */
+  rationale?: string;
 }
 
 export interface AgentMemory {

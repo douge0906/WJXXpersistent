@@ -4,7 +4,7 @@
 import { loadSettings } from '../core/save';
 import type { AgentGoal, AgentGoalKind, GameSettings, GameState } from '../core/types';
 import { budgetSummary, checkBudget, recordBudgetCall, type BudgetLimits } from './budget';
-import { buildEventPrompt, buildNpcPlanPrompt, buildWorldPrompt } from './prompts';
+import { buildEventPrompt, buildNpcPlanPrompt, buildNpcPlanBatchPrompt, buildWorldPrompt, buildDialoguePrompt, buildWorldNarrativePrompt } from './prompts';
 import { createProvider, generateWithTimeout, sanitizeEndpoint, type AIProvider, type ProviderKind } from './providers';
 import { registerProposal, pruneProposals, type ProposalIssue } from './proposal';
 import { applyWorldProposal } from '../core/world-sim';
@@ -12,7 +12,11 @@ import { applyNpcGoal, chooseGoalRule } from '../core/agent';
 import {
   validateEnvelope,
   validateNpcPlan,
+  validateNpcPlanBatch,
   validateWorldProposal,
+  validateDialogueText,
+  validateWorldNarrative,
+  type NpcPlanBatchValidated,
   type NpcPlanValidated,
   type ValidationResult,
   type WorldProposalValidated,
@@ -138,6 +142,142 @@ export async function proposeNpcPlan(
   return { status: 'ok', value: res.value };
 }
 
+/** 批量提议 1-3 个不同活跃 NPC 的下一步目标（单次调用、逐项校验，不直接改状态） */
+export async function proposeNpcPlanBatch(
+  state: GameState,
+  deps: RuntimeDeps = {},
+  candidateIds?: readonly number[],
+  maxPlans = 3,
+): Promise<RuntimeOutcome<NpcPlanBatchValidated>> {
+  const active = (state.npcs ?? []).filter((n) => n.alive && n.active);
+  const pool = candidateIds && candidateIds.length > 0
+    ? active.filter((n) => candidateIds.includes(n.id))
+    : active;
+  if (pool.length === 0) return { status: 'fallback', reason: '无活跃 NPC' };
+  const provider = providerFor(deps, state);
+  const gate = canCall(provider, state.turn, deps);
+  if (!gate.ok) return { status: 'fallback', reason: gate.reason };
+  // 确定性挑选待规划 NPC：优先目标到期/无目标者，最多 maxPlans 位
+  const picked = [...pool]
+    .sort((a, b) => {
+      const aDue = !a.goals || a.goals.length === 0 || (a.goals[0]?.deadlineTurn ?? 0) <= state.turn + 2 ? 0 : 1;
+      const bDue = !b.goals || b.goals.length === 0 || (b.goals[0]?.deadlineTurn ?? 0) <= state.turn + 2 ? 0 : 1;
+      if (aDue !== bDue) return aDue - bDue;
+      return hash01Local(state.seed, state.turn, a.id) - hash01Local(state.seed, state.turn, b.id);
+    })
+    .slice(0, Math.min(3, Math.max(1, maxPlans)));
+  const prompt = buildNpcPlanBatchPrompt({
+    npcs: picked.map((n) => ({
+      id: n.id,
+      name: n.name,
+      role: n.role,
+      trait: n.trait,
+      factionName: state.factions?.find((f) => f.id === n.factionId)?.name,
+      realmId: n.realmId,
+      locationName: state.world?.[n.locationId]?.name,
+      memories: (n.agentMemories ?? []).slice(-3).map((m) => m.text),
+      goals: (n.goals ?? []).slice(0, 3).map((g) => g.kind),
+      trust: n.trust,
+    })),
+    worldSummary: (state.worldEvents ?? [])
+      .filter((e) => e.endsTurn === null || e.endsTurn > state.turn)
+      .map((e) => e.title)
+      .slice(0, 3)
+      .join('、') || '四方暂无大异象',
+  });
+  const raw = await generateWithTimeout(provider, { ...prompt, maxTokens: 520 }, deps.timeoutMs ?? 8000);
+  if (raw === null || raw === undefined) return { status: 'fallback', reason: '请求失败或超时' };
+  afterCall(deps, state.turn);
+  const res = validateNpcPlanBatch(raw, { state, candidateIds: picked.map((n) => n.id), maxPlans: picked.length });
+  if (!res.ok || !res.value) return { status: 'fallback', reason: '校验未通过', issues: res.issues };
+  return { status: 'ok', value: res.value };
+}
+
+/** 批量写入校验后的 NPC 目标（逐项再经 applyNpcPlan 二次复核；任一失败则整批放弃） */
+export function applyNpcPlanBatch(state: GameState, batch: NpcPlanBatchValidated): { applied: number } | null {
+  if (!batch || !Array.isArray(batch.plans) || batch.plans.length === 0) return null;
+  // 先整批复核，任何一项不合法都不写入，避免部分落账
+  const seen = new Set<number>();
+  for (const plan of batch.plans) {
+    if (seen.has(plan.npcId)) return null;
+    seen.add(plan.npcId);
+    const npc = state.npcs.find((n) => n.id === plan.npcId);
+    if (!npc || !npc.alive || !npc.active) return null;
+    const check = validateNpcPlan(
+      {
+        kind: plan.goal.kind,
+        priority: plan.goal.priority,
+        rationale: plan.goal.rationale,
+        ...(plan.goal.targetNpcId !== undefined ? { targetNpcId: plan.goal.targetNpcId } : {}),
+        ...(plan.goal.targetTileId !== undefined ? { targetTileId: plan.goal.targetTileId } : {}),
+        ...(plan.goal.targetFactionId !== undefined ? { targetFactionId: plan.goal.targetFactionId } : {}),
+      },
+      { npcId: plan.npcId, state },
+    );
+    if (!check.ok) return null;
+  }
+  let applied = 0;
+  for (const plan of batch.plans) {
+    const goal = applyNpcPlan(state, plan);
+    if (!goal) return null;
+    applied += 1;
+  }
+  return { applied };
+}
+
+/** P22：在线对话台词（只展示，不改数值/状态；失败或校验不通过回落 null 交由离线模板） */
+export async function generateDialogueLine(
+  state: GameState,
+  npcId: number,
+  scene: { title: string; body: string },
+  action: string | undefined,
+  deps: RuntimeDeps = {},
+): Promise<string | null> {
+  const npc = state.npcs.find((n) => n.id === npcId);
+  if (!npc) return null;
+  const provider = providerFor(deps, state);
+  const gate = canCall(provider, state.turn, deps);
+  if (!gate.ok) return null;
+  const prompt = buildDialoguePrompt({
+    npc: {
+      id: npc.id, name: npc.name, role: npc.role, trait: npc.trait,
+      factionName: state.factions?.find((f) => f.id === npc.factionId)?.name,
+      trust: npc.trust, grudge: npc.grudge,
+    },
+    sceneTitle: scene.title,
+    sceneBody: scene.body,
+    memories: (npc.memories ?? []).slice(-5).map((m) => m.text),
+    action,
+  });
+  const raw = await generateWithTimeout(provider, { ...prompt, maxTokens: 180 }, deps.timeoutMs ?? 8000);
+  if (raw === null || raw === undefined) return null;
+  afterCall(deps, state.turn);
+  let text: unknown = raw;
+  if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    text = obj.text ?? obj.line ?? obj.body ?? null;
+  }
+  const checked = validateDialogueText(text);
+  return checked.ok && checked.value ? checked.value.text : null;
+}
+
+/** P22：在线世界叙事润色（只写展示态/编年史文本，不触碰数值；失败返回 null 回落原文） */
+export async function generateWorldNarrative(
+  state: GameState,
+  entry: { kind: string; title: string; text: string; reason?: string },
+  deps: RuntimeDeps = {},
+): Promise<string | null> {
+  const provider = providerFor(deps, state);
+  const gate = canCall(provider, state.turn, deps);
+  if (!gate.ok) return null;
+  const prompt = buildWorldNarrativePrompt({ ...entry, turn: state.turn });
+  const raw = await generateWithTimeout(provider, { ...prompt, maxTokens: 200 }, deps.timeoutMs ?? 8000);
+  if (raw === null || raw === undefined) return null;
+  afterCall(deps, state.turn);
+  const checked = validateWorldNarrative(raw);
+  return checked.ok && checked.value ? checked.value.text : null;
+}
+
 /** 提议一次世界异象（只从现有模板白名单选择，不携带数值效果） */
 export async function proposeWorld(state: GameState, deps: RuntimeDeps = {}): Promise<RuntimeOutcome<WorldProposalValidated>> {
   const provider = providerFor(deps, state);
@@ -183,6 +323,7 @@ export function applyNpcPlan(state: GameState, plan: NpcPlanValidated): AgentGoa
   return applyNpcGoal(state, plan.npcId, {
     kind: check.value.goal.kind as AgentGoalKind,
     priority: check.value.goal.priority,
+    ...(check.value.goal.rationale ? { rationale: check.value.goal.rationale } : {}),
     ...(check.value.goal.targetNpcId !== undefined ? { targetNpcId: check.value.goal.targetNpcId } : {}),
     ...(check.value.goal.targetTileId !== undefined ? { targetTileId: check.value.goal.targetTileId } : {}),
     ...(check.value.goal.targetFactionId !== undefined ? { targetFactionId: check.value.goal.targetFactionId } : {}),
@@ -212,11 +353,10 @@ export async function aiPulse(state: GameState, deps: RuntimeDeps = {}): Promise
   if (kind === 'world') {
     return { kind, outcome: await proposeWorld(state, deps) };
   }
-  // npc_plan：选一个确定性的活跃 NPC（其目标到期或不存在时更合适）
+  // npc_plan：一次批量规划至多 3 位不同活跃 NPC（P22），失败回落单 NPC 规则/提案路径
   const candidates = (state.npcs ?? []).filter((n) => n.alive && n.active);
   if (candidates.length === 0) return { kind, outcome: { status: 'fallback', reason: '无活跃 NPC' } };
-  const pick = candidates[Math.floor(hash01Local(state.seed, state.turn, candidates.length) * candidates.length)];
-  return { kind, outcome: await proposeNpcPlan(state, pick.id, deps) };
+  return { kind, outcome: await proposeNpcPlanBatch(state, deps) };
 }
 
 /** 小工具：避免跨模块循环引用，复用同一 hash01 算法 */
@@ -242,10 +382,22 @@ export function aiBudgetSummary(state: GameState, deps: RuntimeDeps = {}): strin
 }
 
 function clonePlain<T>(v: T): T {
+  let out: T;
   if (typeof structuredClone === 'function') {
-    try { return structuredClone(v); } catch { /* fall through */ }
+    try { out = structuredClone(v); } catch { out = JSON.parse(JSON.stringify(v)) as T; }
+  } else {
+    out = JSON.parse(JSON.stringify(v)) as T;
   }
-  return JSON.parse(JSON.stringify(v)) as T;
+  // 与回放 cloneForReplayCommand 对齐：goals 缺省为 []，避免账本重放指纹不一致
+  const anyOut = out as unknown as GameState;
+  if (Array.isArray(anyOut?.npcs)) {
+    for (const n of anyOut.npcs) {
+      if (!Array.isArray(n.goals)) n.goals = [];
+      if (!Array.isArray(n.memories)) n.memories = [];
+      if (!Array.isArray(n.agentMemories)) n.agentMemories = [];
+    }
+  }
+  return out;
 }
 
 export interface AiPulseResult {
@@ -253,7 +405,7 @@ export interface AiPulseResult {
   outcome: RuntimeOutcome<unknown>;
   /** 需要由 UI/账本 commit 的新状态；null 表示本次没有状态变化（例如仅登记事件模板） */
   next?: GameState;
-  command?: { type: 'applyNpcPlan' | 'applyWorldProposal'; arg: Record<string, unknown> };
+  command?: { type: 'applyNpcPlan' | 'applyNpcPlanBatch' | 'applyWorldProposal'; arg: Record<string, unknown> };
 }
 
 /**
@@ -269,7 +421,33 @@ export async function aiPulseApply(state: GameState, deps: RuntimeDeps = {}): Pr
     return { kind, outcome };
   }
   if (kind === 'npc_plan') {
-    const plan = outcome.value as NpcPlanValidated;
+    const value = outcome.value as NpcPlanValidated | NpcPlanBatchValidated;
+    // P22：批量计划（单次调用生成至多 3 个），兼容旧单计划形态
+    if ('plans' in value && Array.isArray(value.plans)) {
+      const next = clonePlain(state);
+      const applied = applyNpcPlanBatch(next, value);
+      if (!applied) return { kind, outcome: { status: 'fallback', reason: 'NPC 批量计划应用失败' } };
+      return {
+        kind, outcome, next,
+        command: {
+          type: 'applyNpcPlanBatch',
+          arg: {
+            plans: value.plans.map((p) => ({
+              npcId: p.npcId,
+              goal: {
+                kind: p.goal.kind,
+                priority: p.goal.priority,
+                rationale: p.goal.rationale,
+                ...(p.goal.targetNpcId !== undefined ? { targetNpcId: p.goal.targetNpcId } : {}),
+                ...(p.goal.targetTileId !== undefined ? { targetTileId: p.goal.targetTileId } : {}),
+                ...(p.goal.targetFactionId !== undefined ? { targetFactionId: p.goal.targetFactionId } : {}),
+              },
+            })),
+          },
+        },
+      };
+    }
+    const plan = value as NpcPlanValidated;
     const next = clonePlain(state);
     const goal = applyNpcPlan(next, plan);
     if (!goal) return { kind, outcome: { status: 'fallback', reason: 'NPC 计划应用失败' } };

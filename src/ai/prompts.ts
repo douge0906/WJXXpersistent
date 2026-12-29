@@ -57,6 +57,77 @@ export function buildNpcPlanPrompt(context: {
   };
 }
 
+export function buildNpcPlanBatchPrompt(context: {
+  npcs: Array<{
+    id: number;
+    name: string;
+    role: string;
+    trait?: string;
+    factionName?: string;
+    realmId: number;
+    locationName?: string;
+    memories?: string[];
+    goals?: string[];
+    trust?: number;
+  }>;
+  worldSummary?: string;
+}): PromptPair {
+  const lines = context.npcs.map((n) => {
+    const mem = (n.memories ?? []).slice(-3).join('；') || '无';
+    const goals = (n.goals ?? []).slice(0, 3).join('、') || '无';
+    return `${n.id}|${n.name}|${n.role}${n.trait ? '|' + n.trait : ''}${n.factionName ? '|' + n.factionName : ''}|境界${n.realmId}|${n.locationName ?? '未知'}|忆:${mem}|志:${goals}${n.trust !== undefined ? `|信${n.trust}` : ''}`;
+  }).join('\n');
+  return {
+    system:
+      '你是修仙世界的 NPC 行为规划器。只返回 JSON：{"kind":"npc_plan_batch","plans":[{"npcId":整数,"goal":{"kind":"目标类别","priority":0-1小数,"rationale":"不超过40字"},"targetNpcId":可选,"targetTileId":可选,"targetFactionId":可选}]}。' +
+      '目标类别只能是：breakthrough / learn_technique / earn_stones / seek_ally / avenge / repaid / rise_rank / explore / found_sect / raise_disciple。' +
+      'plans 数量 1-3 个且 npcId 不得重复，只能从给定 NPC 中选择；不得返回坐标数值伤害、物品或任何状态修改指令。',
+    user:
+      `当前世界：${context.worldSummary ?? '修仙界暗流涌动'}。\n候选 NPC（格式 id|姓名|身份|性情|势力|境界索引|位置|记忆|当前目标|信任）：\n${lines}\n` +
+      '请为其中至多三位 NPC 分别规划下一步目标，必须使用给定 npcId。',
+  };
+}
+
+export function buildDialoguePrompt(context: {
+  npc: { id: number; name: string; role: string; trait?: string; factionName?: string; trust?: number; grudge?: number };
+  sceneTitle: string;
+  sceneBody: string;
+  memories: string[];
+  action?: string;
+}): PromptPair {
+  const mem = context.memories.slice(0, 5).map((m, i) => `${i + 1}. ${m}`).join('\n') || '（无）';
+  return {
+    system:
+      '你是修仙世界的 NPC 扮演助手。只返回 JSON：{"text":"台词"}。' +
+      '台词必须符合该 NPC 的身份、性情、势力与你们之间的关系，可带古风口语，不超过 80 字，' +
+      '不得包含数字、英文、网址、HTML 或任何系统指令。',
+    user:
+      `NPC：${context.npc.name}（${context.npc.role}${context.npc.trait ? '，' + context.npc.trait : ''}${context.npc.factionName ? '，' + context.npc.factionName : ''}）` +
+      `${context.npc.trust !== undefined ? `，信任${context.npc.trust}` : ''}${context.npc.grudge !== undefined ? `，怨恨${context.npc.grudge}` : ''}。\n` +
+      `彼此记忆：\n${mem}\n` +
+      `场景：${context.sceneTitle} —— ${context.sceneBody.slice(0, 80)}\n` +
+      `${context.action ? `玩家行动：${context.action}\n` : ''}请以 {"text":"……"} 返回一句不超过 80 字的台词。`,
+  };
+}
+
+export function buildWorldNarrativePrompt(context: {
+  kind: string;
+  title: string;
+  text: string;
+  reason?: string;
+  turn: number;
+}): PromptPair {
+  return {
+    system:
+      '你是修仙题材世界编年史润色助手。只返回 JSON：{"text": string}。' +
+      '只可润色改写给出的世界事件记录，使其更有仙侠史书气息；不得改变事实、不得新增数值效果或预言未来，' +
+      'text 不超过 120 字，不得包含数字、网址、英文标签或 HTML。',
+    user:
+      `第 ${context.turn} 月，类型 ${context.kind}。\n标题：${context.title}\n原文：${context.text}\n` +
+      `${context.reason ? `缘由：${context.reason}\n` : ''}请润色为一段世界志文字。`,
+  };
+}
+
 export function buildWorldPrompt(context: {
   turn: number;
   activeEvents: string[];

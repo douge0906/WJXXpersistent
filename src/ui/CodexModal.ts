@@ -83,7 +83,7 @@ export function openCodexModal(scene: Phaser.Scene, state: GameState, initial: C
     // 激活的世界大事件摘要
     const actives = activeWorldEvents(state);
     const activeLine = actives.length > 0
-      ? `当前异象：${actives.slice(0, 3).map((e) => e.title).join(' · ')}`
+      ? `当前异象：${actives.slice(0, 3).map((e) => `${e.title}${e.reason ? `（${e.reason}）` : ''}`).join(' · ')}`
       : '当前四方平静，未有大异象。';
     c.add(scene.add.text(px + 24, py + 88, activeLine, {
       fontFamily: FONT_STACK,
@@ -211,7 +211,7 @@ export function openCodexModal(scene: Phaser.Scene, state: GameState, initial: C
           const goal = (n.goals ?? []).find((g) => g.progress < 100);
           const mem = latestPlayerMemory(n) ?? (n.agentMemories ?? []).slice(-1)[0]?.text;
           const parts = [`${n.name}·${n.role}`, `境界 ${n.realmId}`, `位置 ${n.locationId}`, `对你${opinionLabel(opinionOf(state, n.id))}`];
-          if (goal) parts.push(`目标 ${goal.kind}`);
+          if (goal) parts.push(`目标 ${goal.kind}${goal.rationale ? `（${goal.rationale}）` : ''}`);
           if (mem) parts.push(`近忆 ${mem.slice(0, 18)}`);
           return parts.join(' | ');
         }).join('\n');

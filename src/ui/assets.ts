@@ -31,6 +31,7 @@ export const PIXEL_ASSETS: PixelAssetDef[] = [
   { key: 'px_panel_dialog', file: 'ui/panel_dialog_nineslice_320x180.png' },
   { key: 'px_panel_inventory', file: 'ui/panel_inventory_120x172.png' },
   // ── P21 原创修仙像素美术（gen_xianxia_art.py 生成） ──
+  { key: 'xx_bg_key_visual', file: 'xianxia/bg_key_visual.png' },
   { key: 'xx_bg_mountain', file: 'xianxia/bg_xian_mountain.png' },
   { key: 'xx_bg_sect', file: 'xianxia/bg_sect_gate.png' },
   { key: 'xx_bg_combat', file: 'xianxia/bg_combat_peak.png' },

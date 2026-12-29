@@ -4,7 +4,7 @@
 // 只要内核确定性成立，重放账本必须逐帧得到与当时完全一致的状态指纹。
 // 本模块纯函数、不触碰随机源（不读 Math.random / Date.now / 调色板），可在浏览器与 Node 运行。
 import { makeDraft, startGame } from './engine';
-import { validateNpcPlan, validateWorldProposal, WORLD_EVENT_IDS } from '../ai/validator';
+import { validateNpcPlan, validateNpcPlanBatch, validateWorldProposal, WORLD_EVENT_IDS } from '../ai/validator';
 import { applyNpcGoal } from './agent';
 import { applyWorldProposal } from './world-sim';
 import type { CharacterDraft, GameState, MetaProgress } from './types';
@@ -74,6 +74,7 @@ export const REPLAY_COMMAND_TYPES = [
   'dismissBreakthroughFlash',
   'reincarnate',
   'applyNpcPlan',
+  'applyNpcPlanBatch',
   'applyWorldProposal',
 ] as const;
 
@@ -322,6 +323,7 @@ export function applyReplayCommand(state: GameState, type: string, arg: ReplayAr
     case 'dismissBreakthroughFlash': return dismissFlashSafe(state);
     case 'reincarnate': return reincarnateSafe(state, a as ReincarnationAllocation);
     case 'applyNpcPlan': return applyNpcPlanSafe(state, a);
+    case 'applyNpcPlanBatch': return applyNpcPlanBatchSafe(state, a);
     case 'applyWorldProposal': return applyWorldProposalSafe(state, a);
     default: return null;
   }
@@ -421,8 +423,46 @@ function applyNpcPlanSafe(state: GameState, a: Record<string, unknown>): GameSta
   );
   if (!res.ok || !res.value) return null;
   const next = cloneForReplayCommand(state);
-  const goalOut = applyNpcGoal(next, npcId, res.value.goal);
+  const goalOut = applyNpcGoal(next, npcId, {
+    ...res.value.goal,
+    ...(res.value.goal.rationale ? { rationale: res.value.goal.rationale } : {}),
+  });
   return goalOut ? next : null;
+}
+function applyNpcPlanBatchSafe(state: GameState, a: Record<string, unknown>): GameState | null {
+  const rawPlans = a.plans;
+  if (!Array.isArray(rawPlans) || rawPlans.length === 0) return null;
+  const normalized = rawPlans.map((item) => {
+    const p = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+    const goal = p.goal && typeof p.goal === 'object' ? (p.goal as Record<string, unknown>) : {};
+    const priority = Number(goal.priority);
+    return {
+      npcId: p.npcId,
+      goal: {
+        kind: goal.kind,
+        priority: Number.isFinite(priority) ? Math.max(0, Math.min(1, priority)) : NaN,
+        rationale: typeof goal.rationale === 'string' ? goal.rationale.slice(0, 40) : 'ai',
+        ...(goal.targetNpcId !== undefined ? { targetNpcId: goal.targetNpcId } : {}),
+        ...(goal.targetTileId !== undefined ? { targetTileId: goal.targetTileId } : {}),
+        ...(goal.targetFactionId !== undefined ? { targetFactionId: goal.targetFactionId } : {}),
+      },
+    };
+  });
+  const res = validateNpcPlanBatch({ kind: 'npc_plan_batch', plans: normalized }, { state, maxPlans: 3 });
+  if (!res.ok || !res.value) return null;
+  const next = cloneForReplayCommand(state);
+  for (const plan of res.value.plans) {
+    const goalOut = applyNpcGoal(next, plan.npcId, {
+      kind: plan.goal.kind,
+      priority: plan.goal.priority,
+      ...(plan.goal.rationale ? { rationale: plan.goal.rationale } : {}),
+      ...(plan.goal.targetNpcId !== undefined ? { targetNpcId: plan.goal.targetNpcId } : {}),
+      ...(plan.goal.targetTileId !== undefined ? { targetTileId: plan.goal.targetTileId } : {}),
+      ...(plan.goal.targetFactionId !== undefined ? { targetFactionId: plan.goal.targetFactionId } : {}),
+    });
+    if (!goalOut) return null;
+  }
+  return next;
 }
 function applyWorldProposalSafe(state: GameState, a: Record<string, unknown>): GameState | null {
   const res = validateWorldProposal(

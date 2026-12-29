@@ -186,6 +186,7 @@ export function spawnWorldEvent(
   state: GameState,
   templateId: string,
   scope: WorldEventState['scope'] = {},
+  reason?: string,
 ): WorldEventState | null {
   const tpl = WORLD_EVENT_BY_ID[templateId];
   if (!tpl) return null;
@@ -203,6 +204,7 @@ export function spawnWorldEvent(
     scope,
     severity: tpl.severity,
     announced: true,
+    ...(reason ? { reason: reason.slice(0, 40) } : {}),
   };
   state.worldEvents.push(ev);
   if (state.worldEvents.length > 30) state.worldEvents.splice(0, state.worldEvents.length - 30);
@@ -210,12 +212,12 @@ export function spawnWorldEvent(
     scope: { ...scope, world: scope.tileId === undefined && scope.factionId === undefined && scope.regionId === undefined ? true : undefined },
     kind: 'event',
     title: tpl.title,
-    text: tpl.text,
+    text: reason ? `${tpl.text}（缘由：${reason.slice(0, 40)}）` : tpl.text,
     importance: tpl.severity === 'storm' ? 3 : 2,
   });
   pushRumor(state, {
     topic: 'event',
-    text: tpl.text.slice(0, 58),
+    text: reason ? `${tpl.text.slice(0, 48)}（${reason.slice(0, 10)}）`.slice(0, 58) : tpl.text.slice(0, 58),
     truth: 70,
     aboutTileId: scope.tileId,
     aboutFactionId: scope.factionId,
@@ -357,12 +359,8 @@ export function applyWorldProposal(
   if (!tpl) return null;
   const scope: WorldEventState['scope'] = {};
   if (prop.regionId !== undefined) scope.regionId = prop.regionId;
-  const ev = spawnWorldEvent(state, prop.templateId, scope);
+  const ev = spawnWorldEvent(state, prop.templateId, scope, prop.reason);
   if (!ev) return null;
-  if (state.chronicle && state.chronicle.length > 0) {
-    const last = state.chronicle[state.chronicle.length - 1];
-    if (last.title === ev.title) last.text += `（缘由：${prop.reason}）`;
-  }
   return ev;
 }
 

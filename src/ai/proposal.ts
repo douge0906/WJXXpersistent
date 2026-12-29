@@ -286,6 +286,76 @@ export function validateProposal(raw: unknown): ProposalResult {
 /** 已校验提案池（模块级，纯数据；只允许经 registerProposal 写入） */
 const pool: EventTemplate[] = [];
 
+export interface ProposalMeta {
+  source: 'local' | 'ai';
+  createdTurn: number;
+}
+
+const metaById = new Map<string, ProposalMeta>();
+const rawById = new Map<string, unknown>();
+export const PROPOSAL_STORAGE_KEY = 'wanjie-ai-proposals-v1';
+
+function poolStorage(): Storage | null {
+  try {
+    if (typeof localStorage !== 'undefined') return localStorage;
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+/** 把当前提案池（含来源 meta 与原始模板）持久化到 localStorage；不触碰 GameState */
+export function saveProposalsToStorage(): void {
+  const st = poolStorage();
+  if (!st) return;
+  try {
+    const items = pool.map((t) => ({ raw: rawById.get(t.id) ?? t, meta: metaById.get(t.id) ?? { source: 'local', createdTurn: 0 } }));
+    st.setItem(PROPOSAL_STORAGE_KEY, JSON.stringify(items));
+  } catch {
+    /* ignore */
+  }
+}
+
+/** 读取持久化提案池并对每条重新过白名单校验；失败条目直接丢弃 */
+export function loadProposalsFromStorage(): number {
+  const st = poolStorage();
+  if (!st) return 0;
+  let items: unknown;
+  try {
+    const raw = st.getItem(PROPOSAL_STORAGE_KEY);
+    if (!raw) return 0;
+    items = JSON.parse(raw);
+  } catch {
+    return 0;
+  }
+  if (!Array.isArray(items)) return 0;
+  let added = 0;
+  for (const item of items) {
+    if (!isRecord(item)) continue;
+    const res = validateProposal(item.raw);
+    if (!res.ok) continue;
+    const t = res.template;
+    const existing = pool.findIndex((p) => p.id === t.id);
+    if (existing >= 0) pool[existing] = t;
+    else { pool.push(t); added += 1; }
+    rawById.set(t.id, item.raw);
+    const meta = isRecord(item.meta) ? item.meta : {};
+    metaById.set(t.id, {
+      source: meta.source === 'ai' ? 'ai' : 'local',
+      createdTurn: typeof meta.createdTurn === 'number' && Number.isFinite(meta.createdTurn) ? meta.createdTurn : 0,
+    });
+  }
+  return added;
+}
+
+/** 清空并从存储重载（供回放会话保证提案池一致） */
+export function hydrateProposals(): number {
+  pool.length = 0;
+  metaById.clear();
+  rawById.clear();
+  return loadProposalsFromStorage();
+}
+
 /** 按 id 查找已登记的提案（供引擎与界面在事件结算时回查） */
 export function findProposal(id: string): EventTemplate | undefined {
   return pool.find((p) => p.id === id);
@@ -298,18 +368,49 @@ export interface RegisterOutcome {
 }
 
 /** 校验并登记一条提案；失败不改池、不改游戏状态 */
-export function registerProposal(raw: unknown): RegisterOutcome {
+export function registerProposal(raw: unknown, opts?: Partial<ProposalMeta>): RegisterOutcome {
   const res = validateProposal(raw);
   if (!res.ok) return { accepted: false, issues: res.issues };
   const t = res.template;
   const existing = pool.findIndex((p) => p.id === t.id);
   if (existing >= 0) pool[existing] = t;
   else pool.push(t);
+  metaById.set(t.id, {
+    source: opts?.source ?? 'local',
+    createdTurn: typeof opts?.createdTurn === 'number' ? opts.createdTurn : 0,
+  });
+  rawById.set(t.id, raw);
+  saveProposalsToStorage();
   return { accepted: true, templateId: t.id };
+}
+
+/** 读取提案登记来源（不暴露给顶层白名单字段，避免 AI 输出污染） */
+export function proposalMetaOf(id: string): ProposalMeta | undefined {
+  return metaById.get(id);
+}
+
+/** 清理过期提案（按创建回合 + ttl 判定）；返回被清除的 id */
+export function pruneProposals(turn: number, ttl = 60): string[] {
+  const removed: string[] = [];
+  for (let i = pool.length - 1; i >= 0; i--) {
+    const m = metaById.get(pool[i].id);
+    if (m && turn - m.createdTurn > ttl) {
+      removed.push(pool[i].id);
+      metaById.delete(pool[i].id);
+      rawById.delete(pool[i].id);
+      pool.splice(i, 1);
+    }
+  }
+  if (removed.length > 0) saveProposalsToStorage();
+  return removed;
 }
 
 export function clearProposals(): void {
   pool.length = 0;
+  metaById.clear();
+  rawById.clear();
+  const st = poolStorage();
+  try { st?.removeItem(PROPOSAL_STORAGE_KEY); } catch { /* ignore */ }
 }
 
 export function registeredProposals(): EventTemplate[] {
@@ -319,6 +420,17 @@ export function registeredProposals(): EventTemplate[] {
 /** 引擎取提案池用：返回浅拷贝，避免外部改写 */
 export function proposalCandidates(): EventTemplate[] {
   return [...pool];
+}
+
+/** 按提案类别取候选（目前仅事件类提案进入引擎池，其余类别保留接口给后续 P20+） */
+export function proposalCandidatesFor(kind: 'event' | 'npc_plan' | 'world' | 'narrative'): EventTemplate[] {
+  if (kind === 'event') return [...pool];
+  return [];
+}
+
+/** 校验一条事件模板（与 validateProposal 同义、供外部语义清晰调用） */
+export function validateEventTemplate(raw: unknown): ProposalResult {
+  return validateProposal(raw);
 }
 
 /** 工具函数：供调试与测试判断某 id 是否是提案 */

@@ -4,6 +4,9 @@
 // 只要内核确定性成立，重放账本必须逐帧得到与当时完全一致的状态指纹。
 // 本模块纯函数、不触碰随机源（不读 Math.random / Date.now / 调色板），可在浏览器与 Node 运行。
 import { makeDraft, startGame } from './engine';
+import { validateNpcPlan, validateWorldProposal, WORLD_EVENT_IDS } from '../ai/validator';
+import { applyNpcGoal } from './agent';
+import { applyWorldProposal } from './world-sim';
 import type { CharacterDraft, GameState, MetaProgress } from './types';
 import type { CombatAction } from './combat';
 import type { TurnAction } from './engine';
@@ -70,6 +73,8 @@ export const REPLAY_COMMAND_TYPES = [
   'dismissResolution',
   'dismissBreakthroughFlash',
   'reincarnate',
+  'applyNpcPlan',
+  'applyWorldProposal',
 ] as const;
 
 export type ReplayCommandType = (typeof REPLAY_COMMAND_TYPES)[number];
@@ -316,6 +321,8 @@ export function applyReplayCommand(state: GameState, type: string, arg: ReplayAr
     case 'dismissResolution': return dismissResolutionSafe(state);
     case 'dismissBreakthroughFlash': return dismissFlashSafe(state);
     case 'reincarnate': return reincarnateSafe(state, a as ReincarnationAllocation);
+    case 'applyNpcPlan': return applyNpcPlanSafe(state, a);
+    case 'applyWorldProposal': return applyWorldProposalSafe(state, a);
     default: return null;
   }
 }
@@ -393,6 +400,59 @@ function dismissResolutionSafe(state: GameState): GameState | null { return dism
 function dismissFlashSafe(state: GameState): GameState | null { return dismissBreakthroughFlash(state); }
 function reincarnateSafe(state: GameState, allocation: ReincarnationAllocation): GameState | null {
   return reincarnate(state, allocation);
+}
+function applyNpcPlanSafe(state: GameState, a: Record<string, unknown>): GameState | null {
+  const npcId = Number(a.npcId);
+  const goal = a.goal as Record<string, unknown> | undefined;
+  if (!Number.isInteger(npcId) || !goal || typeof goal !== 'object') return null;
+  const priority = Number(goal.priority);
+  if (!Number.isFinite(priority)) return null;
+  const rationale = typeof goal.rationale === 'string' ? goal.rationale : 'ai';
+  const res = validateNpcPlan(
+    {
+      kind: goal.kind,
+      priority: Math.max(0, Math.min(1, priority)),
+      rationale: rationale.slice(0, 40),
+      ...(goal.targetNpcId !== undefined ? { targetNpcId: goal.targetNpcId } : {}),
+      ...(goal.targetTileId !== undefined ? { targetTileId: goal.targetTileId } : {}),
+      ...(goal.targetFactionId !== undefined ? { targetFactionId: goal.targetFactionId } : {}),
+    },
+    { npcId, state },
+  );
+  if (!res.ok || !res.value) return null;
+  const next = cloneForReplayCommand(state);
+  const goalOut = applyNpcGoal(next, npcId, res.value.goal);
+  return goalOut ? next : null;
+}
+function applyWorldProposalSafe(state: GameState, a: Record<string, unknown>): GameState | null {
+  const res = validateWorldProposal(
+    {
+      templateId: a.templateId,
+      ...(a.regionId !== undefined ? { regionId: a.regionId } : {}),
+      reason: typeof a.reason === 'string' ? a.reason.slice(0, 40) : 'ai',
+    },
+    { validTemplateIds: WORLD_EVENT_IDS },
+  );
+  if (!res.ok || !res.value) return null;
+  const next = cloneForReplayCommand(state);
+  const ev = applyWorldProposal(next, res.value);
+  return ev ? next : null;
+}
+
+/** 回放用的轻量深拷贝：只复制 AI 命令可能触碰的结构化字段 */
+function cloneForReplayCommand(state: GameState): GameState {
+  return {
+    ...state,
+    worldEvents: state.worldEvents ? state.worldEvents.map((e) => ({ ...e, scope: { ...e.scope } })) : undefined,
+    chronicle: state.chronicle ? state.chronicle.map((c) => ({ ...c, scope: { ...c.scope } })) : undefined,
+    rumors: state.rumors ? state.rumors.map((r) => ({ ...r })) : undefined,
+    npcs: (state.npcs ?? []).map((n) => ({
+      ...n,
+      memories: n.memories.map((m) => ({ ...m })),
+      goals: (n.goals ?? []).map((g) => ({ ...g, steps: (g.steps ?? []).map((st) => ({ ...st })) })),
+      agentMemories: (n.agentMemories ?? []).map((m) => ({ ...m })),
+    })),
+  };
 }
 
 /** 从账本重建开局状态（不含命令）。 */

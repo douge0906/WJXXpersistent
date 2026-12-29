@@ -681,11 +681,22 @@ export interface GameState {
   rippleQueue?: Ripple[];
 }
 
+export type AiProviderMode = 'rule' | 'openai' | 'ollama' | 'dsh';
+
 export interface GameSettings {
   sound: boolean;
   fontSize: 'small' | 'normal' | 'large';
   aiProposalEnabled: boolean;
   showSeed: boolean;
+  /** P19：AI 提供方模式（默认 rule = 纯离线） */
+  aiMode: AiProviderMode;
+  /** OpenAI 兼容 / Ollama / DSH 端点（http/https） */
+  aiEndpoint: string;
+  aiModel: string;
+  /** 每回合最多调用次数 */
+  aiBudgetPerTurn: number;
+  /** 每日调用上限 */
+  aiDailyCallCap: number;
 }
 
 export interface Combatant {

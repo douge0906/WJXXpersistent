@@ -29,7 +29,7 @@ describe('天机设置（P8）', () => {
   });
 
   it('默认设置齐全', () => {
-    expect(DEFAULT_SETTINGS).toEqual({ sound: true, fontSize: 'normal', aiProposalEnabled: true, showSeed: true });
+    expect(DEFAULT_SETTINGS).toEqual({ sound: true, fontSize: 'normal', aiProposalEnabled: true, showSeed: true, aiMode: 'rule', aiEndpoint: '', aiModel: '', aiBudgetPerTurn: 2, aiDailyCallCap: 60 });
   });
 
   it('sanitizeSettings 清洗脏数据', () => {
@@ -39,12 +39,22 @@ describe('天机设置（P8）', () => {
     expect(s).toEqual(DEFAULT_SETTINGS);
     expect(sanitizeSettings({ sound: false, fontSize: 'large', aiProposalEnabled: false, showSeed: false })).toEqual({
       sound: false, fontSize: 'large', aiProposalEnabled: false, showSeed: false,
+      aiMode: 'rule', aiEndpoint: '', aiModel: '', aiBudgetPerTurn: 2, aiDailyCallCap: 60,
+    });
+    const dirty = sanitizeSettings({ aiMode: 'evil', aiEndpoint: 'javascript:alert(1)', aiModel: 'x'.repeat(200), aiBudgetPerTurn: -3, aiDailyCallCap: 'many' });
+    expect(dirty.aiMode).toBe('rule');
+    expect(dirty.aiEndpoint).toBe('');
+    expect(dirty.aiModel.length).toBe(80);
+    expect(dirty.aiBudgetPerTurn).toBe(0);
+    expect(dirty.aiDailyCallCap).toBe(60);
+    expect(sanitizeSettings({ aiMode: 'openai', aiEndpoint: 'https://api.example.com/v1 ', aiModel: 'gpt-x', aiBudgetPerTurn: 5, aiDailyCallCap: 20 })).toMatchObject({
+      aiMode: 'openai', aiEndpoint: 'https://api.example.com/v1', aiModel: 'gpt-x', aiBudgetPerTurn: 5, aiDailyCallCap: 20,
     });
   });
 
   it('设置持久化并可读回', () => {
-    saveSettings({ sound: false, fontSize: 'small', aiProposalEnabled: false, showSeed: false });
-    expect(loadSettings()).toEqual({ sound: false, fontSize: 'small', aiProposalEnabled: false, showSeed: false });
+    saveSettings({ ...DEFAULT_SETTINGS, sound: false, fontSize: 'small', aiProposalEnabled: false, showSeed: false });
+    expect(loadSettings()).toEqual({ ...DEFAULT_SETTINGS, sound: false, fontSize: 'small', aiProposalEnabled: false, showSeed: false });
   });
 
   it('字号档位影响正文字号', () => {

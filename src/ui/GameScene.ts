@@ -79,6 +79,8 @@ import { currentGuideHint } from './guide';
 
 import { openCodexModal, type CodexModalHandle, type CodexTab } from './CodexModal';
 import { buildBeatFromEvent, renderBeatOffline } from '../core/narrative';
+import { aiPulseApply } from '../ai/runtime';
+import { isProposalId, proposalMetaOf } from '../ai/proposal';
 import { planBeat } from '../core/director';
 
 import { activeWorldEvents, effectiveTileQi, tileRegion } from '../core/world-sim';
@@ -117,6 +119,9 @@ export class GameScene extends Phaser.Scene {
   /** 上一次战斗快照（用于飘字） */
   /** 上一次突破境界（用于庆祝粒子） */
   private prevRealmId = 0;
+  /** P19：AI 推演异步任务防重入（纯 UI 状态） */
+  private aiBusy = false;
+  private aiLastTurn = -1;
 
   constructor() {
     super('Game');
@@ -206,6 +211,29 @@ export class GameScene extends Phaser.Scene {
     this.state = next;
     saveGame(this.state);
     this.renderAll();
+    this.maybeAiPulse();
+  }
+
+  /** 每回合最多一次在线 AI 推演（仅 online provider 生效；失败静默回落规则） */
+  private maybeAiPulse(): void {
+    if (this.aiBusy) return;
+    const st = this.state;
+    if (!st || st.dead || st.phase !== 'playing' || st.breakthroughFlash) return;
+    if (this.aiLastTurn === st.turn) return;
+    const cfg = loadSettings();
+    if (!cfg.aiProposalEnabled || cfg.aiMode === 'rule') return;
+    this.aiBusy = true;
+    this.aiLastTurn = st.turn;
+    const snapshot = st;
+    void aiPulseApply(snapshot).then((r) => {
+      this.aiBusy = false;
+      if (this.state !== snapshot) return;
+      if (r.next && r.command) {
+        this.commit(r.next, r.command.type, r.command.arg);
+      } else if (r.kind === 'event' && r.outcome.status === 'ok') {
+        this.renderAll();
+      }
+    }).catch(() => { this.aiBusy = false; });
   }
 
   private setActionButtons(): void {
@@ -1398,6 +1426,23 @@ export class GameScene extends Phaser.Scene {
       fontSize: FONT_SIZE.md,
       color: HEX.gold,
     }));
+    // P19：AI 提案来源角标（纯展示，不改变任何数值）
+    if (isProposalId(pe.templateId)) {
+      const meta = proposalMetaOf(pe.templateId);
+      const badge = this.add.text(904, 98, '天机推演', {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.purple,
+      }).setOrigin(1, 0);
+      c.add(badge);
+      if (meta?.source === 'ai') {
+        c.add(this.add.text(324, 122, '※ 此事件由 AI 提案，经天机校验后入册。', {
+          fontFamily: FONT_STACK,
+          fontSize: FONT_SIZE.sm,
+          color: HEX.textDim,
+        }));
+      }
+    }
     c.add(this.add.text(324, 140, rendered.body, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,

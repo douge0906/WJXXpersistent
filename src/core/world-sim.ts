@@ -348,6 +348,24 @@ export function initWorldState(state: GameState): void {
   if (!state.relationshipEdges) state.relationshipEdges = [];
 }
 
+/** P19：把经 validator 校验的世界提案落到规则层（模板白名单内触发，不携带数值效果） */
+export function applyWorldProposal(
+  state: GameState,
+  prop: { templateId: string; regionId?: number; reason: string },
+): WorldEventState | null {
+  const tpl = WORLD_EVENT_BY_ID[prop.templateId];
+  if (!tpl) return null;
+  const scope: WorldEventState['scope'] = {};
+  if (prop.regionId !== undefined) scope.regionId = prop.regionId;
+  const ev = spawnWorldEvent(state, prop.templateId, scope);
+  if (!ev) return null;
+  if (state.chronicle && state.chronicle.length > 0) {
+    const last = state.chronicle[state.chronicle.length - 1];
+    if (last.title === ev.title) last.text += `（缘由：${prop.reason}）`;
+  }
+  return ev;
+}
+
 /** 世界模拟总入口：由 social.tickWorld 调用 */
 export function tickWorldSim(state: GameState): void {
   const turn = state.turn;

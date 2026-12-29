@@ -15,6 +15,11 @@ export const DEFAULT_SETTINGS: GameSettings = {
   fontSize: 'normal',
   aiProposalEnabled: true,
   showSeed: true,
+  aiMode: 'rule',
+  aiEndpoint: '',
+  aiModel: '',
+  aiBudgetPerTurn: 2,
+  aiDailyCallCap: 60,
 };
 
 export interface SaveEnvelope {
@@ -405,11 +410,28 @@ export function sanitizeSettings(raw: any): GameSettings {
   const fontSize = raw.fontSize === 'small' || raw.fontSize === 'normal' || raw.fontSize === 'large'
     ? raw.fontSize
     : base.fontSize;
+  const modes = ['rule', 'openai', 'ollama', 'dsh'] as const;
+  const aiMode = modes.includes(raw.aiMode) ? (raw.aiMode as GameSettings['aiMode']) : base.aiMode;
+  const aiEndpoint = typeof raw.aiEndpoint === 'string' && /^https?:\/\//i.test(raw.aiEndpoint.trim())
+    ? raw.aiEndpoint.trim().slice(0, 300)
+    : base.aiEndpoint;
+  const aiModel = typeof raw.aiModel === 'string' ? raw.aiModel.trim().slice(0, 80) : base.aiModel;
+  const aiBudgetPerTurn = typeof raw.aiBudgetPerTurn === 'number' && Number.isFinite(raw.aiBudgetPerTurn)
+    ? Math.max(0, Math.min(100, Math.floor(raw.aiBudgetPerTurn)))
+    : base.aiBudgetPerTurn;
+  const aiDailyCallCap = typeof raw.aiDailyCallCap === 'number' && Number.isFinite(raw.aiDailyCallCap)
+    ? Math.max(0, Math.min(5000, Math.floor(raw.aiDailyCallCap)))
+    : base.aiDailyCallCap;
   return {
     sound: typeof raw.sound === 'boolean' ? raw.sound : base.sound,
     fontSize,
     aiProposalEnabled: typeof raw.aiProposalEnabled === 'boolean' ? raw.aiProposalEnabled : base.aiProposalEnabled,
     showSeed: typeof raw.showSeed === 'boolean' ? raw.showSeed : base.showSeed,
+    aiMode,
+    aiEndpoint,
+    aiModel,
+    aiBudgetPerTurn,
+    aiDailyCallCap,
   };
 }
 

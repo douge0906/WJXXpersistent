@@ -323,3 +323,39 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] 涟漪最多扩散 2 跳并衰减，过期移除；1000 局 balanced `balanceOk=true`
 - [x] `e2e_social` 通过，截图 `07_social_panel.png` 审阅无遮挡
 - [x] 提交并打 tag `p18`
+
+
+---
+
+## P19 · AI 驱动世界模拟运行时（在线提案 + 确定性双轨） ✅（tag p19，版本 0.19.0）
+
+**目标**：把 AI 从「离线示例提案」升级为可切换的在线/离线双轨世界模拟驱动层——规则层保持确定性内核与可回放账本，AI 只输出提案（事件/NPC 计划/世界异变），一切提案经白名单校验后才可落地；提供预算闸门、调用记录、提案池持久化与「天机推演」角标展示。
+
+**改动文件**：
+- 新建 `src/ai/budget.ts`（每回合/每日调用上限与统计，存储 key `wanjie-ai-budget-v1`）、`src/ai/prompts.ts`（事件/NPC计划/世界异变/旁白四类提示词）、`src/ai/providers.ts`（rule/openai/ollama/dsh 四种 provider，超时与异常返回 null）、`src/ai/validator.ts`（信封解包 + 四类提案严格校验，非法引用/越界效果/超境界拒绝）、`src/ai/runtime.ts`（`proposeEvent`/`proposeNpcPlan`/`proposeWorld`/`applyNpcPlan`/`aiPulse`/`aiPulseApply`）
+- 改 `src/ai/proposal.ts`：提案池持久化 `PROPOSAL_STORAGE_KEY`、`saveProposalsToStorage`/`loadProposalsFromStorage`/`hydrateProposals`/`pruneProposals`、来源 meta（source/createdTurn）
+- 改 `src/core/agent.ts`：`applyNpcGoal`（AI 目标写入，步骤由规则层 `planNextSteps` 生成）
+- 改 `src/core/replay.ts`：命令白名单新增 `applyNpcPlan`、`applyWorldProposal`（25 项），重放可校验越界与非法引用
+- 改 `src/core/types.ts` / `src/core/save.ts` / `src/core/world-sim.ts`：`aiMode/aiEndpoint/aiModel/aiBudgetPerTurn/aiDailyCallCap` 设置与 `applyWorldProposal`
+- 改 `src/ui/SettingsModal.ts`：新增「推演配置」子页（模式循环/端点与模型预设/每回合与每日预算/状态摘要），保留既有按钮坐标
+- 改 `src/ui/GameScene.ts`：事件卡「天机推演」角标与 AI 来源说明；`maybeAiPulse` 异步推演在提交后触发
+- 改 `src/main.ts`：启动时载入内置示例提案并恢复上次持久化提案池
+- 新增测试：`tests/ai-provider.test.ts`、`tests/ai-validator.test.ts`、`tests/ai-plan.test.ts`、`tests/ai-world.test.ts`
+
+**验收**：
+- [x] `npm run typecheck` 通过
+- [x] `npx vitest run` 24 文件 / 309 项全绿
+- [x] `npm run build` 成功
+- [x] 不存在 NPC/地点/超境界目标的提案被拒并回落规则层
+- [x] 世界异变 `endsTurn < startedTurn` 或效果越界被拒
+- [x] 50 回合 mock 在线运行：单回合调用 ≤1、不改原状态、采纳率达标
+- [x] 同 seed + 持久化提案池重放一致（含 autoCombat 记账）
+- [x] 预算闸门：0 预算不发请求，超回合/每日上限拒绝调用
+- [x] 事件卡「天机推演」角标可识别
+- [x] 提交并打 tag `p19`
+
+---
+
+## P20 · 世界志五页签与长线体验深化（进行中）
+
+**目标**：世界志（Codex）从四页签扩为五页签（年鉴/市井/人物/伏笔/传承与结局），支持筛选与跳转；补全 1000 世确定性模拟指标（AI 推演命中、涟漪传播、伏笔兑现、结局图鉴覆盖率），并解决 `e2e:all` 串行稳定性。

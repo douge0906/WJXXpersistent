@@ -208,6 +208,33 @@ export function chooseGoalRule(npc: Npc, state: GameState): AgentGoalKind {
 }
 
 /** 为目标生成 2–3 步计划 */
+/** 把一条已校验的 NPC 目标写入其 goals（不触碰数值、不耗 RNG）；steps 由规则层生成 */
+export function applyNpcGoal(
+  state: GameState,
+  npcId: number,
+  spec: { kind: AgentGoalKind; priority: number; targetNpcId?: number; targetTileId?: number; targetFactionId?: string },
+): AgentGoal | null {
+  const npc = state.npcs.find((n) => n.id === npcId);
+  if (!npc || !npc.alive) return null;
+  if (!npc.goals) npc.goals = [];
+  const goal: AgentGoal = {
+    id: `g_${npc.id}_ai_${state.turn}`,
+    kind: spec.kind,
+    priority: Math.max(0, Math.min(1, spec.priority)),
+    progress: 0,
+    createdTurn: state.turn,
+    deadlineTurn: state.turn + 12,
+    steps: [],
+    ...(spec.targetNpcId !== undefined ? { targetNpcId: spec.targetNpcId } : {}),
+    ...(spec.targetTileId !== undefined ? { targetTileId: spec.targetTileId } : {}),
+    ...(spec.targetFactionId !== undefined ? { targetFactionId: spec.targetFactionId } : {}),
+  };
+  goal.steps = planNextSteps(npc, goal, state);
+  npc.goals = [goal];
+  npc.lastPlanTurn = state.turn;
+  return goal;
+}
+
 export function planNextSteps(npc: Npc, goal: AgentGoal, state: GameState): AgentPlanStep[] {
   const steps: AgentPlanStep[] = [];
   const home = npc.homeTileId ?? npc.locationId;

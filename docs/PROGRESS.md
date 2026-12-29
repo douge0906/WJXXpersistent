@@ -1,5 +1,32 @@
 # 进度台账 · 万劫问仙
 
+## 2026-12-29 · 会话 20（P19 AI 驱动世界模拟运行时）
+
+### 已完成
+- 新建 `src/ai/budget.ts`：每回合预算与每日上限闸门（`checkBudget`/`recordBudgetCall`/`budgetSummary`，存储 key `wanjie-ai-budget-v1`）。
+- 新建 `src/ai/prompts.ts`：事件 / NPC 计划 / 世界异变 / 旁白四类提示词。
+- 新建 `src/ai/providers.ts`：`createProvider` 支持 rule/openai/ollama/dsh 四种模式，`generateWithTimeout` 用 `AbortController` 处理超时，异常一律返回 null。
+- 新建 `src/ai/validator.ts`：`unwrapEnvelope` 兼容裸信封（`{kind:'world',...}`），`validateEventProposal`/`validateNpcPlan`/`validateWorldProposal`/`validateNarrative` 严格校验模板、地点、NPC、境界与效果白名单，非法一律拒绝。
+- 新建 `src/ai/runtime.ts`：`proposeEvent`/`proposeNpcPlan`/`proposeWorld`/`applyNpcPlan`/`pulseKindFor`/`aiPulse`/`aiPulseApply`（单回合 ≤1 次调用，轮换事件/NPC 计划/世界异变，克隆后应用、返回可落账命令）。
+- 改 `src/ai/proposal.ts`：新增提案池持久化（`PROPOSAL_STORAGE_KEY='wanjie-ai-proposals-v1'`、`saveProposalsToStorage`/`loadProposalsFromStorage`/`hydrateProposals`/`pruneProposals`）与来源 meta（source/createdTurn）。
+- 改 `src/core/agent.ts`：新增 `applyNpcGoal`（AI 目标入账，步骤仍由规则层 `planNextSteps` 生成）。
+- 改 `src/core/replay.ts`：命令白名单扩充至 25 项（`applyNpcPlan`/`applyWorldProposal`），重放时校验越界与非法引用。
+- 改 `src/core/types.ts`/`src/core/save.ts`/`src/core/world-sim.ts`：新增 `aiMode/aiEndpoint/aiModel/aiBudgetPerTurn/aiDailyCallCap` 设置、`applyWorldProposal` 与存档兜底。
+- 改 `src/ui/SettingsModal.ts`：新增「推演配置」子页（模式循环、端点/模型预设、预算上限、状态与预算摘要），保留既有按钮坐标不破坏旧 E2E。
+- 改 `src/ui/GameScene.ts`：事件卡显示「天机推演」角标与 AI 来源说明，`commit()` 末尾异步触发 `maybeAiPulse`。
+- 改 `src/main.ts`：启动时 `loadSampleProposals()` 后恢复持久化提案池。
+- 新增测试：`tests/ai-provider.test.ts`（10）、`tests/ai-validator.test.ts`（6）、`tests/ai-plan.test.ts`（8）、`tests/ai-world.test.ts`（8）。
+
+### 验证
+- `npm run typecheck` 通过。
+- `npx vitest run` 24 文件 / 309 项全绿。
+- `npm run build` 成功（built in 2.64s）。
+- 关键断言全部通过：非法 NPC/地点/超境界目标拒绝并回落规则层；越界 world 提案拒绝；50 回合 mock 单回合 ≤1 调用且不改原状态；同 seed + 持久化提案池重放一致；预算闸门拒绝超额调用。
+
+### 下一步
+- 提交并打 tag `p19`（版本 0.19.0）。
+- P20：世界志五页签与筛选、1000 世确定性模拟指标、`e2e:all` 串行稳定性与 1000 局平衡回归。
+
 ## 2026-12-29 · 会话 19（P18 玩家涟漪与 NPC 反馈）
 
 ### 已完成

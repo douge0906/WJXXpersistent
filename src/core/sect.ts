@@ -139,6 +139,7 @@ export function promoteSectInPlace(state: GameState): { ok: boolean; reason: str
   if (c.sectRank === sect.ranks.length - 1) {
     c.attributes.comprehension = Math.min(100, c.attributes.comprehension + 2);
     c.attributes.mood = Math.min(100, c.attributes.mood + 2);
+    c.flags['sect_patriarch'] = true; // P21：掌门印记（供「坐镇宗门」结局判定）
     lines.push('执掌宗门，悟性 +2，心境 +2。');
   }
   return { ok: true, reason: '', lines };

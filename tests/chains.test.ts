@@ -171,3 +171,62 @@ describe('chains · 结算接入', () => {
     expect(restored!.character.flags).toEqual(a.character.flags);
   });
 });
+
+describe('chains · P21 新增链宗门暗流与星陨遗迹', () => {
+  it('宗门暗流链按顺序推进并记入掌门线索', () => {
+    const s = freshGame();
+    s.character.realmId = 3;
+    s.character.attributes.comprehension = 100;
+    enterEvent(s, 'chain_sect_1');
+    const after1 = resolveEventOption(s, 'eavesdrop');
+    expect(after1.character.flags[chainProgressKey('sect_intrigue')]).toBe(1);
+    enterEvent(after1, 'chain_sect_2');
+    after1.character.attributes.physique = 100;
+    const after2 = resolveEventOption(after1, 'lead');
+    expect(after2.character.flags[chainProgressKey('sect_intrigue')]).toBe(2);
+    enterEvent(after2, 'chain_sect_3');
+    after2.character.attributes.mood = 100;
+    const after3 = resolveEventOption(after2, 'expose');
+    expect(after3.character.flags[chainDoneKey('sect_intrigue')]).toBe(true);
+  });
+
+  it('星陨链完成第三章获得星陨剑与 star_sword 印记', () => {
+    let after = freshGame(2026);
+    for (let seed = 0; seed < 60; seed++) {
+      const s = freshGame(seed + 1);
+      s.character.realmId = 4;
+      s.character.attributes.mood = 100;
+      s.character.flags[chainProgressKey('star_ruin')] = 2;
+      enterEvent(s, 'chain_star_3');
+      const res = resolveEventOption(s, 'absorb');
+      if (res.character.treasures.includes('tre_star_sword')) {
+        after = res;
+        break;
+      }
+    }
+    expect(after.character.flags[chainDoneKey('star_ruin')]).toBe(true);
+    expect(after.character.flags['star_sword']).toBe(true);
+    expect(after.character.treasures).toContain('tre_star_sword');
+  });
+
+  it('星陨第二章成功可习得太虚剑典', () => {
+    let after = freshGame(2026);
+    let learned = false;
+    for (let seed = 0; seed < 60; seed++) {
+      const s = freshGame(seed + 1);
+      s.character.realmId = 3;
+      s.character.attributes.comprehension = 100;
+      s.character.flags[chainProgressKey('star_ruin')] = 1;
+      enterEvent(s, 'chain_star_2');
+      const res = resolveEventOption(s, 'enter');
+      if (res.character.techniques.includes('tech_void_sword')) {
+        after = res;
+        learned = true;
+        break;
+      }
+    }
+    expect(after.character.flags[chainDoneKey('star_ruin')]).toBeFalsy();
+    expect(learned).toBe(true);
+    expect(after.character.techniques).toContain('tech_void_sword');
+  });
+});

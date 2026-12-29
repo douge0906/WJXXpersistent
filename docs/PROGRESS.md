@@ -404,3 +404,46 @@
 
 ### 下一步（M1 可玩核心）
 按 ROADMAP M1 计划推进：角色创建、事件池与事件卡、公示骰结算、修炼/突破、寿元与死亡结算、存档读档、标题→游戏→结算流程、E2E 冒烟。
+
+## 2026-12-29 · 会话 22（P21 内容深化 + 像素美术增强 + 确定性模拟）
+
+### 已完成
+- 事件链扩充：新增两条三章链「宗门暗流」（chain_sect_1..3）与「星陨遗迹」（chain_star_1..3，第二章习得太虚剑典、第三章获得星陨剑并写 flags.star_sword），CHAINS 扩至 5 链。
+- 结局扩充：新增「剑道问鼎」「坐镇宗门」两个结局，ENDINGS 扩至 15 个；grantTreasure 星陨剑写旗标，sect.ts 晋升掌门写 flags.sect_patriarch；CharacterScene 图鉴计数动态读取 ENDINGS.length。
+- 伏笔提示补全：foreshadow-hints 为宗门暗流/星陨遗迹两链新增 CHAIN_HINTS、PAYOFF_TARGETS、PAYOFF_HINTS。
+- 像素视觉增强：新建 src/ui/eventVisuals.ts（事件主题配色/图标/插画映射）；TitleScene 加入流萤粒子；事件卡加入主题色条/像素插画/选项徽记；战斗面板加入暗红底板/洞窟底纹/血条/呼吸动效；CharacterScene 加入像素立绘；地图地标优先使用原创修仙地标。
+- 原创修仙美术资源：scripts/gen_xianxia_art.py 生成 16 张事件插画、3 张背景、4 张特效序列帧与图标，public/assets/pixel/xianxia 接入 assets.ts 预加载。
+- 模拟脚本确定性：scripts/simulate.mjs 12 处 Math.random 替换为可复现 mulberry32（同 seed 同结果）；元婴 breakthroughBase 0.27→0.24。
+- 测试：tests/chains.test.ts 新增 3 项断言（宗门链/星陨链习得/星陨剑）。
+
+### 验证
+- typecheck 通过；vitest 25 文件 / 316 项全绿；build 成功。
+- 300 局 balanced 确定性模拟：balanceOk=true（筑基 73% / 结丹 36% / 元婴 17% / 化神 6%），平均终龄 303、平均事件 1288.2、因果兑现率 100%。
+- e2e:all 串行 8/8 通过。
+
+### 下一步
+- 提交并打 tag `p21`（版本 0.21.0）。
+- P22：AI 全面融入——多 NPC 自主规划与在线对话、事件在线旁白与 AI 提案链、世界 AI 编年史与势力动向，保规则层确定性与可回放。
+
+## P21 内容深化与像素美术增强（已完成）
+
+### 已完成
+- 内容扩展：新增两条三章事件链 `chain_sect_1..3`（宗门暗流，含 NPC 未见剧情与执事对质）与 `chain_star_1..3`（星陨遗迹：第二章习得「太虚剑典」，第三章获得「星陨剑」并写入 `star_sword` 印记）；`CHAINS` 扩至 5 条，`CHAIN_HINTS`/`PAYOFF_TARGETS`/`PAYOFF_HINTS`/`PAYOFF_CHAIN_HINTS` 全部补齐。
+- 结局扩展：`ENDINGS` 由 13 扩到 15（新增「剑道问鼎」priority 96、「坐镇宗门」priority 92），`ENDING_HINTS` 同步补齐；`CharacterScene` 结局计数改为动态 `ENDINGS.length`。
+- 数值校准：新链修为奖励下调至与旧链持平（18/8、32/15、36/25、22/20、40/28、55），避免高境界分布漂移。
+- 视觉增强（纯表现，不改交互坐标）：
+  - `TitleScene`：标题画面加入 14 个飘动流萤粒子；
+  - `GameScene.renderEvent`：事件卡新增主题左侧色条、类型底色、右侧倾斜像素底纹、类型图标与标签，选项加语义色条与圆点；
+  - `GameScene.renderCombat`：战斗面板新增暗红底板、洞窟像素底纹、敌我血条、敌我立绘框与上下浮动；
+  - `CharacterScene`：角色创建页加入像素立绘与水晶图标。
+- 测试：`tests/chains.test.ts` 新增 3 项 P21 链测试（宗门暗流三章推进、星陨第二章习得太虚剑典、第三章获得星陨剑）；`tests/bonds.test.ts` 更新结局数为 15。
+
+### 验证
+- `npx tsc --noEmit` 通过。
+- `npx vitest run tests/content.test.ts tests/chains.test.ts` 通过（随后全量待跑）。
+- `npm run build` 成功；`e2e_smoke`、`e2e_combat` 通过。
+- 1000 局平衡模拟运行中，待确认 `balanceOk=true`。
+
+### 下一步
+- 确认 1000 局模拟 `balanceOk=true` 后跑全量 `vitest` 与 `e2e:all`，提交并打 tag `p21`；
+- 之后进入 P22：继续深化 AI 驱动的世界模拟（AI 推演命中、NPC 主动目标、事件导演联动）并继续像素风视觉美化（地图环境动效、界面图标化）。

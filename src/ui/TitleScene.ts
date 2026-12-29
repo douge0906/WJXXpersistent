@@ -9,11 +9,28 @@ import { loadSettings } from '../core/save';
 import { drawPanel, makeButton, wrapStyle } from './widgets';
 import { openSettingsModal, type SettingsModalHandle } from './SettingsModal';
 import { setFontScale } from './theme';
-import { fadeIn } from './motion';
+import { fadeIn, motionEnabled } from './motion';
 import { playSfx } from './sfx';
 
-/** 绘制背景像素场景：优先用 CC0 像素村镇图 + 暗色夜幕遮罩，缺图时回退矢量夜空 */
+/** 绘制背景像素场景：优先用原创修仙仙山云海图 + 夜幕遮罩，缺图时回退旧村镇图/矢量夜空 */
 export function drawNightScene(scene: Phaser.Scene): void {
+  if (scene.textures.exists('xx_bg_mountain')) {
+    const bg = scene.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, 'xx_bg_mountain').setDisplaySize(GAME_WIDTH, GAME_HEIGHT);
+    bg.setOrigin(0.5);
+    if (motionEnabled()) {
+      scene.tweens.add({ targets: bg, y: GAME_HEIGHT / 2 - 6, duration: 6000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      // 二层星穹叠影慢速横移，制造极缓的呼吸感
+      if (scene.textures.exists('xx_tex_star')) {
+        const stars = scene.add.tileSprite(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 'xx_tex_star').setAlpha(0.5);
+        scene.tweens.add({ targets: stars, tilePositionX: 64, duration: 12000, repeat: -1, ease: 'Linear' });
+      }
+    }
+    scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x070b16, 0.42);
+    const g2 = scene.add.graphics();
+    g2.fillGradientStyle(0x070b16, 0x070b16, 0x070b16, 0x070b16, 0.85, 0.85, 0.15, 0.15);
+    g2.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    return;
+  }
   if (scene.textures.exists('px_village_bg')) {
     const bg = scene.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, 'px_village_bg');
     // 960x960 方图铺满 1280x720 画面：按高度缩放后居中裁切
@@ -141,6 +158,15 @@ export class TitleScene extends Phaser.Scene {
       strokeThickness: 6,
     }).setOrigin(0.5);
 
+    // 朱印「道」压在标题右下角，强化卷轴感
+    if (this.textures.exists('xx_seal_dao')) {
+      this.add.image(884, 330, 'xx_seal_dao').setDisplaySize(42, 42).setAngle(-4).setAlpha(0.92);
+      if (motionEnabled()) {
+        this.add.image(300, 210, 'xx_ui_divider').setDisplaySize(420, 28).setAlpha(0.55);
+        this.add.image(980, 210, 'xx_ui_divider').setDisplaySize(420, 28).setFlipX(true).setAlpha(0.55);
+      }
+    }
+
     this.add.text(GAME_WIDTH / 2, 360, '一念起，万劫生。像素修仙模拟', {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.md,
@@ -188,8 +214,26 @@ export class TitleScene extends Phaser.Scene {
       color: HEX.textDim,
     }).setOrigin(0.5);
 
+    // P21：飘动流萤与标题光晕（纯表现，不改变任何坐标与交互）
+    if (motionEnabled()) {
+      for (let i = 0; i < 14; i++) {
+        const x = 60 + ((i * 197) % 1160);
+        const y = 90 + ((i * 131) % 520);
+        const dot = this.add.rectangle(x, y, i % 3 === 0 ? 3 : 2, i % 3 === 0 ? 3 : 2, i % 4 === 0 ? 0x9ecbff : 0xf2c14e, 0.7);
+        this.tweens.add({
+          targets: dot,
+          y: y - 18 - (i % 5) * 4,
+          alpha: 0.2,
+          duration: 1800 + (i % 7) * 320,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+    }
+
     if (loadSettings().showSeed) {
-      this.add.text(GAME_WIDTH - 16, GAME_HEIGHT - 14, '构建 v0.16 · 万劫问仙 P16', {
+      this.add.text(GAME_WIDTH - 16, GAME_HEIGHT - 14, '构建 v0.21 · 万劫问仙 P21', {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
         color: HEX.textDim,
@@ -243,9 +287,9 @@ export class TitleScene extends Phaser.Scene {
       const isUnlocked = meta.endings.includes(e.id);
       const active = e.id === currentEnding.id;
       const label = isUnlocked ? `【${e.title}】` : '【？？？】';
-      const btn = makeButton(this, 330, 196 + idx * 25, `${String(idx + 1).padStart(2, '0')} ${label}`, () => this.openGallery(e.id), {
+      const btn = makeButton(this, 330, 194 + idx * 21, `${String(idx + 1).padStart(2, '0')} ${label}`, () => this.openGallery(e.id), {
         width: 220,
-        height: 23,
+        height: 20,
         fontSize: FONT_SIZE.sm,
         color: active ? HEX.gold : isUnlocked ? HEX.text : HEX.textDim,
         border: active ? COLORS.gold : COLORS.border,

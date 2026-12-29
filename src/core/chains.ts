@@ -48,6 +48,24 @@ export const CHAINS: ChainDefinition[] = [
       { templateId: 'chain_heart_3', index: 3, finish: true },
     ],
   },
+  {
+    id: 'sect_intrigue',
+    title: '宗门暗流',
+    chapters: [
+      { templateId: 'chain_sect_1', index: 1, nextTemplateId: 'chain_sect_2' },
+      { templateId: 'chain_sect_2', index: 2, nextTemplateId: 'chain_sect_3' },
+      { templateId: 'chain_sect_3', index: 3, finish: true },
+    ],
+  },
+  {
+    id: 'star_ruin',
+    title: '星陨遗迹',
+    chapters: [
+      { templateId: 'chain_star_1', index: 1, nextTemplateId: 'chain_star_2' },
+      { templateId: 'chain_star_2', index: 2, nextTemplateId: 'chain_star_3' },
+      { templateId: 'chain_star_3', index: 3, finish: true },
+    ],
+  },
 ];
 
 export const CHAIN_BY_ID: Record<string, ChainDefinition> = Object.fromEntries(

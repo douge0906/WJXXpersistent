@@ -19,6 +19,16 @@ export const CHAIN_HINTS: Record<string, string[]> = {
     '近来总有一个念头挥之不去，像在提醒你什么。',
     '梦里出现过一张与你相似的脸，醒来却记不真切了。',
   ],
+  sect_intrigue: [
+    '宗门执事堂里近来有些走动频繁，夜间常有人出入藏经阁。',
+    '内门试炼的名册似乎被人动过手脚。',
+    '巡山时，你总觉得同门看你的目光里藏着别的意思。',
+  ],
+  star_ruin: [
+    '北边夜空近来总是泛着一层淡青色的光。',
+    '有牧民说夜里有东西坠进了荒原。',
+    '你抬头时，看见一道星痕划过，久久没有散去。',
+  ],
 };
 
 /** 关键事件伏笔暗示池（key 为模板 id） */
@@ -90,6 +100,8 @@ export function hintsForSource(sourceTemplateId: string): string[] {
       tomb: 'ancient_tomb',
       caravan: 'merchant_caravan',
       heart: 'heart_demon',
+      sect: 'sect_intrigue',
+      star: 'star_ruin',
     };
     const cid = mapped[chainId];
     if (cid && CHAIN_HINTS[cid]) return CHAIN_HINTS[cid];
@@ -110,6 +122,10 @@ export const PAYOFF_TARGETS: Record<string, string> = {
   chain_caravan_2: 'chain_caravan_3',
   chain_heart_1: 'chain_heart_2',
   chain_heart_2: 'chain_heart_3',
+  chain_sect_1: 'chain_sect_2',
+  chain_sect_2: 'chain_sect_3',
+  chain_star_1: 'chain_star_2',
+  chain_star_2: 'chain_star_3',
 };
 
 /** 兑现目标模板对应的伏笔背景提示 */
@@ -150,6 +166,30 @@ export const PAYOFF_HINTS: Record<string, string[]> = {
     '那个与你相似的身影走到对面，等你作答。',
     '走到这一步，心魔不再藏身，只与你对坐。',
   ],
+  chain_sect_1: [
+    '宗门暗流从这一夜开始涌动。',
+    '你听到了不该听的话。',
+  ],
+  chain_sect_2: [
+    '试炼的名册果然有问题，有人等不及了。',
+    '内门试炼的每一步都像在试探你。',
+  ],
+  chain_sect_3: [
+    '对质就在议事堂，所有暗流汇到这一刻。',
+    '执事的名册摊开了，真相等你一句话。',
+  ],
+  chain_star_1: [
+    '北方的星陨终于有了下落。',
+    '天坠之处就在眼前。',
+  ],
+  chain_star_2: [
+    '黑石门后，星光流成一条路。',
+    '星陨遗迹的深处，还有更大的东西。',
+  ],
+  chain_star_3: [
+    '星核悬在尽头，像一颗只等有缘人的心。',
+    '星轨缓缓旋转，等你做一个选择。',
+  ],
 };
 
 /** 按来源模板与种子确定性挑一句暗示 */
@@ -178,6 +218,12 @@ export const PAYOFF_CHAIN_HINTS: Record<string, string> = {
   chain_heart_1: '心魔·问心',
   chain_heart_2: '心魔·问业',
   chain_heart_3: '心魔·问道',
+  chain_sect_1: '宗门暗流',
+  chain_sect_2: '内门试炼',
+  chain_sect_3: '执事对质',
+  chain_star_1: '星陨天坠',
+  chain_star_2: '星陨遗迹',
+  chain_star_3: '星陨星核',
 };
 
 function hash01Local(seed: number, a: number): number {

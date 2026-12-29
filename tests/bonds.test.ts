@@ -96,7 +96,7 @@ describe('bonds · 情缘系统', () => {
   });
 
   it('情缘解锁新结局：道侣同归 / 师恩如海', () => {
-    expect(ENDINGS.length).toBe(13);
+    expect(ENDINGS.length).toBe(15);
     const s = fresh();
     s.character.realmId = 2;
     s.character.flags['has_partner'] = 0;

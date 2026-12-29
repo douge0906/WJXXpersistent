@@ -11,6 +11,20 @@ export const ENDINGS: Ending[] = [
     condition: (s) => s.character.realmId >= 9,
   },
   {
+    id: 'sword_immortal',
+    title: '剑道问鼎',
+    description: '一剑在手，问尽天下不平。你以心御剑，剑心通明，最终于星河之上斩出自己的道。',
+    priority: 96,
+    condition: (s) => s.character.realmId >= 8 && s.character.flags['star_sword'] === true,
+  },
+  {
+    id: 'sect_patriarch',
+    title: '坐镇宗门',
+    description: '从记名弟子一步步走到掌门之位，你把一生耗在宗门事务里。后来人只记得，你在山门前站过很久。',
+    priority: 92,
+    condition: (s) => s.character.realmId >= 4 && s.character.flags['sect_patriarch'] === true,
+  },
+  {
     id: 'demon',
     title: '心魔反噬',
     description: '道心崩毁，魔念噬主。你终究没能压住心底那个声音，化作一具失了神智的躯壳，倒在无人知晓的洞府里。',

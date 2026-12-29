@@ -9,13 +9,24 @@ import { canBuy } from '../src/core/items.ts';
 import { tileAt, isAdjacent, neighborsOf } from '../src/core/world.ts';
 import { canJoinSect, canJoinSectHere, canEnterGrandExam, activeSectTask, nextRankRequirement, sectOf } from '../src/core/sect.ts';
 
+// P21：模拟器内部策略随机改为可复现的 mulberry32，保证同种子同结果
+let _simRngState = 1;
+function srand(seed) { _simRngState = (Math.floor(seed) >>> 0) || 1; }
+function rnd() {
+  _simRngState = (_simRngState + 0x6D2B79F5) >>> 0;
+  let t = _simRngState;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
 const pickOption = (s) => {
   const tpl = getTemplate(s.pendingEvent.templateId);
   const opts = tpl ? tpl.options : [];
   const avail = opts.filter((o) => optionAvailable(s, o));
   const safe = avail.filter((o) => !o.combat || s.character.hp >= s.character.maxHp * 0.55);
   const pool = safe.length > 0 ? safe : avail;
-  const pick = pool[Math.floor(Math.random() * pool.length)] || opts[0];
+  const pick = pool[Math.floor(rnd() * pool.length)] || opts[0];
   if (pick) return resolveEventOption(s, pick.id);
   s.pendingEvent = null;
   s.phase = 'playing';
@@ -28,11 +39,11 @@ function stepBalanced(s) {
   if (canBreakthrough(s)) return attemptBreakthrough(s);
   if (s.character.heartDemon >= 45) return doAction(s, 'rest');
   // 25% 概率与本地 NPC 社交（验证因果账本在模拟中的兑现率）；行动失败时回退到常规行动
-  if (Math.random() < 0.25 && s.npcs && s.npcs.length > 0) {
+  if (rnd() < 0.25 && s.npcs && s.npcs.length > 0) {
     const here = s.npcs.filter((n) => n.alive && n.locationId === s.pos);
     if (here.length > 0) {
-      const npc = here[Math.floor(Math.random() * here.length)];
-      const next = s.character.spiritStones >= 20 && Math.random() < 0.5
+      const npc = here[Math.floor(rnd() * here.length)];
+      const next = s.character.spiritStones >= 20 && rnd() < 0.5
         ? socialize(s, npc.id, 'gift')
         : socialize(s, npc.id, 'talk');
       if (next !== s) return next;
@@ -40,7 +51,7 @@ function stepBalanced(s) {
   }
   const need = getRealm(s.character.realmId).cultivationNeeded;
   // 修为超过 35% 后更愿意出门游历
-  if (s.character.cultivation >= need * 0.35 && Math.random() < 0.5) return doAction(s, 'wander');
+  if (s.character.cultivation >= need * 0.35 && rnd() < 0.5) return doAction(s, 'wander');
   return doAction(s, 'cultivate');
 }
 
@@ -61,7 +72,7 @@ function stepWanderer(s) {
   if (canBreakthrough(s)) return attemptBreakthrough(s);
   if (s.character.heartDemon >= 45) return doAction(s, 'rest');
   if (s.character.cultivation < getRealm(s.character.realmId).cultivationNeeded * 0.6) {
-    return Math.random() < 0.7 ? doAction(s, 'wander') : doAction(s, 'cultivate');
+    return rnd() < 0.7 ? doAction(s, 'wander') : doAction(s, 'cultivate');
   }
   return doAction(s, 'cultivate');
 }
@@ -89,7 +100,7 @@ function stepSword(s) {
     if (b !== s) return b;
   }
   const need = getRealm(s.character.realmId).cultivationNeeded;
-  if (s.character.cultivation >= need * 0.5 && Math.random() < 0.6) return doAction(s, 'wander');
+  if (s.character.cultivation >= need * 0.5 && rnd() < 0.6) return doAction(s, 'wander');
   return doAction(s, 'cultivate');
 }
 
@@ -103,7 +114,7 @@ function stepBody(s) {
     if (b !== s) return b;
   }
   const need = getRealm(s.character.realmId).cultivationNeeded;
-  if (s.character.cultivation >= need * 0.4 && Math.random() < 0.4) return doAction(s, 'wander');
+  if (s.character.cultivation >= need * 0.4 && rnd() < 0.4) return doAction(s, 'wander');
   return doAction(s, 'cultivate');
 }
 
@@ -123,7 +134,7 @@ function stepAlchemy(s) {
     if (b !== s) return b;
   }
   const need = getRealm(s.character.realmId).cultivationNeeded;
-  if (s.character.cultivation >= need * 0.45 && Math.random() < 0.5) return doAction(s, 'wander');
+  if (s.character.cultivation >= need * 0.45 && rnd() < 0.5) return doAction(s, 'wander');
   return doAction(s, 'cultivate');
 }
 
@@ -193,7 +204,7 @@ function stepSect(s) {
     }
     // 6. 其余时间修炼
     const rn = getRealm(c.realmId).cultivationNeeded;
-    if (c.cultivation >= rn * 0.5 && Math.random() < 0.4) return doAction(s, 'wander');
+    if (c.cultivation >= rn * 0.5 && rnd() < 0.4) return doAction(s, 'wander');
     return doAction(s, 'cultivate');
   }
 
@@ -241,7 +252,7 @@ function stepSect(s) {
   }
   // 兜底：普通行动
   const need = getRealm(c.realmId).cultivationNeeded;
-  if (c.cultivation >= need * 0.5 && Math.random() < 0.4) return doAction(s, 'wander');
+  if (c.cultivation >= need * 0.5 && rnd() < 0.4) return doAction(s, 'wander');
   return doAction(s, 'cultivate');
 }
 
@@ -267,6 +278,7 @@ function autoAllocation(meta) {
 
 /** 十世链（P7）：同一玩家连续转世 N 世，返回每世记录 */
 function playReincarnationChain(seed, lives, strategy = 'balanced') {
+  srand(seed);
   const r0 = makeDraft(seed, 0, 1);
   let s = startGame(seed, r0.counter, r0.draft);
   const step = STYLES[strategy] ?? STRATEGIES[strategy] ?? stepBalanced;
@@ -291,6 +303,7 @@ function playReincarnationChain(seed, lives, strategy = 'balanced') {
 }
 
 function playOne(seed, strategy, eventIds) {
+  srand(seed);
   const r = makeDraft(seed, 0);
   let s = startGame(seed, r.counter, r.draft);
   const step = STYLES[strategy] ?? STRATEGIES[strategy];

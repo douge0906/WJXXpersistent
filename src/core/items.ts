@@ -72,6 +72,8 @@ export function grantTreasure(c: Character, id: string): boolean {
   if (!t || c.treasures.includes(id)) return false;
   c.treasures.push(id);
   if (t.passive) applyPassiveToBase(c, t.passive);
+  // P21：星剑认主标记（供「剑道问鼎」结局判定）
+  if (id === 'tre_star_sword') c.flags['star_sword'] = true;
   return true;
 }
 

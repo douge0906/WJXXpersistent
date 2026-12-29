@@ -74,7 +74,7 @@ import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT, setFontSca
 import { drawPanel, makeButton, wrapStyle } from './widgets';
 import { openSettingsModal, type SettingsModalHandle } from './SettingsModal';
 import { playSfx, unlockAudio } from './sfx';
-import { fadeIn, flashText, floatText, burstParticles } from './motion';
+import { fadeIn, flashText, floatText, burstParticles, motionEnabled } from './motion';
 import { currentGuideHint } from './guide';
 
 import { openCodexModal, type CodexModalHandle, type CodexTab } from './CodexModal';
@@ -84,7 +84,8 @@ import { isProposalId, proposalMetaOf } from '../ai/proposal';
 import { planBeat } from '../core/director';
 
 import { activeWorldEvents, effectiveTileQi, tileRegion } from '../core/world-sim';
-import { TILE_TEXTURE, TILE_LANDMARK, TILE_TINT, npcFrame, pillFrame, spellFrame, treasureFrame, beastFrame } from './assets';
+import { TILE_TEXTURE, TILE_LANDMARK, TILE_TINT, npcFrame, pillFrame, spellFrame, treasureFrame, beastFrame, iconFrame, TILE_XIANXIA_LANDMARK } from './assets';
+import { eventCardThemeFor, optionAccent, eventIllustrationFor } from './eventVisuals';
 
 export class GameScene extends Phaser.Scene {
   private state!: GameState;
@@ -615,15 +616,24 @@ export class GameScene extends Phaser.Scene {
         g.fillStyle(0xc0392b, 0.9);
         g.fillRect(x + 6 + i * 8, y + cellH - 11, 5, 5);
       }
-      // 地标精灵（开源像素图集），缺图时回退矢量绘制
-      const lm = TILE_LANDMARK[t.type];
-      if (lm && this.textures.exists(lm[0])) {
-        const spr = this.add.image(x + cellW / 2, y + 29, lm[0], lm[1]).setOrigin(0.5, 0.5);
-        spr.setDisplaySize(lm[2], lm[3]);
-        spr.setDepth(1);
+      // P21：地标精灵优先使用原创修仙地标，缺图时回到旧 CC0 地标/矢量
+      const xxLm = TILE_XIANXIA_LANDMARK[t.type];
+      if (xxLm && this.textures.exists(xxLm)) {
+        const spr = this.add.image(x + cellW / 2, y + 30, xxLm).setOrigin(0.5, 0.5).setDisplaySize(44, 44).setDepth(1);
+        if (motionEnabled() && (t.type === 'sect' || t.type === 'secret' || t.type === 'spirit')) {
+          this.tweens.add({ targets: spr, alpha: 0.82, duration: 1400 + (t.x + t.y) * 90, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        }
         c.add(spr);
       } else {
-        this.drawTileGlyph(g, t, x + cellW / 2, y + 34);
+        const lm = TILE_LANDMARK[t.type];
+        if (lm && this.textures.exists(lm[0])) {
+          const spr = this.add.image(x + cellW / 2, y + 29, lm[0], lm[1]).setOrigin(0.5, 0.5);
+          spr.setDisplaySize(lm[2], lm[3]);
+          spr.setDepth(1);
+          c.add(spr);
+        } else {
+          this.drawTileGlyph(g, t, x + cellW / 2, y + 34);
+        }
       }
       // 玩家所在格：像素主角精灵（行走动画）
       if (isHere && this.textures.exists('px_hero_walk')) {
@@ -1205,6 +1215,23 @@ export class GameScene extends Phaser.Scene {
     this.eventContainer = c;
     const box = drawPanel(this, 300, 80, 628, 508, { fill: COLORS.panel, alpha: 0.96, stroke: COLORS.danger });
     c.add(box);
+    // P21：战斗面板像素底纹与血条（纯表现，不改数值与点击热区）
+    c.add(this.add.rectangle(304, 82, 620, 504, 0x2a1418, 0.38).setOrigin(0, 0));
+    if (this.textures.exists('xx_bg_combat')) {
+      const bg = this.add.image(614, 334, 'xx_bg_combat').setDisplaySize(620, 504).setAlpha(0.42);
+      c.add(bg);
+      if (motionEnabled()) {
+        this.tweens.add({ targets: bg, alpha: 0.36, duration: 2600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      }
+    } else if (this.textures.exists('px_cave')) {
+      c.add(this.add.image(820, 300, 'px_cave', `cave_${(this.state.turn + 2) % 8}`).setDisplaySize(360, 360).setAlpha(0.14));
+    }
+    const drawBar = (x: number, y: number, w: number, ratio: number, color: number) => {
+      c.add(this.add.rectangle(x, y, w, 6, 0x0d1526, 0.9).setOrigin(0, 0.5).setStrokeStyle(1, COLORS.border, 0.8));
+      c.add(this.add.rectangle(x + 1, y, Math.max(2, Math.round((w - 2) * Math.max(0, Math.min(1, ratio)))), 4, color, 0.95).setOrigin(0, 0.5));
+    };
+    drawBar(324, 150, 200, cs.enemy.hp / Math.max(1, cs.enemy.maxHp), 0xd9534f);
+    drawBar(324, 172, 200, cs.player.hp / Math.max(1, cs.player.maxHp), 0x67c26f);
     c.add(this.add.text(614, 96, `战 斗 · 第 ${cs.turn} 回合`, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.md,
@@ -1221,7 +1248,7 @@ export class GameScene extends Phaser.Scene {
       color: HEX.text,
     }));
     const recentLog = cs.log.slice(-8).join('\n');
-    c.add(this.add.text(324, 180, recentLog, {
+    c.add(this.add.text(324, 184, recentLog, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: HEX.textDim,
@@ -1232,12 +1259,21 @@ export class GameScene extends Phaser.Scene {
     const enemyTex = cs.enemyKind === 'beast' ? 'px_beasts' : 'px_rogues';
     const enemyFrame = `${cs.enemyKind === 'beast' ? 'beast' : 'rogue'}_${Math.abs(this.state.turn * 7 + cs.enemy.name.length) % 8}`;
     if (this.textures.exists(enemyTex)) {
-      c.add(this.add.rectangle(760, 228, 96, 96, 0x1a2338, 0.7).setStrokeStyle(1, COLORS.border));
-      c.add(this.add.image(760, 226, enemyTex, enemyFrame).setDisplaySize(72, 72));
+      c.add(this.add.rectangle(760, 228, 96, 96, 0x1a2338, 0.7).setStrokeStyle(1, COLORS.danger, 0.8));
+      c.add(this.add.rectangle(760, 275, 96, 4, 0x7f1d1d, 0.8));
+      const es = this.add.image(760, 226, enemyTex, enemyFrame).setDisplaySize(72, 72);
+      c.add(es);
+      if (motionEnabled()) {
+        this.tweens.add({ targets: es, y: 222, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      }
     }
     if (this.textures.exists('px_hero')) {
       c.add(this.add.rectangle(860, 228, 64, 78, 0x1a2338, 0.7).setStrokeStyle(1, COLORS.border));
-      c.add(this.add.image(860, 228, 'px_hero').setDisplaySize(40, 50));
+      const hs = this.add.image(860, 228, 'px_hero').setDisplaySize(40, 50);
+      c.add(hs);
+      if (motionEnabled()) {
+        this.tweens.add({ targets: hs, y: 225, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      }
     }
 
     // 基础行动
@@ -1415,6 +1451,36 @@ export class GameScene extends Phaser.Scene {
 
     const box = drawPanel(this, 300, 80, 628, 508, { fill: COLORS.panel, alpha: 0.96 });
     c.add(box);
+    // P21：像素事件卡主题装饰（纯表现层，不改变点击热区与数值）
+    const theme = eventCardThemeFor(tpl);
+    c.add(this.add.rectangle(304, 82, 5, 504, theme.accent, 0.9).setOrigin(0, 0));
+    c.add(this.add.rectangle(309, 82, 615, 504, theme.wash, theme.washAlpha * 0.45).setOrigin(0, 0));
+    // 背景纹理仅铺在上半部且低透明度，避免压住选项与遮住文字
+    if (theme.texture && theme.textureFrame && this.textures.exists(theme.texture)) {
+      c.add(this.add.image(760, 150, theme.texture, theme.textureFrame)
+        .setDisplaySize(120, 96)
+        .setAlpha((theme.textureAlpha ?? 0.14) * 0.5)
+        .setAngle(6));
+    }
+    // P21：事件卡右上角的修仙像素插画（256x160 按比例缩放进 190x119 画框）
+    const illuKey = eventIllustrationFor(tpl, theme.key);
+    if (this.textures.exists(illuKey)) {
+      const frame = this.add.rectangle(802, 170, 194, 123, 0x0b1020, 0.92).setStrokeStyle(1, theme.accent, 0.8);
+      const illu = this.add.image(802, 170, illuKey).setDisplaySize(190, 119);
+      c.add([frame, illu]);
+      if (motionEnabled()) {
+        this.tweens.add({ targets: illu, alpha: 0.9, duration: 2200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      }
+    }
+    if (this.textures.exists('px_icons')) {
+      c.add(this.add.image(946, 108, 'px_icons', iconFrame(theme.icon)).setDisplaySize(16, 16).setOrigin(1, 0));
+    }
+    c.add(this.add.text(952, 108, theme.label, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: theme.accentHex,
+    }).setOrigin(1, 0));
+    c.add(this.add.rectangle(324, 226, 592, 1, theme.accent, 0.35).setOrigin(0, 0));
     // P16：事件卡文案走叙事层离线渲染（同 seed 同文本，只换说法不改数值）
     const beat = buildBeatFromEvent(this.state, tpl);
     const rendered = renderBeatOffline(beat, (this.state.seed ?? 1) + this.state.turn * 17 + tpl.id.length);
@@ -1443,26 +1509,31 @@ export class GameScene extends Phaser.Scene {
         }));
       }
     }
+    const hasIllu = this.textures.exists(illuKey);
+    const textWrap = hasIllu ? 356 : 560;
     c.add(this.add.text(324, 140, rendered.body, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: HEX.text,
       lineSpacing: 6,
-      wordWrap: wrapStyle(580),
+      wordWrap: wrapStyle(textWrap),
     }));
     if (plan.foreshadowHints.length > 0) {
       c.add(this.add.text(324, 196, `※ ${plan.foreshadowHints[0]}`, {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
         color: HEX.textDim,
-        wordWrap: wrapStyle(580),
+        wordWrap: wrapStyle(textWrap),
       }));
     }
 
     let y = 236;
     tpl.options.forEach((opt, idx) => {
       const avail = optionAvailable(this.state, opt);
-      const btnBg = this.add.rectangle(624, y + 20, 580, 56, 0x0d1526).setStrokeStyle(1, avail ? COLORS.gold : COLORS.border);
+      const accent = optionAccent(opt);
+      const bar = this.add.rectangle(335, y + 20, 3, 44, accent, avail ? 0.95 : 0.35);
+      const dot = this.add.rectangle(342, y + 20, 5, 5, accent, avail ? 0.95 : 0.35);
+      const btnBg = this.add.rectangle(624, y + 20, 580, 56, 0x0d1526, 0.72).setStrokeStyle(1, avail ? COLORS.gold : COLORS.border);
       const lbl = this.add.text(348, y + 8, rendered.labels[idx] ?? opt.label, {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
@@ -1473,11 +1544,11 @@ export class GameScene extends Phaser.Scene {
         fontSize: FONT_SIZE.sm,
         color: HEX.textDim,
       });
-      c.add([btnBg, lbl, hnt]);
+      c.add([bar, dot, btnBg, lbl, hnt]);
       if (avail) {
         btnBg.setInteractive({ useHandCursor: true });
-        btnBg.on('pointerover', () => btnBg.setFillStyle(0x1a2740));
-        btnBg.on('pointerout', () => btnBg.setFillStyle(0x0d1526));
+        btnBg.on('pointerover', () => btnBg.setFillStyle(0x1a2740, 0.9));
+        btnBg.on('pointerout', () => btnBg.setFillStyle(0x0d1526, 0.72));
         btnBg.on('pointerdown', () => {
           unlockAudio();
           this.commit(resolveEventOption(this.state, opt.id), 'resolveEventOption', opt.id);

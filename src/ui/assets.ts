@@ -20,6 +20,7 @@ export const PIXEL_ASSETS: PixelAssetDef[] = [
   { key: 'px_spells', file: 'items/spell_icons_34.png' },
   { key: 'px_treasures', file: 'items/treasures_34.png' },
   { key: 'px_weapons', file: 'items/weapons_talismans_34.png' },
+  { key: 'px_icons', file: 'items/ui_icons_34.png' },
   { key: 'px_cave', file: 'tiles/cave_mountain_shrine.png' },
   { key: 'px_landmarks', file: 'tiles/landmarks_village_sect_town.png' },
   { key: 'px_props', file: 'tiles/props_market_banner.png' },
@@ -29,7 +30,94 @@ export const PIXEL_ASSETS: PixelAssetDef[] = [
   { key: 'px_water', file: 'tiles/water_16.png' },
   { key: 'px_panel_dialog', file: 'ui/panel_dialog_nineslice_320x180.png' },
   { key: 'px_panel_inventory', file: 'ui/panel_inventory_120x172.png' },
+  // ── P21 原创修仙像素美术（gen_xianxia_art.py 生成） ──
+  { key: 'xx_bg_mountain', file: 'xianxia/bg_xian_mountain.png' },
+  { key: 'xx_bg_sect', file: 'xianxia/bg_sect_gate.png' },
+  { key: 'xx_bg_combat', file: 'xianxia/bg_combat_peak.png' },
+  { key: 'xx_ev_sect_hall', file: 'xianxia/ev_sect_hall.png' },
+  { key: 'xx_ev_tomb_ruin', file: 'xianxia/ev_tomb_ruin.png' },
+  { key: 'xx_ev_cloud_market', file: 'xianxia/ev_cloud_market.png' },
+  { key: 'xx_ev_alchemy_cauldron', file: 'xianxia/ev_alchemy_cauldron.png' },
+  { key: 'xx_ev_thunder_tril', file: 'xianxia/ev_thunder_tril.png' },
+  { key: 'xx_ev_heart_demon', file: 'xianxia/ev_heart_demon.png' },
+  { key: 'xx_ev_caravan_road', file: 'xianxia/ev_caravan_road.png' },
+  { key: 'xx_ev_star_ruin', file: 'xianxia/ev_star_ruin.png' },
+  { key: 'xx_ev_spirit_spring', file: 'xianxia/ev_spirit_spring.png' },
+  { key: 'xx_ev_beast_tide', file: 'xianxia/ev_beast_tide.png' },
+  { key: 'xx_ev_sword_mound', file: 'xianxia/ev_sword_mound.png' },
+  { key: 'xx_ev_spirit_field', file: 'xianxia/ev_spirit_field.png' },
+  { key: 'xx_ev_demon_rift', file: 'xianxia/ev_demon_rift.png' },
+  { key: 'xx_lm_mountain', file: 'xianxia/lm_mountain.png' },
+  { key: 'xx_lm_pagoda', file: 'xianxia/lm_pagoda.png' },
+  { key: 'xx_lm_furnace', file: 'xianxia/lm_furnace.png' },
+  { key: 'xx_lm_tree', file: 'xianxia/lm_tree.png' },
+  { key: 'xx_lm_bamboo', file: 'xianxia/lm_bamboo.png' },
+  { key: 'xx_lm_pond', file: 'xianxia/lm_pond.png' },
+  { key: 'xx_lm_sword', file: 'xianxia/lm_sword.png' },
+  { key: 'xx_lm_altar', file: 'xianxia/lm_altar.png' },
+  { key: 'xx_lm_cave', file: 'xianxia/lm_cave.png' },
+  { key: 'xx_lm_field', file: 'xianxia/lm_field.png' },
+  { key: 'xx_lm_market', file: 'xianxia/lm_market.png' },
+  { key: 'xx_lm_waterfall', file: 'xianxia/lm_waterfall.png' },
+  { key: 'xx_lm_peak_cloud', file: 'xianxia/lm_peak_cloud.png' },
+  { key: 'xx_ic_hp', file: 'xianxia/ic_hp.png' },
+  { key: 'xx_ic_qi', file: 'xianxia/ic_qi.png' },
+  { key: 'xx_ic_mind', file: 'xianxia/ic_mind.png' },
+  { key: 'xx_ic_karma', file: 'xianxia/ic_karma.png' },
+  { key: 'xx_ic_age', file: 'xianxia/ic_age.png' },
+  { key: 'xx_ic_stone', file: 'xianxia/ic_stone.png' },
+  { key: 'xx_ic_sword', file: 'xianxia/ic_sword.png' },
+  { key: 'xx_ic_flame', file: 'xianxia/ic_flame.png' },
+  { key: 'xx_ic_talisman', file: 'xianxia/ic_talisman.png' },
+  { key: 'xx_ic_shield', file: 'xianxia/ic_shield.png' },
+  { key: 'xx_ic_scroll', file: 'xianxia/ic_scroll.png' },
+  { key: 'xx_ic_star', file: 'xianxia/ic_star.png' },
+  { key: 'xx_seal_dao', file: 'xianxia/seal_dao.png' },
+  { key: 'xx_seal_xian', file: 'xianxia/seal_xian.png' },
+  { key: 'xx_seal_jie', file: 'xianxia/seal_jie.png' },
+  { key: 'xx_ui_divider', file: 'xianxia/ui_cloud_divider.png' },
+  { key: 'xx_ui_scroll_rod', file: 'xianxia/ui_scroll_rod.png' },
+  { key: 'xx_tex_panel', file: 'xianxia/tex_panel_cloud.png' },
+  { key: 'xx_tex_star', file: 'xianxia/tex_starfield.png' },
+  { key: 'xx_fx_sword', file: 'xianxia/fx_sword_sheet.png' },
+  { key: 'xx_fx_lightning', file: 'xianxia/fx_lightning_sheet.png' },
+  { key: 'xx_fx_fire', file: 'xianxia/fx_fire_sheet.png' },
+  { key: 'xx_fx_shield', file: 'xianxia/fx_shield_sheet.png' },
 ];
+
+/** 将 4 帧横条特效图集切成命名子帧 */
+function registerFxSheet(scene: Phaser.Scene, key: string): void {
+  if (!scene.textures.exists(key)) return;
+  const tex = scene.textures.get(key);
+  for (let i = 0; i < 4; i++) {
+    if (!tex.has(`f${i}`)) tex.add(`f${i}`, 0, i * 64, 0, 64, 64);
+  }
+}
+
+/** 事件类别 → 修仙插画纹理 key */
+export const EVENT_ILLUSTRATION: Record<string, string> = {
+  sect: 'xx_ev_sect_hall',
+  adventure: 'xx_ev_tomb_ruin',
+  combat: 'xx_ev_sword_mound',
+  tribulation: 'xx_ev_thunder_tril',
+  karma: 'xx_ev_star_ruin',
+  heart_demon: 'xx_ev_heart_demon',
+  faction: 'xx_ev_cloud_market',
+  echo: 'xx_ev_star_ruin',
+  daily: 'xx_ev_spirit_field',
+};
+
+/** 地格类型 → 修仙地标纹理 */
+export const TILE_XIANXIA_LANDMARK: Record<string, string> = {
+  town: 'xx_lm_market',
+  village: 'xx_lm_pagoda',
+  sect: 'xx_lm_pagoda',
+  spirit: 'xx_lm_field',
+  herb: 'xx_lm_tree',
+  secret: 'xx_lm_cave',
+  river: 'xx_lm_pond',
+  wild: 'xx_lm_mountain',
+};
 
 /** 派生拼贴纹理：把 16x16 图集块拼成 96x96 地图地块底纹 */
 export const DERIVED_TILE_KEYS = [
@@ -84,6 +172,10 @@ export function registerSubFrames(scene: Phaser.Scene): void {
     addFrame('px_treasures', `treasure_${i}`, (i % 8) * 34, Math.floor(i / 8) * 34, 34, 34);
     addFrame('px_weapons', `weapon_${i}`, (i % 8) * 34, Math.floor(i / 8) * 34, 34, 34);
   }
+  // 通用 UI 图标 34x34：8 列 3 行，共 20 个（CC0）
+  for (let i = 0; i < 20; i++) {
+    addFrame('px_icons', `icon_${i}`, (i % 8) * 34, Math.floor(i / 8) * 34, 34, 34);
+  }
 }
 
 /** 用图集 16x16 块拼出 96x96 地块底纹（1:1 像素，无缩放失真） */
@@ -125,6 +217,10 @@ export function buildPixelDerived(scene: Phaser.Scene): void {
     if (scene.textures.exists(a.key)) scene.textures.get(a.key).setFilter(Phaser.Textures.FilterMode.NEAREST);
   }
   registerSubFrames(scene);
+  registerFxSheet(scene, 'xx_fx_sword');
+  registerFxSheet(scene, 'xx_fx_lightning');
+  registerFxSheet(scene, 'xx_fx_fire');
+  registerFxSheet(scene, 'xx_fx_shield');
   // terrain_16.png（4 列 4 行，共 13 块）：0-2 草，3-6 草土边，7-9 沙角，10-12 土路
   buildTiledTexture(scene, 'tile_grass', 'px_terrain', 4, [0, 0, 1, 0, 2, 0, 1], 3);
   buildTiledTexture(scene, 'tile_dirt', 'px_terrain', 4, [3, 4, 5, 6, 4], 5);
@@ -213,6 +309,10 @@ export function spellFrame(id: string, n = 8): string { return `spell_${Math.abs
 export function treasureFrame(id: string, n = 8): string { return `treasure_${Math.abs(hashStr(id)) % n}`; }
 export function weaponFrame(id: string, n = 8): string { return `weapon_${Math.abs(hashStr(id)) % n}`; }
 export function beastFrame(id: string, n = 8): string { return `beast_${Math.abs(hashStr(id)) % n}`; }
+/** 通用 UI 图标帧名（0 卷轴 1 书 2 地图 3 水晶 4 徽章 5 眼 6 火 7 金币 8 宝箱 9 药瓶 10 剑 11 钥匙 12 紫晶 13 望远镜 14 四叶草 15 火把 16 钻石 17 石头 18 金条 19 眼睛） */
+export function iconFrame(i: number): string {
+  return `icon_${((i % 20) + 20) % 20}`;
+}
 
 function hashStr(s: string): number {
   let h = 0;

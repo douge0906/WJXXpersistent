@@ -30,6 +30,8 @@ export const ENDING_HINTS: Record<string, string> = {
   mortal: '一生未曾引气入体，最终也只是凡尘一梦。',
   partner_soul: '修至筑基以上，若有一人愿与你结为道侣、执手同归。',
   mentor_legacy: '修至筑基以上，若曾拜入一人门下，师恩可铭于后世。',
+  sword_immortal: '修至高境，且曾将星陨遗迹的星核炼成星剑，方可以剑问鼎。',
+  sect_patriarch: '在宗门中步步晋升至掌门之位，并修至元婴以上。',
 };
 
 /** 数值类成就的目标值（用于进度展示） */

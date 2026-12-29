@@ -6,6 +6,7 @@ import { saveGame } from '../core/save';
 import { loadMeta, normalizeMeta, REROLL_TALENT_COST } from '../core/meta';
 import type { MetaProgress } from '../core/types';
 import { TALENT_BY_ID } from '../core/talents';
+import { ENDINGS } from '../content/endings';
 import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT } from './theme';
 import { makeButton, drawPanel } from './widgets';
 import { drawNightScene } from './TitleScene';
@@ -52,6 +53,16 @@ export class CharacterScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     drawPanel(this, 300, 156, 680, 300, { fill: COLORS.panel, alpha: 0.95 });
+
+    // P21：像素主角立绘与灵根水晶（纯装饰，保持既有文字与按钮坐标）
+    if (this.textures.exists('px_hero')) {
+      const portrait = this.add.image(348, 248, 'px_hero').setScale(2);
+      this.tweens.add({ targets: portrait, y: 243, duration: 1500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
+    if (this.textures.exists('px_icons')) {
+      const crystal = this.add.image(932, 250, 'px_icons', 'icon_3').setDisplaySize(36, 36);
+      this.tweens.add({ targets: crystal, alpha: 0.65, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
 
     this.rootText = this.add.text(GAME_WIDTH / 2, 190, '', {
       fontFamily: FONT_STACK,
@@ -155,7 +166,7 @@ export class CharacterScene extends Phaser.Scene {
 
     this.legacyText.setText([
       `传承点余额：${this.meta.legacyPoints}　（转世时可分配属性/灵石，重掷天赋消耗 ${REROLL_TALENT_COST} 点）`,
-      `已历 ${this.meta.lives} 世　历史最高境界：${this.meta.bestRealm}　已解锁结局：${this.meta.endings.length}/11`,
+      `已历 ${this.meta.lives} 世　历史最高境界：${this.meta.bestRealm}　已解锁结局：${this.meta.endings.length}/${ENDINGS.length}`,
     ]);
 
     const rTxt = this.rerollBtn.list[1] as Phaser.GameObjects.Text;

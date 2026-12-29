@@ -90,15 +90,18 @@ try {
   await page.mouse.click(124, 536);
   await page.waitForTimeout(400);
   await page.screenshot({ path: resolve(outDir, '15_codex_chronicle.png') });
-  await page.mouse.click(482, 148);
+  await page.mouse.click(466, 148);
   await page.waitForTimeout(250);
   await page.screenshot({ path: resolve(outDir, '15_codex_rumor.png') });
-  await page.mouse.click(586, 148);
+  await page.mouse.click(570, 148);
   await page.waitForTimeout(250);
   await page.screenshot({ path: resolve(outDir, '15_codex_people.png') });
-  await page.mouse.click(654, 144);
+  await page.mouse.click(674, 144);
   await page.waitForTimeout(250);
   await page.screenshot({ path: resolve(outDir, '15_codex_foreshadow.png') });
+  await page.mouse.click(778, 148);
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: resolve(outDir, '15_codex_legacy.png') });
   await page.mouse.click(640, 574);
   await page.waitForTimeout(250);
   await page.screenshot({ path: resolve(outDir, '15_world_map.png') });
@@ -113,4 +116,4 @@ if (errors.length) {
   for (const e of errors) console.log(' - ' + e);
   process.exit(1);
 }
-console.log('E2E world OK（世界态初始化、月份推进、世界志四页签与地图渲染通过）');
+console.log('E2E world OK（世界态初始化、月份推进、世界志五页签与地图渲染通过）');

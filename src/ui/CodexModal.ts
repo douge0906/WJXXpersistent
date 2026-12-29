@@ -6,8 +6,15 @@ import { COLORS, HEX, FONT_STACK, FONT_SIZE, GAME_WIDTH, GAME_HEIGHT } from './t
 import { drawPanel, makeButton, makeChip, wrapStyle } from './widgets';
 import { activeWorldEvents } from '../core/world-sim';
 import { opinionOf, opinionLabel, latestPlayerMemory } from '../core/player-agency';
+import { ACHIEVEMENTS, achievementSummary } from '../core/achievements';
+import { ENDINGS, getEnding } from '../content/endings';
+import { defaultMeta } from '../core/meta';
+import {
+  filterChronicle, filterRumors, sortPeopleNpcs,
+  CHRONICLE_FILTER_LABEL, type ChronicleFilter, type PeopleSort, type RumorFilter,
+} from '../core/codex';
 
-export type CodexTab = 'chronicle' | 'rumor' | 'people' | 'foreshadow';
+export type CodexTab = 'chronicle' | 'rumor' | 'people' | 'foreshadow' | 'legacy';
 
 export interface CodexModalHandle {
   destroy: () => void;
@@ -19,11 +26,15 @@ const TAB_LABEL: Record<CodexTab, string> = {
   rumor: '市井',
   people: '人物',
   foreshadow: '伏笔',
+  legacy: '传承',
 };
 
 export function openCodexModal(scene: Phaser.Scene, state: GameState, initial: CodexTab, onClose: () => void): CodexModalHandle {
   let container: Phaser.GameObjects.Container | undefined;
   let tab: CodexTab = initial;
+  let chronicleFilter: ChronicleFilter = 'all';
+  let rumorFilter: RumorFilter = 'all';
+  let peopleSort: PeopleSort = 'realm';
 
   const destroy = () => {
     container?.destroy(true);
@@ -62,7 +73,7 @@ export function openCodexModal(scene: Phaser.Scene, state: GameState, initial: C
 
     // 页签
     (Object.keys(TAB_LABEL) as CodexTab[]).forEach((key, i) => {
-      const chip = makeChip(scene, px + 78 + i * 92, py + 58, TAB_LABEL[key], () => {
+      const chip = makeChip(scene, px + 62 + i * 104, py + 58, TAB_LABEL[key], () => {
         tab = key;
         render();
       }, tab === key);
@@ -80,16 +91,51 @@ export function openCodexModal(scene: Phaser.Scene, state: GameState, initial: C
       color: HEX.textDim,
     }).setOrigin(0, 0.5));
 
-    let body = '';
+    // 筛选行（P20）：只读筛选，不改状态
+    const filterY = py + 116;
+    const filterKeys: Array<{ key: string; label: string; active: boolean; onClick: () => void }> = [];
     if (tab === 'chronicle') {
-      const entries = (state.chronicle ?? []).filter((e) => e.importance >= 2).slice(-16).reverse();
+      (Object.keys(CHRONICLE_FILTER_LABEL) as ChronicleFilter[]).forEach((k) => {
+        filterKeys.push({ key: k, label: CHRONICLE_FILTER_LABEL[k], active: chronicleFilter === k, onClick: () => { chronicleFilter = k; render(); } });
+      });
+    } else if (tab === 'rumor') {
+      filterKeys.push(
+        { key: 'all', label: '全部', active: rumorFilter === 'all', onClick: () => { rumorFilter = 'all'; render(); } },
+        { key: 'faction', label: '宗门', active: rumorFilter === 'faction', onClick: () => { rumorFilter = 'faction'; render(); } },
+        { key: 'npc', label: '人物', active: rumorFilter === 'npc', onClick: () => { rumorFilter = 'npc'; render(); } },
+        { key: 'market', label: '坊市', active: rumorFilter === 'market', onClick: () => { rumorFilter = 'market'; render(); } },
+        { key: 'tide', label: '灵潮', active: rumorFilter === 'tide', onClick: () => { rumorFilter = 'tide'; render(); } },
+        { key: 'event', label: '异象', active: rumorFilter === 'event', onClick: () => { rumorFilter = 'event'; render(); } },
+      );
+    } else if (tab === 'people') {
+      filterKeys.push(
+        { key: 'realm', label: '按境界', active: peopleSort === 'realm', onClick: () => { peopleSort = 'realm'; render(); } },
+        { key: 'name', label: '按姓名', active: peopleSort === 'name', onClick: () => { peopleSort = 'name'; render(); } },
+        { key: 'recent', label: '最近接触', active: peopleSort === 'recent', onClick: () => { peopleSort = 'recent'; render(); } },
+      );
+    }
+    filterKeys.forEach((f, i) => {
+      const label = scene.add.text(px + 24 + i * 74, filterY, f.label, {
+        fontFamily: FONT_STACK, fontSize: FONT_SIZE.sm,
+        color: f.active ? HEX.gold : HEX.textDim,
+        backgroundColor: f.active ? '#1a2740' : '#0d1526',
+        padding: { x: 6, y: 2 },
+      }).setOrigin(0, 0.5).setInteractive({ useHandCursor: true });
+      label.on('pointerdown', f.onClick);
+      c.add(label);
+    });
+
+    let body = '';
+    const bodyTop = py + 140;
+    if (tab === 'chronicle') {
+      const entries = filterChronicle(state, chronicleFilter, 16);
       if (entries.length === 0) {
         body = '世间尚无要事入册。随着岁月流转，宗门兴衰、异象起落都会记入年鉴。';
       } else {
         body = entries.map((e) => `〔第${e.year}年 ${e.month}月〕【${e.title}】${e.text}`).join('\n');
       }
     } else if (tab === 'rumor') {
-      const rumors = [...(state.rumors ?? [])].slice(-14).reverse();
+      const rumors = filterRumors(state, rumorFilter, 14);
       if (rumors.length === 0) {
         body = '坊间暂无传闻。去城镇走走，或等潮汐与大事件起落。';
       } else {
@@ -108,11 +154,56 @@ export function openCodexModal(scene: Phaser.Scene, state: GameState, initial: C
           return `· ${t.hint}（${status}）`;
         }).join('\n');
       }
+    } else if (tab === 'legacy') {
+      const meta = state.meta ?? defaultMeta();
+      const top = [`第 ${meta.lives} 世　历史最高境界 ${meta.bestRealm}　累计事件 ${meta.totalEvents}`];
+      top.push(`传承点余额 ${meta.legacyPoints}　前世最高境界 ${meta.prevRealm}`);
+      if (meta.prevEndingId) {
+        const pe = getEnding(meta.prevEndingId);
+        if (pe) top.push(`前世结局：${pe.title}`);
+      }
+      c.add(scene.add.text(px + 24, py + 104, top.join('\n'), {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.gold,
+        lineSpacing: 4,
+        wordWrap: wrapStyle(pw - 48),
+      }));
+
+      const colTop = py + 160;
+      const colW = (pw - 60) / 2;
+      const endLines = [`【结局图鉴 ${meta.endings.length}/${ENDINGS.length}】`];
+      for (const e of ENDINGS) {
+        if (meta.endings.includes(e.id)) {
+          const life = meta.endingLives?.[e.id];
+          endLines.push(`✓ ${e.title}${life ? `（第${life}世）` : ''}`);
+        } else {
+          endLines.push(`？ ？？？`);
+        }
+      }
+      c.add(scene.add.text(px + 24, colTop, endLines.join('\n'), {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.text,
+        lineSpacing: 2,
+        wordWrap: wrapStyle(colW),
+      }));
+
+      const achLines = [`【成就 ${achievementSummary(meta)}】`];
+      for (const a of ACHIEVEMENTS) {
+        const done = meta.achievements.includes(a.id);
+        achLines.push(`${done ? '✓' : '·'} ${a.title}：${a.description}`);
+      }
+      c.add(scene.add.text(px + 24 + colW + 12, colTop, achLines.join('\n'), {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.text,
+        lineSpacing: 2,
+        wordWrap: wrapStyle(colW),
+      }));
+      body = '';
     } else {
-      const npcs = state.npcs
-        .filter((n) => n.active && n.alive)
-        .slice(0, 12)
-        .sort((a, b) => b.realmId - a.realmId);
+      const npcs = sortPeopleNpcs(state, peopleSort).slice(0, 12);
       if (npcs.length === 0) {
         body = '天地间暂无活跃人物。';
       } else {
@@ -127,13 +218,15 @@ export function openCodexModal(scene: Phaser.Scene, state: GameState, initial: C
       }
     }
 
-    c.add(scene.add.text(px + 24, py + 108, body, {
-      fontFamily: FONT_STACK,
-      fontSize: FONT_SIZE.sm,
-      color: HEX.text,
-      lineSpacing: 6,
-      wordWrap: wrapStyle(pw - 48),
-    }));
+    if (body) {
+      c.add(scene.add.text(px + 24, bodyTop, body, {
+        fontFamily: FONT_STACK,
+        fontSize: FONT_SIZE.sm,
+        color: HEX.text,
+        lineSpacing: 6,
+        wordWrap: wrapStyle(pw - 48),
+      }));
+    }
 
     c.add(makeButton(scene, GAME_WIDTH / 2, py + ph - 32, '关 闭', () => close(), {
       width: 160,

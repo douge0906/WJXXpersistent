@@ -1,5 +1,27 @@
 # 进度台账 · 万劫问仙
 
+## 2026-12-29 · 会话 21（P20 世界志五页签与筛选 + 长线指标 + e2e:all 稳定性）
+
+### 已完成
+- 世界志五页签：`CodexModal` 新增「传承」页签（第 N 世 / 历史最高境界 / 传承点余额 / 前世最高境界与结局 / 结局图鉴 13 项 / 成就 11 项），采用左右双栏排版避免溢出；旧四页签页签间距改为 104px、位置 `px+62+i*104`。
+- 新建 `src/core/codex.ts` 纯函数筛选模块（不入状态指纹）：`filterChronicle`（全部/要事/宗门/己身/人物/灵潮，limit 与倒序）、`filterRumors`（全部/宗门/人物/坊市/灵潮/异象）、`sortPeopleNpcs`（按境界/姓名/最近接触，仅活跃存活）。
+- `CodexModal` 年鉴/市井/人物三页签增加筛选行（可点击切换并重绘），`body` 起始 y 从 108 调整到 140。
+- 新增 `tests/codex.test.ts`（4 项）：年鉴筛选 6 类、limit 与空态、市井传闻筛选、人物排序与活跃存活过滤。
+- `scripts/simulate.mjs` 指标扩展：`foreshadows`（perGame / resolvedRate / expiredRate）与 `legacy`（结局图鉴覆盖数 / 总结局数 / aiEvents）。
+- 新增 `scripts/e2e_all.mjs`：串行执行 8 个 E2E，逐步超时（120s~150s）、失败即停并用 `taskkill /T /F` 清理残留子进程；`package.json` 的 `e2e:all` 指向该执行器。
+- `scripts/e2e_world.mjs` 更新页签坐标并新增 `15_codex_legacy.png` 截图，断言世界志五页签通过。
+
+### 验证
+- `npm run typecheck` 通过；`npx vitest run` 25 文件 / 313 项全绿；`npm run build` 成功。
+- 8 个 E2E 单独运行全部通过；`node scripts/e2e_all.mjs` 串行 8/8 通过（smoke 15.5s / social 15.5s / combat 57.9s / sect 15.5s / reincarnation 15.5s / polish 15.5s / replay 15.5s / world 15.4s）。
+- 1000 局 balanced 模拟：`balanceOk=true`（筑基 75 / 结丹 37 / 元婴 18 / 化神 6）；平均终龄 304、平均事件 1315.2、20 回合重复率 5.7%、因果兑现率 100%、涟漪 11.6 次/局（听闻 47.3 次/局）。
+- 10 局抽样新指标：伏笔 7.2 条/局（兑现 43% / 过期 57%），结局图鉴覆盖 4/13。
+- 截图审阅 `15_codex_legacy.png`（双栏、无溢出/重叠）、`15_codex_chronicle.png`（筛选行清晰）。
+
+### 下一步
+- 提交并打 tag `p20`（版本 0.20.0）。
+- P21：继续扩展内容深度（事件链/宗门剧情）与像素美术表现，并让 1000 世模拟纳入伏笔/结局图鉴指标。
+
 ## 2026-12-29 · 会话 20（P19 AI 驱动世界模拟运行时）
 
 ### 已完成

@@ -3,7 +3,7 @@ import { makeDraft, startGame, doAction, endMonth, retreat, resolveEventOption, 
 import { normalizeMeta, validateAllocation } from '../src/core/meta.ts';
 import { shopEntries } from '../src/content/items.ts';
 import { getTemplate } from '../src/content/events.ts';
-import { getEnding } from '../src/content/endings.ts';
+import { getEnding, ENDINGS } from '../src/content/endings.ts';
 import { getRealm } from '../src/core/constants.ts';
 import { canBuy } from '../src/core/items.ts';
 import { tileAt, isAdjacent, neighborsOf } from '../src/core/world.ts';
@@ -382,6 +382,9 @@ let sectJoinedTotal = 0, sectTasksTotal = 0, sectPromotedTotal = 0, sectExamsTot
 const endingsDist = {};
 let windowEvents = 0, windowRepeats = 0;
 let rippleTotal = 0, relayTotal = 0;
+let foreshadowTotal = 0, foreshadowResolved = 0, foreshadowExpired = 0;
+let aiUsedTotal = 0, propAccTotal = 0, propRejTotal = 0, propAdoptedTotal = 0;
+const endingIdsSeen = new Set();
 for (let i = 0; i < N; i++) {
   const eventIds = [];
   const s = playOne(1000 + seedStart + i, strategy, eventIds);
@@ -415,6 +418,19 @@ for (let i = 0; i < N; i++) {
   sectEventTotal += eventIds.filter((id) => id.startsWith("sect_") || id.startsWith("faction_")).length;
   rippleTotal += s.stats.ripplesRecorded ?? 0;
   relayTotal += s.stats.rippleHeard ?? 0;
+  // P17 伏笔兑现统计
+  if (Array.isArray(s.foreshadows)) {
+    for (const t of s.foreshadows) {
+      foreshadowTotal++;
+      if (t.outcome === 'resolved' || typeof t.resolvedTurn === 'number') foreshadowResolved++;
+      else if (t.outcome === 'expired') foreshadowExpired++;
+    }
+  }
+  // P19 提案采纳统计（本轮仅离线示例池不抽取；统计提案池与账本中 AI 事件）
+  if (s.endingId) endingIdsSeen.add(s.endingId);
+  const aiEvents = eventIds.filter((id) => id.startsWith('ai_')).length;
+  propAdoptedTotal += aiEvents;
+  aiUsedTotal += 0;
 }
 stats.karmaCreated = karmaCreatedTotal;
 stats.karmaResolved = karmaResolvedTotal;
@@ -443,4 +459,15 @@ for (const [name, [lo, hi]] of Object.entries(TARGETS)) {
 }
 stats.balanceOk = allOk;
 stats.ripples = { perGame: Math.round((rippleTotal / N) * 10) / 10, heardPerGame: Math.round((relayTotal / N) * 10) / 10 };
+stats.foreshadows = {
+  perGame: Math.round((foreshadowTotal / N) * 10) / 10,
+  resolvedRate: foreshadowTotal === 0 ? '0%' : Math.round((foreshadowResolved / foreshadowTotal) * 100) + '%',
+  expiredRate: foreshadowTotal === 0 ? '0%' : Math.round((foreshadowExpired / foreshadowTotal) * 100) + '%',
+};
+stats.legacy = {
+  endingsGallery: endingIdsSeen.size,
+  totalEndings: ENDINGS.length,
+  aiEvents: propAdoptedTotal,
+};
+stats.ai = { usedGames: aiUsedTotal, adoptedEvents: propAdoptedTotal };
 console.log(JSON.stringify(stats, null, 2));

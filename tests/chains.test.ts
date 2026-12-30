@@ -11,7 +11,10 @@ import {
   chainProgress,
   isChainDone,
   chainRequiresMet,
+  chapterActiveTemplateId,
+  resolveActiveChainTemplate,
 } from '../src/core/chains';
+import { openForeshadow } from '../src/core/director';
 import { EVENT_TEMPLATES, getTemplate } from '../src/content/events';
 import { filterCandidates, weightedCandidates } from '../src/core/storyteller';
 import { makeDraft, startGame, resolveEventOption, autoCombat } from '../src/core/engine';
@@ -341,5 +344,70 @@ describe('chains · P25 链间因果与星门问天', () => {
     expect(advanceChainOnResolved('chain_gate_3', flags)).toContain('圆满');
     expect(isChainDone('celestial_gate', flags)).toBe(true);
     expect(templateChainAllowed('chain_gate_3', flags)).toBe(false);
+  });
+});
+
+
+describe('chains · P26 链间因果可选旁支', () => {
+  it('旁支定义：古墓疑云→商队第三章、心魔三问→宗门第三章，旁支模板均已注册', () => {
+    const caravan = CHAINS.find((c) => c.id === 'merchant_caravan')!;
+    const caravanCh3 = caravan.chapters.find((ch) => ch.index === 3)!;
+    expect(caravanCh3.templateId).toBe('chain_caravan_3');
+    expect(caravanCh3.branch).toEqual({ requiresChains: ['ancient_tomb'], templateId: 'chain_caravan_3_alt' });
+
+    const sect = CHAINS.find((c) => c.id === 'sect_intrigue')!;
+    const sectCh3 = sect.chapters.find((ch) => ch.index === 3)!;
+    expect(sectCh3.templateId).toBe('chain_sect_3');
+    expect(sectCh3.branch).toEqual({ requiresChains: ['heart_demon'], templateId: 'chain_sect_3_alt' });
+
+    for (const id of ['chain_caravan_3_alt', 'chain_sect_3_alt']) {
+      expect(CHAIN_TEMPLATE_IDS.has(id)).toBe(true);
+      expect(getTemplate(id)).toBeTruthy();
+      expect(chainOfTemplate(id)).toBeTruthy();
+    }
+  });
+
+  it('旁支前置未满足时按默认章节模板激活；满足后只激活旁支模板', () => {
+    const flags: Record<string, boolean | number | string> = {
+      [chainProgressKey('merchant_caravan')]: 2,
+    };
+    expect(chapterActiveTemplateId(chainOfTemplate('chain_caravan_3')!.chapter, flags)).toBe('chain_caravan_3');
+    expect(activeChainTemplateIds(flags).has('chain_caravan_3')).toBe(true);
+    expect(activeChainTemplateIds(flags).has('chain_caravan_3_alt')).toBe(false);
+    expect(templateChainAllowed('chain_caravan_3', flags)).toBe(true);
+    expect(templateChainAllowed('chain_caravan_3_alt', flags)).toBe(false);
+
+    flags[chainDoneKey('ancient_tomb')] = true;
+    expect(chapterActiveTemplateId(chainOfTemplate('chain_caravan_3')!.chapter, flags)).toBe('chain_caravan_3_alt');
+    expect(activeChainTemplateIds(flags).has('chain_caravan_3')).toBe(false);
+    expect(activeChainTemplateIds(flags).has('chain_caravan_3_alt')).toBe(true);
+    expect(templateChainAllowed('chain_caravan_3', flags)).toBe(false);
+    expect(templateChainAllowed('chain_caravan_3_alt', flags)).toBe(true);
+  });
+
+  it('旁支模板结算同样推进链进度并收尾；resolveActiveChainTemplate 按当前激活模板解析', () => {
+    const flags: Record<string, boolean | number | string> = {
+      [chainProgressKey('sect_intrigue')]: 2,
+    };
+    expect(resolveActiveChainTemplate('chain_sect_3', flags)).toBe('chain_sect_3');
+    flags[chainDoneKey('heart_demon')] = true;
+    expect(resolveActiveChainTemplate('chain_sect_3', flags)).toBe('chain_sect_3_alt');
+    // 非链模板原样返回
+    expect(resolveActiveChainTemplate('daily_herbs', flags)).toBe('daily_herbs');
+
+    expect(advanceChainOnResolved('chain_sect_3_alt', flags)).toContain('圆满');
+    expect(isChainDone('sect_intrigue', flags)).toBe(true);
+    expect(chainProgress('sect_intrigue', flags)).toBe(3);
+  });
+
+  it('伏笔目标随旁支解析：古墓完结后，商队第二章的伏笔指向旁支黑水沉棺', () => {
+    const s = freshGame(3030);
+    s.character.flags[chainProgressKey('merchant_caravan')] = 2;
+    const before = openForeshadow(s, 'chain_caravan_2', 10);
+    expect(before?.payoffTemplateId).toBe('chain_caravan_3');
+    s.foreshadows = [];
+    s.character.flags[chainDoneKey('ancient_tomb')] = true;
+    const after = openForeshadow(s, 'chain_caravan_2', 11);
+    expect(after?.payoffTemplateId).toBe('chain_caravan_3_alt');
   });
 });

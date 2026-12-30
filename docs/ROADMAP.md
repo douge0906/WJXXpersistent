@@ -455,3 +455,20 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] `node scripts/e2e_all.mjs` 串行 8/8 通过并刷新截图
 - [x] 1000 局 balanced 平衡模拟 `balanceOk=true`
 - [x] package.json 0.25.0、标题构建标记 v0.25/P25，提交并打 tag `p25`
+
+
+---
+
+## P26 · 链间因果旁支与世界志「因缘」页签（已完成）
+
+**目标**：让前一条链的完结标记成为后一条链的可选分支条件（旁支），并把「已完结链 → 解锁链」及旁支条件在世界志中可视化。
+
+**验收（P26）**：
+- [x] `ChainChapter.branch?: { requiresChains: string[]; templateId: string }`；`chainsAllDone`、`chapterActiveTemplateId`、`resolveActiveChainTemplate`；`chainOfTemplate`、`CHAIN_TEMPLATE_IDS` 均覆盖旁支模板；`activeChainTemplateIds` / `templateChainAllowed` 只允许当前呈现的模板
+- [x] 商队疑云第 3 章旁支「黑水沉棺」（需古墓疑云完结）、宗门暗流第 3 章旁支「宗门·问心殿」（需心魔三问完结），两个旁支模板均含检定/保底选项、无致死
+- [x] 导演 `openForeshadow` 通过 `resolveActiveChainTemplate` 解析伏笔目标，旁支生效时伏笔指向旁支模板；`foreshadow-hints.ts` 补旁支兑现提示、章节名并支持 `_alt` 后缀的来源链推断
+- [x] `src/core/codex.ts` 新增只读 `chainCodexRows(state)`；世界志新增「因缘」页签，显示已圆满链、进行中链与下一章、锁定链的前置条件、旁支条件与生效状态、已解锁关系
+- [x] 测试：`tests/chains.test.ts` 新增 4 项 P26 用例（旁支定义、默认/旁支激活切换、旁支结算与 `resolveActiveChainTemplate`、伏笔目标随旁支解析）；`tests/codex.test.ts` 新增 3 项因缘数据用例（初始锁定/待启、进度与旁支生效、双前置解锁且不修改 GameState）
+- [x] `npx tsc --noEmit` 通过；`npx vitest run` 26 文件 / 344 项全绿；`node scripts/vite-run.mjs build` 成功；`node scripts/e2e_all.mjs` 串行 8/8 通过（新增 `15_codex_chains.png` 截图）
+- [x] 1000 局 balanced 平衡模拟 `balanceOk=true`：筑基 72% / 结丹 32% / 元婴 16% / 化神 6%，20 回合重复率 5.7%，平均终龄 292 / 事件 1245.7，因果 perGame 11.5 / 耳闻 45.8，前尘 perGame 10.7 / 已了 27%
+- [x] package.json 0.26.0、标题构建标记 v0.26/P26，提交并打 tag `p26`

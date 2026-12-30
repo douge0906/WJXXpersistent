@@ -10,11 +10,11 @@ import { ACHIEVEMENTS, achievementSummary } from '../core/achievements';
 import { ENDINGS, getEnding } from '../content/endings';
 import { defaultMeta } from '../core/meta';
 import {
-  filterChronicle, filterRumors, sortPeopleNpcs,
+  filterChronicle, filterRumors, sortPeopleNpcs, chainCodexRows,
   CHRONICLE_FILTER_LABEL, type ChronicleFilter, type PeopleSort, type RumorFilter,
 } from '../core/codex';
 
-export type CodexTab = 'chronicle' | 'rumor' | 'people' | 'foreshadow' | 'legacy';
+export type CodexTab = 'chronicle' | 'rumor' | 'people' | 'foreshadow' | 'chains' | 'legacy';
 
 export interface CodexModalHandle {
   destroy: () => void;
@@ -26,6 +26,7 @@ const TAB_LABEL: Record<CodexTab, string> = {
   rumor: '市井',
   people: '人物',
   foreshadow: '伏笔',
+  chains: '因缘',
   legacy: '传承',
 };
 
@@ -159,6 +160,30 @@ export function openCodexModal(scene: Phaser.Scene, state: GameState, initial: C
           return `· ${t.hint}（${status}）`;
         }).join('\n');
       }
+    } else if (tab === 'chains') {
+      const rows = chainCodexRows(state);
+      const doneCount = rows.filter((r) => r.done).length;
+      const lines: string[] = [`【因缘 ${doneCount}/${rows.length} 已圆满】`];
+      for (const row of rows) {
+        if (row.done) {
+          lines.push(`✦ ${row.title}：已圆满（${row.total}/${row.total}）`);
+        } else if (row.locked) {
+          const req = row.requirements.map((r) => `${r.title}${r.done ? '✓' : '✗'}`).join('、');
+          lines.push(`✗ ${row.title}：未启 · 需先完结 ${req}`);
+        } else if (row.started) {
+          lines.push(`· ${row.title}：进行中 ${row.progress}/${row.total} · 下一章「${row.activeTitle ?? '—'}」`);
+        } else {
+          lines.push(`· ${row.title}：待启 · 首章「${row.activeTitle ?? '—'}」`);
+        }
+        for (const b of row.branches) {
+          const req = b.requirements.map((r) => `${r.title}${r.done ? '✓' : '✗'}`).join('、');
+          lines.push(`　↳ 旁支「${b.title}」：${req}${b.active ? ' · 已生效' : ''}`);
+        }
+        if (row.done && row.unlocks.length > 0) {
+          lines.push(`　↳ 已解锁：${row.unlocks.join('、')}`);
+        }
+      }
+      body = lines.join('\n');
     } else if (tab === 'legacy') {
       const meta = state.meta ?? defaultMeta();
       const top = [`第 ${meta.lives} 世　历史最高境界 ${meta.bestRealm}　累计事件 ${meta.totalEvents}`];

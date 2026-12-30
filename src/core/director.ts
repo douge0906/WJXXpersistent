@@ -9,7 +9,7 @@
 //  - AI 只提案不改状态：导演只做加权与叙事提示，所有候选仍需经过 storyteller 过滤 + 效果白名单；
 //  - 账本可回放：所有状态写入 GameState 并纳入 stateFingerprint（P16 更新 replay.ts）。
 
-import { CHAINS, templateChainAllowed } from './chains';
+import { CHAINS, templateChainAllowed, resolveActiveChainTemplate } from './chains';
 import { weightedCandidates, severityOf } from './storyteller';
 import { EVENT_TEMPLATES } from '../content/events';
 import { PAYOFF_TARGETS, pickForeshadowHint, pickPayoffHint } from '../content/foreshadow-hints';
@@ -119,8 +119,10 @@ export function openForeshadow(state: GameState, sourceTemplateId: string, turn:
   if (threads.filter((f) => !f.resolvedTurn && f.outcome !== 'resolved' && f.outcome !== 'expired').length >= FENCE_CONSTANTS.MAX_FORESHADOWS) {
     return null;
   }
-  const payoff = PAYOFF_TARGETS[sourceTemplateId];
-  if (!payoff) return null;
+  const mappedPayoff = PAYOFF_TARGETS[sourceTemplateId];
+  if (!mappedPayoff) return null;
+  // P26：旁支生效时，伏笔指向本章实际会出现的模板，避免伏笔永远等不到兑现
+  const payoff = resolveActiveChainTemplate(mappedPayoff, state.character.flags);
   if (!chainChapterActive(state, payoff)) return null;
   if (hasActiveForeshadowFor(state, payoff)) return null;
   if (threads.some((f) => f.payoffTemplateId === payoff && f.outcome === 'resolved')) return null;

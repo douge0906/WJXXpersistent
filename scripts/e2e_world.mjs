@@ -1,4 +1,4 @@
-// E2E P15 世界模拟：开局世界态 → 推进月份 → 世界志（年鉴/市井/人物）截图
+// E2E P15 世界模拟：开局世界态 → 推进月份 → 世界志（年鉴/市井/人物/伏笔/因缘/传承）截图
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -101,6 +101,9 @@ try {
   await page.screenshot({ path: resolve(outDir, '15_codex_foreshadow.png') });
   await page.mouse.click(778, 148);
   await page.waitForTimeout(250);
+  await page.screenshot({ path: resolve(outDir, '15_codex_chains.png') });
+  await page.mouse.click(882, 148);
+  await page.waitForTimeout(250);
   await page.screenshot({ path: resolve(outDir, '15_codex_legacy.png') });
   await page.mouse.click(640, 574);
   await page.waitForTimeout(250);
@@ -116,4 +119,4 @@ if (errors.length) {
   for (const e of errors) console.log(' - ' + e);
   process.exit(1);
 }
-console.log('E2E world OK（世界态初始化、月份推进、世界志五页签与地图渲染通过）');
+console.log('E2E world OK（世界态初始化、月份推进、世界志六页签与地图渲染通过）');

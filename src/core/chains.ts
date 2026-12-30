@@ -11,6 +11,8 @@ export interface ChainChapter {
   nextTemplateId?: string;
   /** 链在完成本章后收尾（写入 chain:<id>:done） */
   finish?: boolean;
+  /** 链间因果（P26）：前置链已全部完结时，本章改由该模板呈现（可选旁支，不改变章节序号） */
+  branch?: { requiresChains: string[]; templateId: string };
 }
 
 export interface ChainDefinition {
@@ -38,7 +40,12 @@ export const CHAINS: ChainDefinition[] = [
     chapters: [
       { templateId: 'chain_caravan_1', index: 1, nextTemplateId: 'chain_caravan_2' },
       { templateId: 'chain_caravan_2', index: 2, nextTemplateId: 'chain_caravan_3' },
-      { templateId: 'chain_caravan_3', index: 3, finish: true },
+      {
+        templateId: 'chain_caravan_3',
+        index: 3,
+        finish: true,
+        branch: { requiresChains: ['ancient_tomb'], templateId: 'chain_caravan_3_alt' },
+      },
     ],
   },
   {
@@ -56,7 +63,12 @@ export const CHAINS: ChainDefinition[] = [
     chapters: [
       { templateId: 'chain_sect_1', index: 1, nextTemplateId: 'chain_sect_2' },
       { templateId: 'chain_sect_2', index: 2, nextTemplateId: 'chain_sect_3' },
-      { templateId: 'chain_sect_3', index: 3, finish: true },
+      {
+        templateId: 'chain_sect_3',
+        index: 3,
+        finish: true,
+        branch: { requiresChains: ['heart_demon'], templateId: 'chain_sect_3_alt' },
+      },
     ],
   },
   {
@@ -93,9 +105,9 @@ export const CHAIN_BY_ID: Record<string, ChainDefinition> = Object.fromEntries(
   CHAINS.map((c) => [c.id, c]),
 );
 
-/** 全部链模板 id 集合 */
+/** 全部链模板 id 集合（含 P26 旁支模板） */
 export const CHAIN_TEMPLATE_IDS: Set<string> = new Set(
-  CHAINS.flatMap((c) => c.chapters.map((ch) => ch.templateId)),
+  CHAINS.flatMap((c) => c.chapters.flatMap((ch) => (ch.branch ? [ch.templateId, ch.branch.templateId] : [ch.templateId]))),
 );
 
 /** 链进度标记键 */
@@ -108,13 +120,24 @@ export function chainDoneKey(chainId: string): string {
   return `chain:${chainId}:done`;
 }
 
-/** 模板所属链与章节（按 templateId 反查，未找到返回 null） */
+/** 模板所属链与章节（按 templateId 反查，含旁支模板；未找到返回 null） */
 export function chainOfTemplate(templateId: string): { chain: ChainDefinition; chapter: ChainChapter } | null {
   for (const chain of CHAINS) {
-    const chapter = chain.chapters.find((ch) => ch.templateId === templateId);
+    const chapter = chain.chapters.find((ch) => ch.templateId === templateId || ch.branch?.templateId === templateId);
     if (chapter) return { chain, chapter };
   }
   return null;
+}
+
+/** P26 链间因果：给定链 id 列表是否已全部完结 */
+export function chainsAllDone(chainIds: string[], flags: Record<string, boolean | number | string>): boolean {
+  return chainIds.every((id) => Boolean(flags[chainDoneKey(id)]));
+}
+
+/** P26 链间因果：本章在当前状态下实际呈现的模板 id（前置链已全部完结时取旁支模板） */
+export function chapterActiveTemplateId(chapter: ChainChapter, flags: Record<string, boolean | number | string>): string {
+  if (chapter.branch && chainsAllDone(chapter.branch.requiresChains, flags)) return chapter.branch.templateId;
+  return chapter.templateId;
 }
 
 /**
@@ -131,7 +154,7 @@ export function activeChainTemplateIds(flags: Record<string, boolean | number | 
     // P25 链间因果：尚未起步且前置链未全部完结时，整条链保持锁定
     if (progress === 0 && !chainRequiresMet(chain.id, flags)) continue;
     for (const ch of chain.chapters) {
-      if (ch.index === progress + 1) out.add(ch.templateId);
+      if (ch.index === progress + 1) out.add(chapterActiveTemplateId(ch, flags));
     }
   }
   return out;
@@ -156,7 +179,26 @@ export function templateChainAllowed(
   const progress = typeof raw === 'number' ? raw : 0;
   // P25 链间因果：第一章未起步前，前置链未全部完结则不可抽
   if (progress === 0 && !chainRequiresMet(info.chain.id, flags)) return false;
-  return info.chapter.index === progress + 1;
+  // P26 链间因果：本章仅允许当前实际呈现的模板（默认或旁支）被抽到
+  return info.chapter.index === progress + 1 && chapterActiveTemplateId(info.chapter, flags) === templateId;
+}
+
+/**
+ * P26：把伏笔目标模板解析为当前实际激活的章节模板。
+ * 非链模板原样返回；链模板处于下一章时，若旁支生效则返回旁支模板，否则原样返回。
+ */
+export function resolveActiveChainTemplate(
+  templateId: string,
+  flags: Record<string, boolean | number | string>,
+): string {
+  const info = chainOfTemplate(templateId);
+  if (!info) return templateId;
+  if (flags[chainDoneKey(info.chain.id)]) return templateId;
+  const raw = flags[chainProgressKey(info.chain.id)];
+  const progress = typeof raw === 'number' ? raw : 0;
+  if (progress === 0 && !chainRequiresMet(info.chain.id, flags)) return templateId;
+  if (info.chapter.index !== progress + 1) return templateId;
+  return chapterActiveTemplateId(info.chapter, flags);
 }
 
 /**

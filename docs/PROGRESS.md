@@ -521,3 +521,23 @@
 
 ### 下一步
 - P26：延续链间因果（让前一条链的结局标记成为后一条链的可选分支条件），并把「已完结链→解锁链」的关系在世界志/前尘页签中可视化；继续打磨事件卡暖色插画。
+
+
+## 2026-12-30 · 会话 27（P26 链间因果旁支 + 世界志「因缘」页签）
+
+### 已完成
+- 规则层旁支条件：`src/core/chains.ts` 的 `ChainChapter` 新增可选 `branch: { requiresChains: string[]; templateId: string }`；新增导出 `chainsAllDone`、`chapterActiveTemplateId`、`resolveActiveChainTemplate`。`chainOfTemplate` 同时识别默认模板与旁支模板，`CHAIN_TEMPLATE_IDS` 包含旁支模板，`activeChainTemplateIds` 只输出当前章节实际呈现的模板，`templateChainAllowed` 在章节序号匹配基础上要求模板等于当前激活模板。
+- 旁支内容：`merchant_caravan` 第 3 章在 `ancient_tomb` 完结后切换为 `chain_caravan_3_alt`「黑水沉棺」（气运 DC60 得聚灵铃+修为+灵石，失败心魔+10/气血-15；保底修为+25/心境+1）；`sect_intrigue` 第 3 章在 `heart_demon` 完结后切换为 `chain_sect_3_alt`「宗门·问心殿」（心境 DC64 宗门贡献+30/修为+40/心境+2，失败心魔+10/宗门贡献-5；保底修为+20/宗门贡献+8）。两模板均无致死选项。
+- 伏笔联动：`src/core/director.ts` 的 `openForeshadow` 用 `resolveActiveChainTemplate(mappedPayoff, flags)` 解析目标模板，避免旁支生效后伏笔永远等不到兑现；`src/content/foreshadow-hints.ts` 为两个旁支模板补 `PAYOFF_HINTS`、`PAYOFF_CHAIN_HINTS`，`hintsForSource` 支持 `_alt` 后缀来源。
+- 世界志「因缘」页签：`src/core/codex.ts` 新增只读 `chainCodexRows(state)`（返回链进度、是否完成/锁定/开始、当前激活模板与标题、前置链完成状态、解锁链标题、旁支条件与是否生效）；`src/ui/CodexModal.ts` 新增 `chains` 页签（标签「因缘」，位于「伏笔」与「传承」之间），逐链渲染状态、当前章节、旁支条件与已解锁关系。
+- E2E：`scripts/e2e_world.mjs` 按新页签顺序调整点击坐标（因缘 778、传承 882）并新增 `docs/screenshots/15_codex_chains.png`。
+- 测试：`tests/chains.test.ts` 新增 describe「chains · P26 链间因果可选旁支」4 项；`tests/codex.test.ts` 新增 describe「P26 · 因缘页签数据（chainCodexRows）」3 项。
+- 版本升级：package.json 0.26.0，标题构建标记 `构建 v0.26 · 万劫问仙 P26`。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 26 文件 / 344 项全绿；`node scripts/vite-run.mjs build` 成功（index-E7S3DSas.js）。
+- `node scripts/e2e_all.mjs` 串行 8/8 通过（其间 social 曾因与模拟并发抢 CPU 出现一次 `getState` 为 null 的偶发失败，单独重跑通过，随后完整串行复跑再次 8/8 通过）。
+- 1000 局 balanced 模拟 `balanceOk=true`：筑基 72% / 结丹 32% / 元婴 16% / 化神 6%，20 回合重复率 5.7%，平均终龄 292 / 事件 1245.7，因果 perGame 11.5 / 耳闻 45.8，前尘 perGame 10.7 / 已了 27%。
+
+### 下一步
+- P27：继续深化链间因果与内容（更多旁支/链间世界回响），并为因缘页签补充「链 → 结局/成就」的关联展示；继续打磨事件卡暖色插画。

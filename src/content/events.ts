@@ -1693,6 +1693,33 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
       },
     ],
   },
+  // ── P26 · 链间因果旁支：古墓疑云 → 商队疑云（第 3 章旁支） ──────────
+  {
+    id: 'chain_caravan_3_alt',
+    category: 'adventure',
+    title: '黑水沉棺',
+    text: '黑水河中段，船底忽然传来一声闷响，像是撞上了什么。伙计提灯俯身，见水下浮起半口乌木棺椁，棺盖上刻着的纹路，竟与你当年在古墓里见过的一模一样。',
+    weight: 5,
+    minRealm: 1,
+    maxRealm: 4,
+    tags: ['chain', 'adventure'],
+    options: [
+      {
+        id: 'open',
+        label: '下水开棺',
+        hint: '气运检定 DC60；成功：获得灵宝、修为+40、灵石+30；失败：心魔+10、气血-15',
+        check: { attr: 'luck', dc: 60, label: '探棺' },
+        success: { gainTreasure: 'tre_spirit_bell', cultivation: 40, spiritStones: 30, log: '棺中并无尸骸，只有一枚聚灵铃。铃响三声，河面雾气散尽，商队安然渡河。' },
+        failure: { heartDemon: 10, hp: -15, log: '棺盖缝里涌出一股寒气，你眼前一晃，仿佛又看见墓中那具枯骨。' },
+      },
+      {
+        id: 'mark',
+        label: '投石镇棺，护船前行',
+        hint: '修为+25、心境+1',
+        success: { cultivation: 25, attrs: { mood: 1 }, log: '你取一块船板压住棺角，低声念了几句安魂词。船身稳了下来，灯火重新亮起。' },
+      },
+    ],
+  },
   // ── P12 · 事件链：心魔三问 ─────────────────────────────
   {
     id: 'chain_heart_1',
@@ -1845,6 +1872,33 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
         label: '称不知情，退一步',
         hint: '修为+16、宗门贡献+6',
         success: { cultivation: 16, sectContribution: 6, log: '你垂下头说不知。事情压了下去，但真相仍埋在暗处。' },
+      },
+    ],
+  },
+  // ── P26 · 链间因果旁支：心魔三问 → 宗门暗流（第 3 章旁支） ──────────
+  {
+    id: 'chain_sect_3_alt',
+    category: 'sect',
+    title: '宗门·问心殿',
+    text: '长老把那份涂改过的名册推到一边，反而问起你近日心魔之事：“执事的事先放下。你既能从心魔手里走回来，便去问心殿坐一炷香。”',
+    weight: 5,
+    minRealm: 2,
+    tags: ['chain', 'sect', 'need_sect', 'need_rank3'],
+    tileTypes: ['sect'],
+    options: [
+      {
+        id: 'enter',
+        label: '入问心殿坐一炷香',
+        hint: '心境检定 DC64；成功：宗门贡献+30、修为+40、心境+2；失败：心魔+10、宗门贡献-5',
+        check: { attr: 'mood', dc: 64, label: '问心' },
+        success: { sectContribution: 30, cultivation: 40, attrs: { mood: 2 }, log: '殿中香烟直上，你把这半生的执念一一放下。长老隔门道：此子可托。' },
+        failure: { heartDemon: 10, sectContribution: -5, log: '香灰忽断，你心底旧影翻涌，长老在门外轻轻叹了口气。' },
+      },
+      {
+        id: 'wait',
+        label: '在殿外静候',
+        hint: '修为+20、宗门贡献+8',
+        success: { cultivation: 20, sectContribution: 8, log: '你在殿外石阶上坐了半日，听钟声一声声落下，心中安静了不少。' },
       },
     ],
   },

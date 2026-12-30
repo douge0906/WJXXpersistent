@@ -105,7 +105,7 @@ export const DEFAULT_HINTS: string[] = [
 /** 根据来源模板取所有可选暗示 */
 export function hintsForSource(sourceTemplateId: string): string[] {
   if (sourceTemplateId.startsWith('chain_')) {
-    const chainId = sourceTemplateId.replace(/^chain_/, '').replace(/_\d+$/, '');
+    const chainId = sourceTemplateId.replace(/^chain_/, '').replace(/_alt$/, '').replace(/_\d+$/, '');
     const mapped: Record<string, string> = {
       tomb: 'ancient_tomb',
       caravan: 'merchant_caravan',
@@ -170,6 +170,10 @@ export const PAYOFF_HINTS: Record<string, string[]> = {
     '黑水夜渡，真正的答案就在对岸。',
     '此前所有的耳目，都指向了这一个夜晚。',
   ],
+  chain_caravan_3_alt: [
+    '古墓里那道纹路，竟在黑水之下又出现了。',
+    '当年的古戒与古棺，在河底等着一个旧人。',
+  ],
   chain_heart_1: [
     '心底那道声音终于开口，打开了问心的门。',
     '压下去许久的念头，此刻再也压不住了。',
@@ -193,6 +197,10 @@ export const PAYOFF_HINTS: Record<string, string[]> = {
   chain_sect_3: [
     '对质就在议事堂，所有暗流汇到这一刻。',
     '执事的名册摊开了，真相等你一句话。',
+  ],
+  chain_sect_3_alt: [
+    '你从心魔手里走回来，问心殿的香已经点上了。',
+    '执事之事暂搁一旁，长老要你先问一问自己的心。',
   ],
   chain_star_1: [
     '北方的星陨终于有了下落。',
@@ -255,12 +263,14 @@ export const PAYOFF_CHAIN_HINTS: Record<string, string> = {
   chain_caravan_1: '商队同行',
   chain_caravan_2: '驿站失窃',
   chain_caravan_3: '夜渡黑水',
+  chain_caravan_3_alt: '黑水沉棺',
   chain_heart_1: '心魔·问心',
   chain_heart_2: '心魔·问业',
   chain_heart_3: '心魔·问道',
   chain_sect_1: '宗门暗流',
   chain_sect_2: '内门试炼',
   chain_sect_3: '执事对质',
+  chain_sect_3_alt: '问心殿',
   chain_star_1: '星陨天坠',
   chain_star_2: '星陨遗迹',
   chain_star_3: '星陨星核',

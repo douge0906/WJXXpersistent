@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { makeDraft, startGame } from '../src/core/engine';
-import { filterChronicle, filterRumors, sortPeopleNpcs } from '../src/core/codex';
+import { filterChronicle, filterRumors, sortPeopleNpcs, chainCodexRows } from '../src/core/codex';
+import { CHAINS, chainDoneKey, chainProgressKey } from '../src/core/chains';
 import type { GameState } from '../src/core/types';
 
 function freshGame(seed = 20260901): GameState {
@@ -67,5 +68,57 @@ describe('P20 · 世界志筛选（codex）', () => {
     expect(sortPeopleNpcs(s, 'realm').map((n) => n.id)).toEqual([3, 2, 1]);
     expect(sortPeopleNpcs(s, 'recent').map((n) => n.id)).toEqual([3, 1, 2]);
     expect(sortPeopleNpcs(s, 'name').map((n) => n.name)).toEqual(['丙', '甲', '乙']);
+  });
+});
+
+
+describe('P26 · 因缘页签数据（chainCodexRows）', () => {
+  it('新开局：无前置链待启，星门链因前置未满足而锁定，并列出前置与解锁关系', () => {
+    const s = freshGame(20260902);
+    const rows = chainCodexRows(s);
+    expect(rows.length).toBe(CHAINS.length);
+    const gate = rows.find((r) => r.id === 'celestial_gate')!;
+    expect(gate.locked).toBe(true);
+    expect(gate.started).toBe(false);
+    expect(gate.activeTemplateId).toBeNull();
+    expect(gate.requirements.map((r) => [r.id, r.done])).toEqual([['star_ruin', false], ['forgotten_ferry', false]]);
+    const tomb = rows.find((r) => r.id === 'ancient_tomb')!;
+    expect(tomb.locked).toBe(false);
+    expect(tomb.activeTemplateId).toBe('chain_tomb_1');
+    expect(tomb.activeTitle).toBeTruthy();
+    expect(tomb.unlocks).toEqual([]);
+    expect(rows.find((r) => r.id === 'star_ruin')!.unlocks).toEqual(['星门·问天']);
+    const caravan = rows.find((r) => r.id === 'merchant_caravan')!;
+    expect(caravan.branches).toHaveLength(1);
+    expect(caravan.branches[0].templateId).toBe('chain_caravan_3_alt');
+    expect(caravan.branches[0].active).toBe(false);
+  });
+
+  it('进度与旁支生效：古墓完结且商队到第三章时，商队当前模板切到旁支、旁支标记为已生效', () => {
+    const s = freshGame(20260903);
+    s.character.flags[chainDoneKey('ancient_tomb')] = true;
+    s.character.flags[chainProgressKey('merchant_caravan')] = 2;
+    const rows = chainCodexRows(s);
+    const tomb = rows.find((r) => r.id === 'ancient_tomb')!;
+    expect(tomb.done).toBe(true);
+    expect(tomb.progress).toBe(tomb.total);
+    const caravan = rows.find((r) => r.id === 'merchant_caravan')!;
+    expect(caravan.started).toBe(true);
+    expect(caravan.activeTemplateId).toBe('chain_caravan_3_alt');
+    expect(caravan.activeTitle).toBe('黑水沉棺');
+    expect(caravan.branches[0].active).toBe(true);
+  });
+
+  it('前置双双完结后星门链解锁并显示首章，且不修改 GameState', () => {
+    const s = freshGame(20260904);
+    s.character.flags[chainDoneKey('star_ruin')] = true;
+    s.character.flags[chainDoneKey('forgotten_ferry')] = true;
+    const snap = JSON.stringify({ flags: s.character.flags, turn: s.turn });
+    const rows = chainCodexRows(s);
+    const gate = rows.find((r) => r.id === 'celestial_gate')!;
+    expect(gate.locked).toBe(false);
+    expect(gate.activeTemplateId).toBe('chain_gate_1');
+    expect(gate.requirements.every((r) => r.done)).toBe(true);
+    expect(JSON.stringify({ flags: s.character.flags, turn: s.turn })).toBe(snap);
   });
 });

@@ -503,3 +503,21 @@
 
 ### 下一步
 - P25：继续沿「内容链 + 世界回响」方向扩展（宗门/妖兽/天象事件链、链间因果关联），并观察 AI 事件开放后的采纳量。
+
+
+## 2026-12-30 · 会话 26（P25 链间因果关联 + 终章链「星门·问天」）
+
+### 已完成
+- 规则层链间前置：`src/core/chains.ts` 为 `ChainDefinition` 增加可选 `requiresChains`，新增导出 `chainRequiresMet`；`activeChainTemplateIds` 与 `templateChainAllowed` 在链尚未起步（progress===0）时校验前置链是否全部完结，已起步的链不受前置状态回退影响；`director.ts` 的 `chainChapterActive` 改为直接复用 `templateChainAllowed`。
+- 新终章链「星门·问天」：`celestial_gate` 前置 `star_ruin` + `forgotten_ferry`；三章模板 `chain_gate_1` 星门·遗钥（化神，气运 DC66，修为+60/灵石+40）、`chain_gate_2` 星门·问心（化神，悟性 DC68，修为+80/心境+2）、`chain_gate_3` 星门·开阖（炼虚，气运 DC72，修为+120/灵石+80）；失败均为心魔+气血损失，无致死。
+- 前尘提示与表现层：`foreshadow-hints.ts` 补 `celestial_gate` 链暗示 3 句、`gate: 'celestial_gate'` 源映射、`chain_gate_1→2`、`2→3` 兑现目标与 3 组兑现提示及章节名；`eventVisuals.ts` 为 `chain_gate*` 指定 adventure 主题与 `xx_ev_star_ruin` 插画。
+- 测试：`tests/chains.test.ts` 原「初始只激活每条链的第一章」改为跳过带前置链，并新增 4 项 P25 用例（链定义与三章模板、单前置未解锁→双前置解锁、导演过滤、三章推进与前置回退不阻断已起步链）。
+- 版本升级：package.json 0.25.0，标题构建标记 `构建 v0.25 · 万劫问仙 P25`。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 26 文件 / 337 项全绿；`node scripts/vite-run.mjs build` 成功（index-Bw-bdJfA.js）。
+- `node scripts/e2e_all.mjs` 串行 8/8 通过。
+- 1000 局 balanced 模拟：1000 局 balanced `balanceOk=true`（筑基 72% / 结丹 32% / 元婴 16% / 化神 6%，20 回合重复率 5.7%，平均终龄 292 / 事件 1245.7，因果 perGame 11.5 / 耳闻 45.8，前尘 perGame 10.7 / 已了 27%）。
+
+### 下一步
+- P26：延续链间因果（让前一条链的结局标记成为后一条链的可选分支条件），并把「已完结链→解锁链」的关系在世界志/前尘页签中可视化；继续打磨事件卡暖色插画。

@@ -16,6 +16,8 @@ export interface ChainChapter {
 export interface ChainDefinition {
   id: string;
   title: string;
+  /** 链间因果（P25）：需先完结这些链，本链第一章才会进入抽取池；缺省表示无前置 */
+  requiresChains?: string[];
   chapters: ChainChapter[];
 }
 
@@ -75,6 +77,16 @@ export const CHAINS: ChainDefinition[] = [
       { templateId: 'chain_ferry_3', index: 3, finish: true },
     ],
   },
+  {
+    id: 'celestial_gate',
+    title: '星门·问天',
+    requiresChains: ['star_ruin', 'forgotten_ferry'],
+    chapters: [
+      { templateId: 'chain_gate_1', index: 1, nextTemplateId: 'chain_gate_2' },
+      { templateId: 'chain_gate_2', index: 2, nextTemplateId: 'chain_gate_3' },
+      { templateId: 'chain_gate_3', index: 3, finish: true },
+    ],
+  },
 ];
 
 export const CHAIN_BY_ID: Record<string, ChainDefinition> = Object.fromEntries(
@@ -116,11 +128,20 @@ export function activeChainTemplateIds(flags: Record<string, boolean | number | 
     if (flags[chainDoneKey(chain.id)]) continue;
     const raw = flags[chainProgressKey(chain.id)];
     const progress = typeof raw === 'number' ? raw : 0;
+    // P25 链间因果：尚未起步且前置链未全部完结时，整条链保持锁定
+    if (progress === 0 && !chainRequiresMet(chain.id, flags)) continue;
     for (const ch of chain.chapters) {
       if (ch.index === progress + 1) out.add(ch.templateId);
     }
   }
   return out;
+}
+
+/** 链间因果前置：所需链是否全部完结（无前置恒为 true；未知名视为无前置） */
+export function chainRequiresMet(chainId: string, flags: Record<string, boolean | number | string>): boolean {
+  const chain = CHAIN_BY_ID[chainId];
+  if (!chain || !chain.requiresChains || chain.requiresChains.length === 0) return true;
+  return chain.requiresChains.every((pre) => Boolean(flags[chainDoneKey(pre)]));
 }
 
 /** 某模板当前是否允许被抽取（链模板必须处于激活章节，非链模板恒 true） */
@@ -133,6 +154,8 @@ export function templateChainAllowed(
   if (flags[chainDoneKey(info.chain.id)]) return false;
   const raw = flags[chainProgressKey(info.chain.id)];
   const progress = typeof raw === 'number' ? raw : 0;
+  // P25 链间因果：第一章未起步前，前置链未全部完结则不可抽
+  if (progress === 0 && !chainRequiresMet(info.chain.id, flags)) return false;
   return info.chapter.index === progress + 1;
 }
 

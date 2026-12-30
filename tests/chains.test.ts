@@ -10,6 +10,7 @@ import {
   advanceChainOnResolved,
   chainProgress,
   isChainDone,
+  chainRequiresMet,
 } from '../src/core/chains';
 import { EVENT_TEMPLATES, getTemplate } from '../src/content/events';
 import { filterCandidates, weightedCandidates } from '../src/core/storyteller';
@@ -58,13 +59,17 @@ describe('chains · 定义与内容', () => {
 });
 
 describe('chains · 进度与过滤', () => {
-  it('初始只激活每条链的第一章', () => {
+  it('初始只激活无前置链的第一章，带前置的链保持锁定', () => {
     const active = activeChainTemplateIds({});
     for (const c of CHAINS) {
-      expect(active.has(c.chapters[0].templateId)).toBe(true);
-      expect(active.has(c.chapters[1].templateId)).toBe(false);
+      if (c.requiresChains?.length) {
+        expect(active.has(c.chapters[0].templateId), c.id).toBe(false);
+      } else {
+        expect(active.has(c.chapters[0].templateId), c.id).toBe(true);
+      }
+      expect(active.has(c.chapters[1].templateId), c.id).toBe(false);
     }
-    expect(active.size).toBe(CHAINS.length);
+    expect(active.size).toBe(CHAINS.filter((c) => !c.requiresChains?.length).length);
   });
 
   it('未激活章节的链模板被导演过滤掉', () => {
@@ -275,5 +280,66 @@ describe('chains · P24 新增链忘川夜渡', () => {
       if (res.character.spiritStones >= before.stones + 30) ok = true;
     }
     expect(ok).toBe(true);
+  });
+});
+
+
+describe('chains · P25 链间因果与星门问天', () => {
+  it('星门链定义：前置为星陨遗迹与忘川夜渡，三章模板齐备', () => {
+    const chain = CHAINS.find((c) => c.id === 'celestial_gate');
+    expect(chain).toBeTruthy();
+    expect(chain!.requiresChains).toEqual(['star_ruin', 'forgotten_ferry']);
+    expect(chain!.chapters.map((c) => c.templateId)).toEqual(['chain_gate_1', 'chain_gate_2', 'chain_gate_3']);
+    for (const id of ['chain_gate_1', 'chain_gate_2', 'chain_gate_3']) {
+      expect(CHAIN_TEMPLATE_IDS.has(id)).toBe(true);
+      expect(getTemplate(id)).toBeTruthy();
+    }
+  });
+
+  it('前置链未全部完结时星门第一章保持锁定，全部完结后解锁', () => {
+    const flags: Record<string, boolean | number | string> = {};
+    expect(chainRequiresMet('celestial_gate', flags)).toBe(false);
+    expect(activeChainTemplateIds(flags).has('chain_gate_1')).toBe(false);
+    expect(templateChainAllowed('chain_gate_1', flags)).toBe(false);
+
+    flags[chainDoneKey('star_ruin')] = true;
+    expect(chainRequiresMet('celestial_gate', flags)).toBe(false);
+    expect(activeChainTemplateIds(flags).has('chain_gate_1')).toBe(false);
+    expect(templateChainAllowed('chain_gate_1', flags)).toBe(false);
+
+    flags[chainDoneKey('forgotten_ferry')] = true;
+    expect(chainRequiresMet('celestial_gate', flags)).toBe(true);
+    expect(activeChainTemplateIds(flags).has('chain_gate_1')).toBe(true);
+    expect(templateChainAllowed('chain_gate_1', flags)).toBe(true);
+    // 无前置链恒可满足
+    expect(chainRequiresMet('ancient_tomb', {})).toBe(true);
+    expect(chainRequiresMet('unknown_chain', {})).toBe(true);
+  });
+
+  it('导演候选：锁定链模板被过滤，解锁后境界达标可进入候选', () => {
+    const s = freshGame();
+    s.character.realmId = 7;
+    expect(filterCandidates(s).map((t) => t.id)).not.toContain('chain_gate_1');
+    s.character.flags[chainDoneKey('star_ruin')] = true;
+    s.character.flags[chainDoneKey('forgotten_ferry')] = true;
+    expect(filterCandidates(s).map((t) => t.id)).toContain('chain_gate_1');
+  });
+
+  it('星门三章按序推进并在第三章收尾；已起步的链不受前置状态回退影响', () => {
+    const flags: Record<string, boolean | number | string> = {
+      [chainDoneKey('star_ruin')]: true,
+      [chainDoneKey('forgotten_ferry')]: true,
+    };
+    expect(advanceChainOnResolved('chain_gate_1', flags)).toContain('第 1 章');
+    expect(flags[chainProgressKey('celestial_gate')]).toBe(1);
+    expect(templateChainAllowed('chain_gate_2', flags)).toBe(true);
+    expect(templateChainAllowed('chain_gate_1', flags)).toBe(false);
+    // 即便前置标记意外被清空，已起步的链仍可继续
+    delete flags[chainDoneKey('star_ruin')];
+    expect(templateChainAllowed('chain_gate_2', flags)).toBe(true);
+    expect(advanceChainOnResolved('chain_gate_2', flags)).toContain('第 2 章');
+    expect(advanceChainOnResolved('chain_gate_3', flags)).toContain('圆满');
+    expect(isChainDone('celestial_gate', flags)).toBe(true);
+    expect(templateChainAllowed('chain_gate_3', flags)).toBe(false);
   });
 });

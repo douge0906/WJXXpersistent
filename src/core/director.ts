@@ -9,7 +9,7 @@
 //  - AI 只提案不改状态：导演只做加权与叙事提示，所有候选仍需经过 storyteller 过滤 + 效果白名单；
 //  - 账本可回放：所有状态写入 GameState 并纳入 stateFingerprint（P16 更新 replay.ts）。
 
-import { CHAINS, chainOfTemplate, chainProgressKey } from './chains';
+import { CHAINS, templateChainAllowed } from './chains';
 import { weightedCandidates, severityOf } from './storyteller';
 import { EVENT_TEMPLATES } from '../content/events';
 import { PAYOFF_TARGETS, pickForeshadowHint, pickPayoffHint } from '../content/foreshadow-hints';
@@ -102,12 +102,8 @@ export function hasActiveForeshadowFor(state: GameState, payoffTemplateId: strin
 
 /** 某模板是否为激活链章节（避免伏笔指向永远抽不到的模板） */
 function chainChapterActive(state: GameState, templateId: string): boolean {
-  const info = chainOfTemplate(templateId);
-  if (!info) return true; // 非链模板
-  const c = state.character.flags;
-  const progress = typeof c[chainProgressKey(info.chain.id)] === 'number' ? (c[chainProgressKey(info.chain.id)] as number) : 0;
-  if (c[`chain:${info.chain.id}:done`]) return false;
-  return info.chapter.index === progress + 1;
+  // 复用规则层唯一判定：章节激活 + 链间因果前置（P25）
+  return templateChainAllowed(templateId, state.character.flags);
 }
 
 /**

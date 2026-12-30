@@ -34,6 +34,11 @@ export const CHAIN_HINTS: Record<string, string[]> = {
     '你梦见自己站在渡口，水面静得映不出人影。',
     '有人说忘川的摆渡人只载心中有旧事未了的人。',
   ],
+  celestial_gate: [
+    '近来星陨旧地与忘川渡口的方向，夜夜各有一道光遥遥相对。',
+    '你梦见一座白玉门立在雪峰之上，门缝里漏出星辉。',
+    '有人说星门只在星陨与忘川两桩因果都了结之后才会现身。',
+  ],
 };
 
 /** 关键事件伏笔暗示池（key 为模板 id） */
@@ -108,6 +113,7 @@ export function hintsForSource(sourceTemplateId: string): string[] {
       sect: 'sect_intrigue',
       star: 'star_ruin',
       ferry: 'forgotten_ferry',
+      gate: 'celestial_gate',
     };
     const cid = mapped[chainId];
     if (cid && CHAIN_HINTS[cid]) return CHAIN_HINTS[cid];
@@ -134,6 +140,8 @@ export const PAYOFF_TARGETS: Record<string, string> = {
   chain_star_2: 'chain_star_3',
   chain_ferry_1: 'chain_ferry_2',
   chain_ferry_2: 'chain_ferry_3',
+  chain_gate_1: 'chain_gate_2',
+  chain_gate_2: 'chain_gate_3',
 };
 
 /** 兑现目标模板对应的伏笔背景提示 */
@@ -210,6 +218,18 @@ export const PAYOFF_HINTS: Record<string, string[]> = {
     '渡口就在雾气尽头，一碗清汤端在面前。',
     '摆渡人不说话，只等你决定喝或不喝。',
   ],
+  chain_gate_1: [
+    '星辉与江雾在梦中交叠，白玉门的轮廓终于现身。',
+    '那枚星纹石钥不是凭空而来，它在等两段因果都走到尽头。',
+  ],
+  chain_gate_2: [
+    '星门之后站着你走过的每一条路。',
+    '旧影不发一言，只等你照心而答。',
+  ],
+  chain_gate_3: [
+    '星河倒悬在门后，星纹石钥在掌中发烫。',
+    '推开这扇门，此后所行之路再不可回头。',
+  ],
 };
 
 /** 按来源模板与种子确定性挑一句暗示 */
@@ -247,6 +267,9 @@ export const PAYOFF_CHAIN_HINTS: Record<string, string> = {
   chain_ferry_1: '忘川夜渡',
   chain_ferry_2: '忘川旧影',
   chain_ferry_3: '忘川渡口',
+  chain_gate_1: '星门遗钥',
+  chain_gate_2: '星门问心',
+  chain_gate_3: '星门开阖',
 };
 
 function hash01Local(seed: number, a: number): number {

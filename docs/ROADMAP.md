@@ -437,3 +437,21 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] `node scripts/e2e_all.mjs` 串行 8/8 通过并刷新截图
 - [x] 1000 局 balanced 平衡模拟 `balanceOk=true`
 - [x] package.json 0.24.0、标题构建标记 v0.24/P24，提交并打 tag `p24`
+
+
+---
+
+## P25 · 链间因果关联与终章链「星门·问天」（已完成）
+
+**目标**：让事件链之间产生先后因果——新增链级前置 `requiresChains`，前置链未全部完结时整条链（含第一章）不进入抽取池；以此为基础新增需「星陨遗迹」与「忘川夜渡」双双完结才会现身的终章链「星门·问天」（星门·遗钥 → 星门·问心 → 星门·开阖），境界门槛设在高阶（化神/炼虚），避免影响低境界平衡曲线。
+
+**验收（P25）**：
+- [x] `ChainDefinition.requiresChains` + `chainRequiresMet(chainId, flags)`；`activeChainTemplateIds` 与 `templateChainAllowed` 对未起步链执行前置判定，已起步章节不受前置回退影响
+- [x] 导演 `chainChapterActive` 统一复用 `templateChainAllowed`，杜绝两处判定不一致
+- [x] 新增链 `celestial_gate`（星门·问天，requiresChains: star_ruin + forgotten_ferry）与三章模板 `chain_gate_1/2/3`（minRealm 5/5/6，气运/悟性检定 DC66/68/72，失败只伤心魔与气血）
+- [x] `foreshadow-hints.ts` 新增 `celestial_gate` 链暗示、`gate` 源映射、`chain_gate_1→2→3` 兑现目标/兑现提示/章节名；`eventVisuals.ts` 为 `chain_gate*` 指定 adventure 主题与星陨插画
+- [x] `tests/chains.test.ts` 更新初始激活断言并新增 4 项 P25 用例（定义与前置、锁定→双前置解锁、导演候选过滤、三章推进与前置回退不影响已起步链）
+- [x] `npx tsc --noEmit` 通过；`npx vitest run` 26 文件 / 337 项全绿；`node scripts/vite-run.mjs build` 成功
+- [x] `node scripts/e2e_all.mjs` 串行 8/8 通过并刷新截图
+- [x] 1000 局 balanced 平衡模拟 `balanceOk=true`
+- [x] package.json 0.25.0、标题构建标记 v0.25/P25，提交并打 tag `p25`

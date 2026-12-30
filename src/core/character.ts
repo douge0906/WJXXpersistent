@@ -1,117 +1,107 @@
-import { ATTR_RANGES, GIVEN_NAMES, SPIRIT_ROOTS, SURNAMES, getRealm } from './constants';
-import { randInt, weightedPick, type RngState } from './rng';
-import { aggregateTalentEffects } from './talents';
-import type { Character, SpiritRoot, SpiritRootName } from './types';
+// 万劫问仙 · 角色创建与成长数值
+import { ATTR_KEYS, ATTR_RANGES, ELEMENTS, GIVEN_NAMES, REALMS, SPIRIT_ROOTS, SURNAMES } from './constants';
+import type { AttrKey, Element } from './constants';
+import { createRng } from './rng';
+import { normalizeAppearance, randomAppearance } from './appearance';
+import type { Attributes, Character, CharacterDraft } from './types';
 
-const ORIGINS: { name: string; desc: string; attrs: Partial<Character['attributes']>; stones: number }[] = [
-  { name: '耕读农家', desc: '粗茶淡饭，筋骨扎实', attrs: { physique: 8, mood: 4 }, stones: 10 },
-  { name: '商贾之家', desc: '见多识广，手头宽裕', attrs: { comprehension: 6, luck: 4 }, stones: 60 },
-  { name: '没落世家', desc: '旧书残卷，家学尚存', attrs: { comprehension: 8, mood: 2 }, stones: 25 },
-  { name: '山野猎户', desc: '常入深山，气运不差', attrs: { physique: 5, luck: 6 }, stones: 15 },
-  { name: '寒门书生', desc: '心思通透，心境平和', attrs: { comprehension: 5, mood: 6 }, stones: 20 },
-  { name: '孤苦乞儿', desc: '命硬，运气时好时坏', attrs: { luck: 8, physique: 3 }, stones: 5 },
+export interface OriginDef {
+  id: string;
+  name: string;
+  desc: string;
+  mods: Partial<Attributes>;
+}
+
+export const ORIGINS: OriginDef[] = [
+  { id: 'farmer', name: '耕读农家', desc: '春耕秋读，筋骨扎实，识得草药与节气。', mods: { physique: 6, mind: 2 } },
+  { id: 'merchant', name: '商贾之家', desc: '往来市井，见多识广，盘算精明。', mods: { comprehension: 5, luck: 4 } },
+  { id: 'declining', name: '没落世家', desc: '家藏残卷，祖上曾出过筑基修士。', mods: { comprehension: 6, mind: 2 } },
+  { id: 'hunter', name: '山野猎户', desc: '常年与野兽周旋，耳聪目明，身手敏捷。', mods: { physique: 8, luck: 2 } },
+  { id: 'scholar', name: '寒门书生', desc: '心志坚韧，读书万卷，悟性不凡。', mods: { mind: 6, comprehension: 3 } },
+  { id: 'orphan', name: '孤苦乞儿', desc: '尝尽冷暖，命硬，运气说来就来。', mods: { luck: 8, mind: 3 } },
 ];
 
-export const ORIGIN_NAMES = ORIGINS.map((o) => o.name);
-
-/** 按出身名查描述（旧存档/迁移重建草稿用） */
-export function findOriginDesc(name: string): string {
-  return ORIGINS.find((o) => o.name === name)?.desc ?? '';
+export function originById(id: string): OriginDef {
+  return ORIGINS.find((o) => o.id === id) ?? ORIGINS[0];
 }
 
-export type CharacterDraft = import('./types').CharacterDraft;
+export function spiritRootByName(name: string) {
+  return SPIRIT_ROOTS.find((r) => r.name === name) ?? SPIRIT_ROOTS[SPIRIT_ROOTS.length - 1];
+}
 
-function pickSpiritRoot(state: RngState): { root: SpiritRoot; next: RngState } {
-  const names = Object.keys(SPIRIT_ROOTS) as SpiritRootName[];
-  const items = names.map((n) => ({ name: n, weight: SPIRIT_ROOTS[n].weight }));
-  const r = weightedPick(state, items);
-  const cfg = SPIRIT_ROOTS[items[r.index].name];
+/** 由属性计算生命与灵力上限 */
+export function deriveMaxHp(attrs: Attributes, realmIndex: number): number {
+  const realmBonus = 1 + realmIndex * 0.35;
+  return Math.round((60 + attrs.physique * 1.2) * realmBonus);
+}
+
+export function deriveMaxMp(attrs: Attributes, realmIndex: number): number {
+  const realmBonus = 1 + realmIndex * 0.3;
+  return Math.round((40 + attrs.mind * 1.1) * realmBonus);
+}
+
+export function randomName(seed?: number): string {
+  const rng = createRng(seed ?? Date.now() & 0xffffffff);
+  return rng.pick(SURNAMES) + rng.pick(GIVEN_NAMES);
+}
+
+export function rollCharacter(seed?: number): CharacterDraft {
+  const rng = createRng(seed ?? (Date.now() & 0xffffffff));
+  const attrs = {} as Attributes;
+  for (const k of ATTR_KEYS) {
+    const [lo, hi] = ATTR_RANGES[k];
+    attrs[k] = rng.int(lo + 10, hi - 10);
+  }
+  const origin = rng.pick(ORIGINS);
+  for (const k of ATTR_KEYS) {
+    attrs[k] = Math.max(ATTR_RANGES[k][0], Math.min(ATTR_RANGES[k][1], attrs[k] + (origin.mods[k] ?? 0)));
+  }
+  const element = rng.pick(Object.keys(ELEMENTS)) as Element;
   return {
-    root: { name: items[r.index].name, grade: cfg.grade, speed: cfg.speed, breakthroughBonus: cfg.breakthroughBonus },
-    next: r.next,
+    name: randomName(rng.int(1, 0x7fffffff)),
+    gender: rng.chance(0.5) ? 'male' : 'female',
+    origin: origin.id,
+    spiritRoot: rng.pick(SPIRIT_ROOTS).name,
+    element,
+    attributes: attrs,
+    appearance: randomAppearance(rng.int(1, 0x7fffffff), element),
   };
 }
 
-/** 生成一份角色草稿（不改 GameState，供角色创建界面预览/重掷） */
-export function rollCharacter(state: RngState): { draft: CharacterDraft; next: RngState } {
-  let s = state;
-  const si = randInt(s, 0, SURNAMES.length - 1);
-  const surname = SURNAMES[si.value % SURNAMES.length];
-  s = si.next;
-  const gi = randInt(s, 0, GIVEN_NAMES.length - 1);
-  const given = GIVEN_NAMES[gi.value % GIVEN_NAMES.length];
-  s = gi.next;
-
-  const sr = pickSpiritRoot(s);
-  s = sr.next;
-
-  const oi = randInt(s, 0, ORIGINS.length - 1);
-  const origin = ORIGINS[oi.value % ORIGINS.length];
-  s = oi.next;
-
-  const base = (min: number, max: number, bonus = 0) => {
-    const r = randInt(s, min, max);
-    s = r.next;
-    return Math.min(100, r.value + bonus);
-  };
-  const attributes = {
-    comprehension: base(ATTR_RANGES.comprehension[0], ATTR_RANGES.comprehension[1], origin.attrs.comprehension ?? 0),
-    physique: base(ATTR_RANGES.physique[0], ATTR_RANGES.physique[1], origin.attrs.physique ?? 0),
-    luck: base(ATTR_RANGES.luck[0], ATTR_RANGES.luck[1], origin.attrs.luck ?? 0),
-    mood: base(ATTR_RANGES.mood[0], ATTR_RANGES.mood[1], origin.attrs.mood ?? 0),
-  };
-
-  return {
-    draft: {
-      name: `${surname}${given}`,
-      origin: origin.name,
-      originDesc: origin.desc,
-      spiritRoot: sr.root,
-      attributes,
-      spiritStones: origin.stones,
-    },
-    next: s,
-  };
-}
-
-/** 用草稿创建角色（初始 16 岁，凡人境） */
 export function createCharacter(draft: CharacterDraft): Character {
-  const realm = getRealm(0);
-  const talents = [...(draft.talents ?? [])];
-  const eff = aggregateTalentEffects(talents);
-  const clamp = (v: number) => Math.max(1, Math.min(100, v));
-  const attributes = {
-    comprehension: clamp(draft.attributes.comprehension + eff.comprehension),
-    physique: clamp(draft.attributes.physique + eff.physique),
-    luck: clamp(draft.attributes.luck + eff.luck),
-    mood: clamp(draft.attributes.mood + eff.mood),
-  };
-  const maxHp = Math.round((100 + Math.floor((attributes.physique - 50) / 2)) * eff.maxHpMult);
+  const root = spiritRootByName(draft.spiritRoot);
+  const attrs: Attributes = { ...draft.attributes };
+  // 灵根对悟性有额外加成（体现资质差异，同时保留随机性）
+  attrs.comprehension = Math.min(99, Math.round(attrs.comprehension * (1 + root.bonus)));
+  const maxHp = deriveMaxHp(attrs, 0);
+  const maxMp = deriveMaxMp(attrs, 0);
   return {
-    name: draft.name,
+    id: `c_${Date.now().toString(36)}_${Math.floor(Math.random() * 1e6).toString(36)}`,
+    name: draft.name.trim() || '无名',
+    gender: draft.gender,
     origin: draft.origin,
-    age: 16,
-    month: 0,
-    realmId: 0,
-    stage: 1,
+    spiritRoot: draft.spiritRoot,
+    element: draft.element,
+    appearance: normalizeAppearance(draft.appearance, draft.element),
+    realmIndex: 0,
     cultivation: 0,
-    attributes,
-    spiritRoot: { ...draft.spiritRoot },
-    lifespan: realm.lifespan,
-    spiritStones: draft.spiritStones,
-    heartDemon: 0,
-    karma: 0,
+    age: 16,
+    ageMonths: 0,
     hp: maxHp,
     maxHp,
-    techniques: [],
-    treasures: [],
-    spiritBeast: null,
-    pills: {},
-    sectId: null,
-    sectContribution: 0,
-    sectRank: 0,
-    flags: {},
-    talents,
-    deathSaves: eff.deathSave,
+    mp: maxMp,
+    maxMp,
+    spiritStones: 30,
+    karma: 0,
+    attributes: attrs,
   };
+}
+
+export function realmDef(realmIndex: number) {
+  return REALMS[Math.max(0, Math.min(REALMS.length - 1, realmIndex))];
+}
+
+export function attrLabel(key: AttrKey): string {
+  const map: Record<AttrKey, string> = { physique: '根骨', comprehension: '悟性', luck: '气运', mind: '心境' };
+  return map[key];
 }

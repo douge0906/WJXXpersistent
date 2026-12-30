@@ -1,0 +1,143 @@
+// 万劫问仙 · 游戏状态与规则层（新局、日志、记忆、效果结算、突破）
+import { REALMS, SAVE_VERSION, realmName } from './constants';
+import { createCharacter, deriveMaxHp, deriveMaxMp } from './character';
+import { generateWorld, findSpawn, type World } from '../world/world';
+import type { CharacterDraft, GameState, JournalEntry } from './types';
+import type { GameEffect } from '../ai/schemas';
+
+export const WORLD_SIZE = 80;
+const JOURNAL_CAP = 80;
+const MEMORY_CAP = 40;
+
+/** 创建一局新游戏（世界种子确定、可存档回放） */
+export function createNewGame(draft: CharacterDraft, seed?: number): { state: GameState; world: World } {
+  const s = (seed ?? ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0)) >>> 0;
+  const world = generateWorld(s, WORLD_SIZE, WORLD_SIZE);
+  const spawn = findSpawn(world);
+  const character = createCharacter(draft);
+  const state: GameState = {
+    version: SAVE_VERSION,
+    seed: s,
+    createdAt: Date.now(),
+    playTimeMs: 0,
+    turn: 0,
+    character,
+    world: { width: world.width, height: world.height, seed: s },
+    position: { x: spawn.x + 0.5, y: spawn.y + 0.5 },
+    discoveredPoiIds: [],
+    visitedPoiIds: [],
+    journal: [],
+    memories: [],
+    aiLog: [],
+    flags: {},
+  };
+  return { state, world };
+}
+
+export function addJournal(
+  state: GameState,
+  title: string,
+  text: string,
+  kind: JournalEntry['kind'] = 'story',
+): JournalEntry {
+  const entry: JournalEntry = {
+    id: `j_${state.journal.length + 1}_${Date.now().toString(36)}`,
+    title,
+    text,
+    at: Date.now(),
+    kind,
+  };
+  state.journal.push(entry);
+  if (state.journal.length > JOURNAL_CAP) state.journal.splice(0, state.journal.length - JOURNAL_CAP);
+  return entry;
+}
+
+export function addMemory(state: GameState, text: string): void {
+  const t = text.trim();
+  if (!t) return;
+  state.memories.push({ at: Date.now(), text: t.slice(0, 160) });
+  if (state.memories.length > MEMORY_CAP) state.memories.splice(0, state.memories.length - MEMORY_CAP);
+}
+
+/**
+ * 把 AI 生成的效果按白名单结算到角色身上，返回可直接展示的摘要行。
+ * 规则层负责 clamp（AI 只能提案，数值由这里裁决）。
+ */
+export function applyEffects(state: GameState, effects: GameEffect[]): string[] {
+  const c = state.character;
+  const lines: string[] = [];
+  for (const e of effects) {
+    const amt = Math.round(e.amount);
+    if (!Number.isFinite(amt) || amt === 0) continue;
+    switch (e.type) {
+      case 'hp': {
+        const before = c.hp;
+        c.hp = Math.max(1, Math.min(c.maxHp, c.hp + amt));
+        const diff = c.hp - before;
+        if (diff !== 0) lines.push(`气血 ${diff > 0 ? '+' : ''}${diff}`);
+        break;
+      }
+      case 'mp': {
+        const before = c.mp;
+        c.mp = Math.max(0, Math.min(c.maxMp, c.mp + amt));
+        const diff = c.mp - before;
+        if (diff !== 0) lines.push(`灵力 ${diff > 0 ? '+' : ''}${diff}`);
+        break;
+      }
+      case 'cultivation': {
+        const before = c.cultivation;
+        c.cultivation = Math.max(0, c.cultivation + amt);
+        const diff = c.cultivation - before;
+        if (diff !== 0) lines.push(`修为 ${diff > 0 ? '+' : ''}${diff}`);
+        break;
+      }
+      case 'spiritStones': {
+        const before = c.spiritStones;
+        c.spiritStones = Math.max(0, c.spiritStones + amt);
+        const diff = c.spiritStones - before;
+        if (diff !== 0) lines.push(`灵石 ${diff > 0 ? '+' : ''}${diff}`);
+        break;
+      }
+      case 'karma': {
+        const before = c.karma;
+        c.karma = Math.max(-100, Math.min(100, c.karma + amt));
+        const diff = c.karma - before;
+        if (diff !== 0) lines.push(`因果 ${diff > 0 ? '+' : ''}${diff}`);
+        break;
+      }
+    }
+  }
+  return lines;
+}
+
+/** 检查是否可突破境界；突破成功返回新境界名 */
+export function tryBreakthrough(state: GameState): string | null {
+  const c = state.character;
+  if (c.realmIndex >= REALMS.length - 1) return null;
+  const need = REALMS[c.realmIndex].cultivationNeeded;
+  if (c.cultivation < need) return null;
+  c.cultivation -= need;
+  c.realmIndex += 1;
+  c.maxHp = deriveMaxHp(c.attributes, c.realmIndex);
+  c.maxMp = deriveMaxMp(c.attributes, c.realmIndex);
+  c.hp = c.maxHp;
+  c.mp = c.maxMp;
+  return realmName(c.realmIndex);
+}
+
+/** 游戏内时辰（0–23），每 10 分钟现实游玩时间循环一日 */
+export function hourOfDay(state: GameState): number {
+  const hours = (state.playTimeMs / 600000) * 24;
+  return ((hours + 6) % 24 + 24) % 24;
+}
+
+export function timeOfDayLabel(hour: number): string {
+  if (hour < 5) return '深夜';
+  if (hour < 7) return '拂晓';
+  if (hour < 11) return '清晨';
+  if (hour < 14) return '正午';
+  if (hour < 17) return '午后';
+  if (hour < 19) return '黄昏';
+  if (hour < 22) return '入夜';
+  return '深夜';
+}

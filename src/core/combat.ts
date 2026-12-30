@@ -1,337 +1,386 @@
-// 万劫问仙 · 回合制战斗内核（纯函数，确定性 RNG）
-import { ENEMY_BY_ID, TECHNIQUE_BY_ID, PILL_BY_ID, type EnemyTemplate } from '../content/items';
-import { getRealm } from './constants';
-import { attackBonusOf, defenseBonusOf, effectiveAttributes, ownedBeast } from './items';
-import { aggregateTalentEffects } from './talents';
-import { nextRandom, rollD100, type RngState } from './rng';
-import type { Character, CombatState, Combatant, GameState } from './types';
+// 万劫问仙 · 即时动作战斗规则内核（纯逻辑，不依赖渲染与 DOM）
+// WASD 走位、左键普攻、数字键 1–4 释放技能、空格/Shift 闪避；命中/冷却/敌人追击都在这里计算。
+import { ELEMENTS, type Element } from './constants';
+import type { Character } from './types';
+import type { Rng } from './rng';
 
-/** 命中基础值：D100 <= 85 + (攻速-守速)*2，限制 50–98 */
-export const COMBAT_HIT_BASE = 85;
-export const COMBAT_HIT_MIN = 50;
-export const COMBAT_HIT_MAX = 98;
-/** 暴击：D100 <= 10，伤害 ×1.5 */
-export const COMBAT_CRIT_CHANCE = 10;
-export const COMBAT_CRIT_MULT = 1.5;
-/** 游历遭遇战：地格危险 >= 2 且未触发事件时，12% 概率遭遇 */
-export const WANDER_ENCOUNTER_CHANCE = 0.12;
-export const WANDER_ENCOUNTER_MIN_DANGER = 2;
+export type SkillId = 'spell' | 'sword' | 'talisman' | 'heal';
+export type EnemyKind = 'bandit' | 'demonCultivator' | 'rogue' | 'wolf' | 'tiger' | 'serpent';
 
-export type CombatActionType = 'attack' | 'defend' | 'technique' | 'pill' | 'flee';
+export const ENEMY_KINDS: EnemyKind[] = ['bandit', 'demonCultivator', 'rogue', 'wolf', 'tiger', 'serpent'];
 
-export interface CombatAction {
-  type: CombatActionType;
-  techniqueId?: string;
-  pillId?: string;
+export const ENEMY_NAMES: Record<EnemyKind, string> = {
+  bandit: '山匪',
+  demonCultivator: '魔修',
+  rogue: '散修',
+  wolf: '苍狼',
+  tiger: '赤瞳灵虎',
+  serpent: '青鳞蟒',
+};
+
+export interface EnemyBase {
+  hp: number;
+  damage: number;
+  speed: number;
+  attackRange: number;
+  attackCooldown: number;
+  aggroRange: number;
 }
 
-export interface CombatStepResult {
-  cs: CombatState;
-  rng: RngState;
-  outcome: 'ongoing' | 'won' | 'lost' | 'fled';
+export const ENEMY_BASE: Record<EnemyKind, EnemyBase> = {
+  bandit: { hp: 58, damage: 6, speed: 2.4, attackRange: 1.5, attackCooldown: 1.5, aggroRange: 11 },
+  demonCultivator: { hp: 76, damage: 9, speed: 2.7, attackRange: 1.7, attackCooldown: 1.7, aggroRange: 12 },
+  rogue: { hp: 64, damage: 7, speed: 2.8, attackRange: 1.6, attackCooldown: 1.4, aggroRange: 11 },
+  wolf: { hp: 46, damage: 5, speed: 3.3, attackRange: 1.4, attackCooldown: 1.1, aggroRange: 10 },
+  tiger: { hp: 88, damage: 11, speed: 3.0, attackRange: 1.6, attackCooldown: 1.6, aggroRange: 12 },
+  serpent: { hp: 60, damage: 8, speed: 2.5, attackRange: 1.7, attackCooldown: 1.5, aggroRange: 10 },
+};
+
+export interface SkillDef {
+  id: SkillId;
+  name: string;
+  desc: string;
+  key: string;
+  cooldown: number;
+  mpCost: number;
+  /** 目标半径（瓦片） */
+  range: number;
+  damage: number;
+  heal?: number;
 }
 
-function clamp(v: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, v));
+const ELEMENT_SPELL: Record<Element, string> = {
+  metal: '庚金剑气',
+  wood: '青木缠藤',
+  water: '玄水寒掌',
+  fire: '离火符',
+  earth: '厚土震',
+};
+
+/** 当前角色的四项战斗技能（数值随属性与境界成长） */
+export function playerSkills(c: Character): SkillDef[] {
+  const a = c.attributes;
+  const r = c.realmIndex;
+  return [
+    {
+      id: 'spell',
+      name: ELEMENT_SPELL[c.element],
+      desc: `五行术法 · ${ELEMENTS[c.element].name}行`,
+      key: '1',
+      cooldown: 2.2,
+      mpCost: 8,
+      range: 2.4,
+      damage: Math.round(16 + a.comprehension * 0.35 + r * 9),
+    },
+    {
+      id: 'sword',
+      name: '流光飞剑',
+      desc: '剑诀 · 近身点杀',
+      key: '2',
+      cooldown: 1.4,
+      mpCost: 6,
+      range: 2.0,
+      damage: Math.round(12 + a.physique * 0.3 + r * 7),
+    },
+    {
+      id: 'talisman',
+      name: '镇邪符',
+      desc: '符箓 · 以自身为心，范围镇杀',
+      key: '3',
+      cooldown: 6,
+      mpCost: 14,
+      range: 4.5,
+      damage: Math.round(24 + a.comprehension * 0.4 + r * 11),
+    },
+    {
+      id: 'heal',
+      name: '回气丹',
+      desc: '丹术 · 回复气血',
+      key: '4',
+      cooldown: 12,
+      mpCost: 0,
+      range: 0,
+      damage: 0,
+      heal: Math.round(c.maxHp * 0.25 + c.maxMp * 0.05),
+    },
+  ];
 }
 
-/** 玩家战斗属性 */
-export function buildPlayerCombatant(state: GameState): Combatant {
-  const c = state.character;
-  const attrs = effectiveAttributes(c);
-  const maxMana = 3 + Math.floor(c.realmId / 2);
-  const te = aggregateTalentEffects(c.talents);
+export interface EnemyState {
+  id: string;
+  kind: EnemyKind;
+  name: string;
+  x: number;
+  y: number;
+  facing: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  speed: number;
+  attackRange: number;
+  attackCooldown: number;
+  attackTimer: number;
+  aggroRange: number;
+  alive: boolean;
+  hitFlash: number;
+}
+
+export interface CombatState {
+  active: boolean;
+  enemies: EnemyState[];
+  cooldowns: Record<SkillId, number>;
+  playerInvuln: number;
+  basicCooldown: number;
+  elapsed: number;
+  damageTaken: number;
+  enemiesDefeated: number;
+  basicHits: number;
+  skillCasts: number;
+}
+
+export function createCombatState(): CombatState {
   return {
-    name: c.name,
-    hp: Math.max(1, Math.min(c.hp, c.maxHp)),
-    maxHp: Math.max(1, c.maxHp),
-    attack: Math.round((10 + Math.floor(attrs.physique / 10) + c.realmId * 6 + attackBonusOf(c)) * te.attackMult),
-    defense: 5 + Math.floor(attrs.physique / 15) + c.realmId * 3 + defenseBonusOf(c),
-    speed: 10 + Math.floor(attrs.luck / 15),
-    mana: maxMana,
-    maxMana,
-    techniques: [...c.techniques],
-    treasures: [...c.treasures],
-    isPlayer: true,
+    active: false,
+    enemies: [],
+    cooldowns: { spell: 0, sword: 0, talisman: 0, heal: 0 },
+    playerInvuln: 0,
+    basicCooldown: 0,
+    elapsed: 0,
+    damageTaken: 0,
+    enemiesDefeated: 0,
+    basicHits: 0,
+    skillCasts: 0,
   };
 }
 
-/** 敌人战斗属性（按玩家境界 + 偏移生成） */
-export function buildEnemyCombatant(templateId: string, playerRealm: number, realmOffset = 0, attackScaleOverride?: number): Combatant {
-  const tpl: EnemyTemplate = ENEMY_BY_ID[templateId] ?? ENEMY_BY_ID['enemy_wolf'];
-  const realm = clamp(playerRealm + realmOffset, 0, 9);
-  const attackScale = attackScaleOverride ?? tpl.attackScale;
-  const hp = Math.round((55 + realm * 30) * tpl.hpScale);
-  const maxMana = 2 + Math.floor(realm / 2);
-  const techniques: string[] = [];
-  if (tpl.kind === 'rogue') techniques.push('tech_sword_qi');
-  if (tpl.kind === 'cultivator') {
-    techniques.push('tech_sword_qi');
-    if (realm >= 1) techniques.push('tech_flame_palm');
-    if (realm >= 2) techniques.push('tech_thunder_script');
-  }
-  if (tpl.kind === 'beast' && realm >= 2) techniques.push('tech_flame_palm');
+let enemySeq = 0;
+
+export function createEnemy(
+  kind: EnemyKind,
+  x: number,
+  y: number,
+  realmIndex: number,
+  rng: Rng,
+  id?: string,
+): EnemyState {
+  const base = ENEMY_BASE[kind];
+  const hp = Math.round(base.hp * (1 + realmIndex * 0.35));
   return {
-    name: tpl.name,
+    id: id ?? `e_${++enemySeq}_${Math.floor(rng.next() * 1e6).toString(36)}`,
+    kind,
+    name: ENEMY_NAMES[kind],
+    x,
+    y,
+    facing: 0,
     hp,
     maxHp: hp,
-    attack: Math.round((9 + realm * 6) * attackScale),
-    defense: Math.round((3 + realm * 2) * (0.9 + tpl.hpScale * 0.1)),
-    speed: 8 + realm,
-    mana: maxMana,
-    maxMana,
-    techniques,
-    treasures: [],
-    isPlayer: false,
+    damage: Math.round(base.damage * (1 + realmIndex * 0.25)),
+    speed: base.speed,
+    attackRange: base.attackRange,
+    attackCooldown: base.attackCooldown,
+    attackTimer: 0.4,
+    aggroRange: base.aggroRange,
+    alive: true,
+    hitFlash: 0,
   };
 }
 
-/** 创建一场战斗的初始状态（不改 GameState） */
-export function createCombatState(
-  state: GameState,
-  enemyTemplateId: string,
-  opts: { realmOffset?: number; attackScale?: number; source: CombatState['source']; enemyKind?: CombatState['enemyKind'] } ,
-): CombatState {
-  const player = buildPlayerCombatant(state);
-  const enemy = buildEnemyCombatant(enemyTemplateId, state.character.realmId, opts.realmOffset ?? 0, opts.attackScale);
-  const tpl = ENEMY_BY_ID[enemyTemplateId] ?? ENEMY_BY_ID['enemy_wolf'];
-  return {
-    player,
-    enemy,
-    turn: 1,
-    log: [`遭遇${enemy.name}（${getRealm(clamp(state.character.realmId + (opts.realmOffset ?? 0), 0, 9)).name}境），战斗开始。`],
-    finished: false,
-    playerWon: false,
-    defending: false,
-    shield: 0,
-    enemyShield: 0,
-    beastShieldUsed: false,
-    enemyKind: opts.enemyKind ?? tpl.kind,
-    source: opts.source,
-    hpBefore: state.character.hp,
-    enemyRealmOffset: opts.realmOffset ?? 0,
-  };
+/** 在玩家周围环形生成敌人 */
+export function spawnEnemies(
+  kinds: EnemyKind[],
+  around: { x: number; y: number },
+  realmIndex: number,
+  rng: Rng,
+): EnemyState[] {
+  return kinds.map((kind, i) => {
+    const ang = (i / Math.max(1, kinds.length)) * Math.PI * 2 + rng.range(0, Math.PI * 2);
+    const radius = 2.8 + rng.range(0, 2.0);
+    return createEnemy(kind, around.x + Math.sin(ang) * radius, around.y + Math.cos(ang) * radius, realmIndex, rng);
+  });
 }
 
-function hitChance(attacker: Combatant, defender: Combatant): number {
-  return clamp(COMBAT_HIT_BASE + (attacker.speed - defender.speed) * 2, COMBAT_HIT_MIN, COMBAT_HIT_MAX);
+export interface CombatTickResult {
+  damageToPlayer: number;
+  hits: Array<{ enemyId: string; damage: number }>;
 }
 
-function rollAttackDamage(rng: RngState, attacker: Combatant, defender: Combatant, multiplier: number): { dmg: number; crit: boolean; hit: boolean; next: RngState } {
-  const hitRoll = rollD100(rng);
-  let next = hitRoll.next;
-  if (hitRoll.value > hitChance(attacker, defender)) {
-    return { dmg: 0, crit: false, hit: false, next };
-  }
-  const critRoll = rollD100(next);
-  next = critRoll.next;
-  const crit = critRoll.value <= COMBAT_CRIT_CHANCE;
-  const variance = nextRandom(next);
-  next = variance.next;
-  const factor = 0.85 + variance.value * 0.3;
-  const raw = attacker.attack * multiplier * (crit ? COMBAT_CRIT_MULT : 1) - defender.defense * 0.5;
-  const dmg = Math.max(1, Math.round(raw * factor));
-  return { dmg, crit, hit: true, next };
-}
+/** 推进一帧战斗：冷却、敌人追击与出手、玩家受击无敌帧 */
+export function tickCombat(
+  combat: CombatState,
+  player: { x: number; y: number },
+  character: Character,
+  dt: number,
+  rng: Rng,
+): CombatTickResult {
+  const result: CombatTickResult = { damageToPlayer: 0, hits: [] };
+  if (!combat.active) return result;
 
-/** 对目标造成伤害（含护盾、防御减伤） */
-function dealDamageToEnemy(cs: CombatState, dmg: number): number {
-  let left = dmg;
-  if ((cs.enemyShield ?? 0) > 0) {
-    const absorbed = Math.min(cs.enemyShield ?? 0, left);
-    cs.enemyShield = (cs.enemyShield ?? 0) - absorbed;
-    left -= absorbed;
+  combat.elapsed += dt;
+  combat.playerInvuln = Math.max(0, combat.playerInvuln - dt);
+  combat.basicCooldown = Math.max(0, combat.basicCooldown - dt);
+  for (const id of Object.keys(combat.cooldowns) as SkillId[]) {
+    combat.cooldowns[id] = Math.max(0, combat.cooldowns[id] - dt);
   }
-  cs.enemy.hp = Math.max(0, cs.enemy.hp - left);
-  return left;
-}
 
-/** 对玩家造成伤害（含护盾、防御姿态、灵兽护主） */
-function dealDamageToPlayer(cs: CombatState, dmg: number, beastGuard: boolean): number {
-  let left = dmg;
-  if (cs.defending) left = Math.max(1, Math.round(left * 0.5));
-  if ((cs.shield ?? 0) > 0) {
-    const absorbed = Math.min(cs.shield ?? 0, left);
-    cs.shield = (cs.shield ?? 0) - absorbed;
-    left -= absorbed;
-  }
-  cs.player.hp = Math.max(0, cs.player.hp - left);
-  if (cs.player.hp <= 0 && beastGuard && !cs.beastShieldUsed) {
-    cs.beastShieldUsed = true;
-    cs.player.hp = 1;
-    cs.log.push('灵兽护主，替你挡下了致命一击！');
-  }
-  return left;
-}
-
-function playerAttack(cs: CombatState, rng: RngState, multiplier: number, label: string): { rng: RngState; enemyDead: boolean } {
-  const r = rollAttackDamage(rng, cs.player, cs.enemy, multiplier);
-  if (!r.hit) {
-    cs.log.push(`${label}落空，被${cs.enemy.name}闪开了。`);
-  } else {
-    const actual = dealDamageToEnemy(cs, r.dmg);
-    const absorbed = r.dmg - actual;
-    const shieldText = absorbed > 0 ? `（护盾抵消 ${absorbed}）` : '';
-    cs.log.push(`${label}命中${cs.enemy.name}，造成 ${actual} 点伤害${r.crit ? '（暴击！）' : ''}${shieldText}。`);
-  }
-  return { rng: r.next, enemyDead: cs.enemy.hp <= 0 };
-}
-
-function enemyTurn(cs: CombatState, rng: RngState, beastGuard: boolean): { rng: RngState; playerDead: boolean } {
-  let next = rng;
-  // 每 4 回合 20% 概率防御
-  if (cs.turn % 4 === 0) {
-    const d = nextRandom(next);
-    next = d.next;
-    if (d.value < 0.2) {
-      const shield = Math.max(4, Math.round(cs.enemy.defense * 1.5));
-      cs.enemyShield = (cs.enemyShield ?? 0) + shield;
-      cs.log.push(`${cs.enemy.name}凝神戒备，获得 ${shield} 点护盾。`);
-      return { rng: next, playerDead: false };
-    }
-  }
-  // 灵力足够时 40% 概率用法诀
-  const usable = cs.enemy.techniques
-    .map((id) => TECHNIQUE_BY_ID[id])
-    .filter((t) => t && t.combatEffect && cs.enemy.mana >= t.combatEffect.manaCost && (t.combatEffect.damageMultiplier ?? 0) > 0);
-  if (usable.length > 0) {
-    const d = nextRandom(next);
-    next = d.next;
-    if (d.value < 0.4) {
-      const pick = nextRandom(next);
-      next = pick.next;
-      const tech = usable[Math.floor(pick.value * usable.length)];
-      const eff = tech.combatEffect!;
-      cs.enemy.mana -= eff.manaCost;
-      const r = rollAttackDamage(next, cs.enemy, cs.player, eff.damageMultiplier ?? 1);
-      next = r.next;
-      if (!r.hit) {
-        cs.log.push(`${cs.enemy.name}施展【${tech.name}】，却被你避开。`);
-      } else {
-        const actual = dealDamageToPlayer(cs, r.dmg, beastGuard);
-        cs.log.push(`${cs.enemy.name}施展【${tech.name}】，命中你，造成 ${actual} 点伤害${r.crit ? '（暴击！）' : ''}。`);
-      }
-      return { rng: next, playerDead: cs.player.hp <= 0 };
-    }
-  }
-  // 普攻
-  const r = rollAttackDamage(next, cs.enemy, cs.player, 1);
-  next = r.next;
-  if (!r.hit) {
-    cs.log.push(`${cs.enemy.name}攻来，你侧身避开。`);
-  } else {
-    const actual = dealDamageToPlayer(cs, r.dmg, beastGuard);
-    cs.log.push(`${cs.enemy.name}攻击命中，你受到 ${actual} 点伤害${r.crit ? '（暴击！）' : ''}${cs.defending ? '（防御减半）' : ''}。`);
-  }
-  return { rng: next, playerDead: cs.player.hp <= 0 };
-}
-
-/**
- * 执行玩家的一次战斗行动并推进敌方回合。
- * 注意：会直接修改传入的 cs 与 char.pills（调用方应先克隆）。
- */
-export function stepCombat(cs: CombatState, action: CombatAction, char: Character, rng: RngState): CombatStepResult {
-  let next = rng;
-  const beastGuard = Boolean(ownedBeast(char)?.shieldOnce);
-  cs.defending = false;
-
-  if (action.type === 'flee') {
-    const attrs = effectiveAttributes(char);
-    const chance = clamp(0.45 + (attrs.luck - 50) * 0.004, 0.25, 0.85);
-    const d = nextRandom(next);
-    next = d.next;
-    if (d.value < chance) {
-      cs.log.push('你寻得空隙，脱身而去。');
-      return { cs, rng: next, outcome: 'fled' };
-    }
-    cs.log.push('你试图脱身，却被对方缠住！');
-  } else if (action.type === 'defend') {
-    cs.defending = true;
-    cs.player.mana = Math.min(cs.player.maxMana, cs.player.mana + 1);
-    cs.log.push('你凝神防御，本回合受伤减半，灵力 +1。');
-  } else if (action.type === 'pill') {
-    const def = action.pillId ? PILL_BY_ID[action.pillId] : undefined;
-    const count = action.pillId ? char.pills[action.pillId] ?? 0 : 0;
-    if (!def || def.use === 'daily' || count <= 0) {
-      cs.log.push('没有可用的丹药。');
-      return { cs, rng: next, outcome: 'ongoing' };
-    }
-    char.pills[action.pillId!] = count - 1;
-    if (char.pills[action.pillId!] <= 0) delete char.pills[action.pillId!];
-    const eff = def.combatEffect ?? {};
-    if (eff.heal) {
-      const healed = Math.min(eff.heal, cs.player.maxHp - cs.player.hp);
-      cs.player.hp += healed;
-      cs.log.push(`你服下【${def.name}】，回复 ${healed} 点气血。`);
-    }
-    if (eff.mana) {
-      const gain = Math.min(eff.mana, cs.player.maxMana - cs.player.mana);
-      cs.player.mana += gain;
-      cs.log.push(`你服下【${def.name}】，回复 ${gain} 点灵力。`);
-    }
-  } else if (action.type === 'technique') {
-    const tech = action.techniqueId ? TECHNIQUE_BY_ID[action.techniqueId] : undefined;
-    const eff = tech?.combatEffect;
-    if (!tech || !eff || !cs.player.techniques.includes(tech.id) || cs.player.mana < eff.manaCost) {
-      cs.log.push('灵力不足或未习得该法诀。');
-      return { cs, rng: next, outcome: 'ongoing' };
-    }
-    cs.player.mana -= eff.manaCost;
-    if (eff.shield) {
-      cs.shield = (cs.shield ?? 0) + eff.shield;
-      cs.log.push(`你施展【${tech.name}】，获得 ${eff.shield} 点护盾。`);
-    }
-    if (eff.heal) {
-      const healed = Math.min(eff.heal, cs.player.maxHp - cs.player.hp);
-      cs.player.hp += healed;
-      cs.log.push(`你施展【${tech.name}】，回复 ${healed} 点气血。`);
-    }
-    if (eff.damageMultiplier) {
-      const r = playerAttack(cs, next, eff.damageMultiplier, `你施展【${tech.name}】，`);
-      next = r.rng;
-      if (r.enemyDead) {
-        cs.log.push(`${cs.enemy.name}倒下了。`);
-        return { cs, rng: next, outcome: 'won' };
+  for (const e of combat.enemies) {
+    if (!e.alive) continue;
+    e.hitFlash = Math.max(0, e.hitFlash - dt);
+    const dx = player.x - e.x;
+    const dy = player.y - e.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > e.aggroRange) continue;
+    if (dist > e.attackRange) {
+      const step = Math.min(dist - e.attackRange, e.speed * dt);
+      e.x += (dx / dist) * step;
+      e.y += (dy / dist) * step;
+      e.facing = Math.atan2(dx, dy);
+      e.attackTimer = Math.max(0, e.attackTimer - dt);
+    } else {
+      e.facing = Math.atan2(dx, dy);
+      e.attackTimer -= dt;
+      if (e.attackTimer <= 0 && combat.playerInvuln <= 0) {
+        e.attackTimer = e.attackCooldown;
+        const raw = e.damage * (0.85 + rng.next() * 0.3);
+        const mitigation = 1 - Math.min(0.5, character.attributes.physique * 0.004);
+        const dmg = Math.max(1, Math.round(raw * mitigation));
+        combat.playerInvuln = 0.5;
+        combat.damageTaken += dmg;
+        result.damageToPlayer += dmg;
+        result.hits.push({ enemyId: e.id, damage: dmg });
       }
     }
-  } else {
-    // attack
-    const r = playerAttack(cs, next, 1, '你挥出一击，');
-    next = r.rng;
-    if (r.enemyDead) {
-      cs.log.push(`${cs.enemy.name}倒下了。`);
-      return { cs, rng: next, outcome: 'won' };
+  }
+  return result;
+}
+
+export interface CastResult {
+  ok: boolean;
+  reason?: string;
+  skill?: SkillDef;
+  totalDamage: number;
+  hits: Array<{ enemyId: string; damage: number; killed: boolean }>;
+  heal?: number;
+}
+
+function dealDamage(
+  combat: CombatState,
+  enemies: EnemyState[],
+  raw: number,
+  rng: Rng,
+): { totalDamage: number; hits: Array<{ enemyId: string; damage: number; killed: boolean }> } {
+  const hits: Array<{ enemyId: string; damage: number; killed: boolean }> = [];
+  let totalDamage = 0;
+  for (const e of enemies) {
+    const dmg = Math.max(1, Math.round(raw * (0.9 + rng.next() * 0.2)));
+    e.hp = Math.max(0, e.hp - dmg);
+    e.hitFlash = 0.18;
+    totalDamage += dmg;
+    const killed = e.hp <= 0;
+    if (killed) {
+      e.alive = false;
+      combat.enemiesDefeated += 1;
+    }
+    hits.push({ enemyId: e.id, damage: dmg, killed });
+  }
+  return { totalDamage, hits };
+}
+
+/** 左键普攻：以点击地面位置为圆心命中范围内最近的敌人 */
+export function castBasicAttack(
+  combat: CombatState,
+  character: Character,
+  aim: { x: number; y: number },
+  rng: Rng,
+): CastResult {
+  if (!combat.active) return { ok: false, reason: '未在战斗中', totalDamage: 0, hits: [] };
+  if (combat.basicCooldown > 0) return { ok: false, reason: '出手间隔中', totalDamage: 0, hits: [] };
+  const inRange = combat.enemies
+    .filter((e) => e.alive && Math.hypot(e.x - aim.x, e.y - aim.y) <= 2.2)
+    .sort((a, b) => Math.hypot(a.x - aim.x, a.y - aim.y) - Math.hypot(b.x - aim.x, b.y - aim.y));
+  if (inRange.length === 0) return { ok: false, reason: '目标不在范围内', totalDamage: 0, hits: [] };
+
+  combat.basicCooldown = 0.35;
+  const base = Math.round(6 + character.attributes.physique * 0.18 + character.realmIndex * 4);
+  const { totalDamage, hits } = dealDamage(combat, [inRange[0]], base, rng);
+  combat.basicHits += 1;
+  return { ok: true, totalDamage, hits };
+}
+
+/** 数字键技能：治疗作用于自身；术法/剑诀以瞄准点为目标；符箓以自身为心 */
+export function castSkill(
+  combat: CombatState,
+  character: Character,
+  skills: SkillDef[],
+  skillId: SkillId,
+  playerPos: { x: number; y: number },
+  aim: { x: number; y: number },
+  rng: Rng,
+): CastResult {
+  if (!combat.active) return { ok: false, reason: '未在战斗中', totalDamage: 0, hits: [] };
+  const skill = skills.find((s) => s.id === skillId);
+  if (!skill) return { ok: false, reason: '未知技能', totalDamage: 0, hits: [] };
+  if (combat.cooldowns[skillId] > 0) return { ok: false, reason: '技能冷却中', skill, totalDamage: 0, hits: [] };
+  if (character.mp < skill.mpCost) return { ok: false, reason: '灵力不足', skill, totalDamage: 0, hits: [] };
+
+  if (skillId === 'heal') {
+    const before = character.hp;
+    character.hp = Math.min(character.maxHp, character.hp + (skill.heal ?? 0));
+    character.mp = Math.max(0, character.mp - skill.mpCost);
+    combat.cooldowns[skillId] = skill.cooldown;
+    combat.skillCasts += 1;
+    return { ok: true, skill, totalDamage: 0, hits: [], heal: character.hp - before };
+  }
+
+  const center = skillId === 'talisman' ? playerPos : aim;
+  const targets = combat.enemies.filter(
+    (e) => e.alive && Math.hypot(e.x - center.x, e.y - center.y) <= skill.range,
+  );
+  if (targets.length === 0) {
+    return { ok: false, reason: '范围内没有敌人', skill, totalDamage: 0, hits: [] };
+  }
+
+  character.mp = Math.max(0, character.mp - skill.mpCost);
+  combat.cooldowns[skillId] = skill.cooldown;
+  combat.skillCasts += 1;
+  const { totalDamage, hits } = dealDamage(combat, targets, skill.damage, rng);
+  return { ok: true, skill, totalDamage, hits };
+}
+
+/** 最近的存活敌人（供数字键技能自动瞄准） */
+export function nearestEnemy(
+  combat: CombatState,
+  pos: { x: number; y: number },
+  maxDist = 7,
+): EnemyState | null {
+  let best: EnemyState | null = null;
+  let bestDist = Infinity;
+  for (const e of combat.enemies) {
+    if (!e.alive) continue;
+    const d = Math.hypot(e.x - pos.x, e.y - pos.y);
+    if (d <= maxDist && d < bestDist) {
+      best = e;
+      bestDist = d;
     }
   }
+  return best;
+}
 
-  // 敌方回合
-  const e = enemyTurn(cs, next, beastGuard);
-  next = e.rng;
-  cs.defending = false;
-  if (e.playerDead) {
-    cs.log.push('你眼前一黑，倒了下去。');
-    return { cs, rng: next, outcome: 'lost' };
+export function allEnemiesDead(combat: CombatState): boolean {
+  return combat.enemies.length > 0 && combat.enemies.every((e) => !e.alive);
+}
+
+/** 按地标类型决定可能出现的敌人组合 */
+export function enemyKindsForPoi(kind: string, rng: Rng): EnemyKind[] {
+  switch (kind) {
+    case 'den':
+      return rng.chance(0.35) ? [rng.pick(['wolf', 'serpent'] as EnemyKind[]), 'tiger'] : [rng.pick(['wolf', 'serpent'] as EnemyKind[])];
+    case 'vein':
+      return rng.chance(0.4) ? ['serpent', 'tiger'] : ['serpent'];
+    case 'ruin':
+      return rng.chance(0.5) ? ['bandit', 'rogue'] : ['rogue'];
+    case 'secret':
+      return rng.chance(0.5) ? ['demonCultivator', 'rogue'] : ['demonCultivator'];
+    default:
+      return ['bandit'];
   }
-  cs.turn += 1;
-  return { cs, rng: next, outcome: 'ongoing' };
-}
-
-/** 战斗胜利奖励（不含事件效果） */
-export function combatVictoryReward(state: GameState, cs: CombatState): { cultivation: number; stones: number } {
-  const need = getRealm(state.character.realmId).cultivationNeeded;
-  const cultivation = Math.max(1, Math.round(need * 0.03));
-  const enemyRealm = clamp(state.character.realmId + (cs.enemyRealmOffset ?? 0), 0, 9);
-  const stones = 10 + enemyRealm * 8;
-  return { cultivation, stones };
-}
-
-/** 战斗失败惩罚（不含事件效果） */
-export function combatDefeatPenalty(state: GameState, cs: CombatState): { cultivationLoss: number; stonesLoss: number; lethal: boolean } {
-  const c = state.character;
-  const need = getRealm(c.realmId).cultivationNeeded;
-  const cultivationLoss = Math.min(c.cultivation, Math.round(need * 0.05));
-  const stonesLoss = Math.floor(c.spiritStones * 0.2);
-  const hpBefore = cs.hpBefore ?? c.hp;
-  const lethal = (cs.enemyRealmOffset ?? 0) >= 2 && hpBefore < c.maxHp * 0.25;
-  return { cultivationLoss, stonesLoss, lethal };
 }

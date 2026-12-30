@@ -5,3 +5,5 @@ node_modules
 assets/sources/
 
 __pycache__
+.env.local
+.env

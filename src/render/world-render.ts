@@ -1,0 +1,798 @@
+// 万劫问仙 · Three.js 半立体 3D 开放世界渲染器
+import * as THREE from 'three';
+import type { Appearance } from '../core/appearance';
+import { randomAppearance } from '../core/appearance';
+import { createRng, hashString } from '../core/rng';
+import {
+  BIOME_DEFS,
+  POI_DEFS,
+  biomeAt,
+  heightAt,
+  isWalkable,
+  type Poi,
+  type World,
+} from '../world/world';
+import { createBuilding } from './buildings';
+import { createCharacterModel, type ModelRig } from './models';
+
+export const TILE = 1;
+export const HEIGHT_SCALE = 3.2;
+const PLAYER_SPEED = 4.6;
+const CHUNK = 16;
+const CAMERA_PITCH = 0.95;
+const CAMERA_MIN_DIST = 14;
+const CAMERA_MAX_DIST = 40;
+const DODGE_COOLDOWN = 1.1;
+const DODGE_DURATION = 0.18;
+
+export interface ActorHandle {
+  id: string;
+  rig: ModelRig;
+  x: number;
+  y: number;
+  facing: number;
+  moving: boolean;
+}
+
+interface PoiObject {
+  poi: Poi;
+  building: THREE.Group;
+  npcRig: ModelRig | null;
+  npcGroup: THREE.Group | null;
+  label: HTMLElement;
+}
+
+export interface RenderDebug {
+  renderer: 'three';
+  camera: { x: number; y: number; z: number; yaw: number; distance: number };
+  player: { x: number; y: number; ground: number };
+  world: { width: number; height: number; pois: number };
+  actors: number;
+  triangles: number;
+}
+
+function hashTile(x: number, y: number, salt = 0): number {
+  let h = (Math.imul(x + 374761393, 668265263) + Math.imul(y + 1274126177, 2246822519) + Math.imul(salt + 1, 3266489917)) | 0;
+  h = Math.imul(h ^ (h >>> 15), 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 3266489917);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967295;
+}
+
+function hexColorToNumber(hex: string): number {
+  return parseInt(hex.replace('#', ''), 16) || 0x888888;
+}
+
+export class WorldRender {
+  readonly world: World;
+  readonly canvas: HTMLCanvasElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private clock = new THREE.Clock();
+  private rafId = 0;
+  private disposed = false;
+  private time = 0;
+
+  private playerRig: ModelRig;
+  private playerVisible = true;
+
+  /** 玩家在瓦片坐标系中的位置（瓦片中心 = 整数 + 0.5） */
+  playerX: number;
+  playerY: number;
+  private facing = 0;
+  private moving = false;
+  private keys = new Set<string>();
+  private inputEnabled = true;
+
+  private yaw = Math.PI * 0.25;
+  private distance = 24;
+  private camTarget = new THREE.Vector3();
+  private camInitialized = false;
+
+  private pois: PoiObject[] = [];
+  private actors: ActorHandle[] = [];
+  private actorSeq = 0;
+
+  private labelLayer: HTMLDivElement;
+  private waterMat: THREE.MeshStandardMaterial | null = null;
+  private sunLight: THREE.DirectionalLight;
+  private resizeObserver: ResizeObserver | null = null;
+
+  private dodgeCooldown = 0;
+  private dodgeTimer = 0;
+  private dodgeDirX = 0;
+  private dodgeDirZ = 0;
+
+  private groundHeightAt(x: number, y: number): number {
+    const tx = Math.max(0, Math.min(this.world.width - 1, Math.floor(x)));
+    const ty = Math.max(0, Math.min(this.world.height - 1, Math.floor(y)));
+    return heightAt(this.world, tx, ty) * HEIGHT_SCALE;
+  }
+
+  private cornerHeight(cx: number, cy: number): number {
+    let sum = 0;
+    let count = 0;
+    for (const [dx, dy] of [
+      [-1, -1],
+      [0, -1],
+      [-1, 0],
+      [0, 0],
+    ]) {
+      const tx = cx + dx;
+      const ty = cy + dy;
+      if (tx < 0 || ty < 0 || tx >= this.world.width || ty >= this.world.height) {
+        count += 1;
+        continue;
+      }
+      sum += heightAt(this.world, tx, ty);
+      count += 1;
+    }
+    return (count > 0 ? sum / count : 0) * HEIGHT_SCALE;
+  }
+
+  constructor(opts: {
+    canvas: HTMLCanvasElement;
+    world: World;
+    appearance: Appearance;
+    startX: number;
+    startY: number;
+    labelParent?: HTMLElement;
+  }) {
+    this.world = opts.world;
+    this.canvas = opts.canvas;
+    this.playerX = opts.startX;
+    this.playerY = opts.startY;
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: opts.canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = this.makeSkyTexture();
+    this.scene.fog = new THREE.Fog(0xbcd4e6, 38, 82);
+
+    this.camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 220);
+
+    // 光照
+    const hemi = new THREE.HemisphereLight(0xdfefff, 0x6a6a4a, 1.15);
+    this.scene.add(hemi);
+    this.sunLight = new THREE.DirectionalLight(0xfff2dc, 2.0);
+    this.sunLight.position.set(-18, 34, 16);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(1024, 1024);
+    const shadowCam = this.sunLight.shadow.camera as THREE.OrthographicCamera;
+    shadowCam.left = -24;
+    shadowCam.right = 24;
+    shadowCam.top = 24;
+    shadowCam.bottom = -24;
+    shadowCam.near = 1;
+    shadowCam.far = 90;
+    this.sunLight.shadow.bias = -0.0005;
+    this.scene.add(this.sunLight);
+    this.scene.add(this.sunLight.target);
+
+    // 地形、水面、植被
+    this.scene.add(this.buildTerrain());
+    this.buildWater();
+    this.scene.add(this.buildVegetation());
+
+    // 玩家
+    this.playerRig = createCharacterModel(opts.appearance, { sword: true });
+    this.playerRig.group.position.set(this.playerX, this.groundHeightAt(this.playerX, this.playerY), this.playerY);
+    this.scene.add(this.playerRig.group);
+
+    // 地标与 NPC、标签
+    this.labelLayer = document.createElement('div');
+    this.labelLayer.className = 'poi-label-layer';
+    (opts.labelParent ?? this.canvas.parentElement ?? document.body).appendChild(this.labelLayer);
+    this.buildPois();
+
+    // 事件
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    this.canvas.addEventListener('wheel', this.onWheel, { passive: false });
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(this.canvas);
+    this.resize();
+
+    this.updateCamera(0, true);
+    this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  private makeSkyTexture(): THREE.Texture {
+    const c = document.createElement('canvas');
+    c.width = 4;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      const grad = ctx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, '#6ea8dc');
+      grad.addColorStop(0.55, '#a9cbe6');
+      grad.addColorStop(1, '#e3ecf0');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 4, 256);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  private buildTerrain(): THREE.Group {
+    const group = new THREE.Group();
+    const terrainMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.95,
+      metalness: 0,
+      flatShading: true,
+    });
+    for (let cz = 0; cz < this.world.height; cz += CHUNK) {
+      for (let cx = 0; cx < this.world.width; cx += CHUNK) {
+        const w = Math.min(CHUNK, this.world.width - cx);
+        const h = Math.min(CHUNK, this.world.height - cz);
+        const positions = new Float32Array(w * h * 6 * 3);
+        const colors = new Float32Array(w * h * 6 * 3);
+        let p = 0;
+        let c = 0;
+        for (let dy = 0; dy < h; dy++) {
+          for (let dx = 0; dx < w; dx++) {
+            const tx = cx + dx;
+            const ty = cz + dy;
+            const biome = biomeAt(this.world, tx, ty);
+            const def = BIOME_DEFS[biome];
+            const base = new THREE.Color(def.color);
+            const alt = new THREE.Color(def.colorAlt);
+            const tone = hashTile(tx, ty, 3);
+            const col = base.clone().lerp(alt, tone);
+            const bright = 0.93 + hashTile(tx, ty, 5) * 0.14;
+            col.multiplyScalar(bright);
+
+            const h00 = this.cornerHeight(tx, ty);
+            const h10 = this.cornerHeight(tx + 1, ty);
+            const h01 = this.cornerHeight(tx, ty + 1);
+            const h11 = this.cornerHeight(tx + 1, ty + 1);
+
+            // 两个三角形：A(tx,ty) B(tx,ty+1) C(tx+1,ty) / C B D(tx+1,ty+1)
+            const verts: Array<[number, number, number]> = [
+              [tx, h00, ty],
+              [tx, h01, ty + 1],
+              [tx + 1, h10, ty],
+              [tx + 1, h10, ty],
+              [tx, h01, ty + 1],
+              [tx + 1, h11, ty + 1],
+            ];
+            for (const [vx, vy, vz] of verts) {
+              positions[p++] = vx;
+              positions[p++] = vy;
+              positions[p++] = vz;
+              colors[c++] = col.r;
+              colors[c++] = col.g;
+              colors[c++] = col.b;
+            }
+          }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, terrainMat);
+        mesh.receiveShadow = true;
+        group.add(mesh);
+      }
+    }
+    return group;
+  }
+
+  private buildWater(): void {
+    const geo = new THREE.PlaneGeometry(this.world.width, this.world.height);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x2e7fa8,
+      transparent: true,
+      opacity: 0.78,
+      roughness: 0.18,
+      metalness: 0.25,
+    });
+    const water = new THREE.Mesh(geo, mat);
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(this.world.width / 2, 0.06, this.world.height / 2);
+    water.receiveShadow = true;
+    this.scene.add(water);
+    this.waterMat = mat;
+  }
+
+  private buildVegetation(): THREE.Group {
+    const group = new THREE.Group();
+    const treeSpots: Array<{ x: number; y: number; z: number; scale: number; color: THREE.Color }> = [];
+    const rockSpots: Array<{ x: number; y: number; z: number; scale: number; color: THREE.Color }> = [];
+    const flowerSpots: Array<{ x: number; y: number; z: number; color: THREE.Color }> = [];
+
+    for (let ty = 0; ty < this.world.height; ty++) {
+      for (let tx = 0; tx < this.world.width; tx++) {
+        const biome = biomeAt(this.world, tx, ty);
+        const r1 = hashTile(tx, ty, 11);
+        const r2 = hashTile(tx, ty, 23);
+        const r3 = hashTile(tx, ty, 37);
+        const gx = tx + 0.15 + r2 * 0.7;
+        const gz = ty + 0.15 + r3 * 0.7;
+        const gy = heightAt(this.world, tx, ty) * HEIGHT_SCALE;
+        const treeColor = new THREE.Color(0x2f6a2f).lerp(new THREE.Color(0x6aa84a), r2);
+
+        if (biome === 'forest' && r1 < 0.24) {
+          treeSpots.push({ x: gx, y: gy, z: gz, scale: 0.75 + r3 * 0.55, color: treeColor });
+        } else if (biome === 'plains' && r1 < 0.035) {
+          treeSpots.push({ x: gx, y: gy, z: gz, scale: 0.7 + r3 * 0.4, color: treeColor });
+        } else if (biome === 'swamp' && r1 < 0.07) {
+          treeSpots.push({ x: gx, y: gy, z: gz, scale: 0.6 + r3 * 0.4, color: new THREE.Color(0x3f6a3a) });
+        } else if (biome === 'mountain' && r1 < 0.05) {
+          treeSpots.push({ x: gx, y: gy, z: gz, scale: 0.55 + r3 * 0.35, color: new THREE.Color(0x4a6a4a) });
+        } else if (biome === 'snow' && r1 < 0.06) {
+          treeSpots.push({ x: gx, y: gy, z: gz, scale: 0.6 + r3 * 0.4, color: new THREE.Color(0xdfeaf0) });
+        } else if (biome === 'mountain' && r1 < 0.2) {
+          rockSpots.push({ x: gx, y: gy, z: gz, scale: 0.6 + r2, color: new THREE.Color(0x8a8a84) });
+        } else if (biome === 'snow' && r1 < 0.16) {
+          rockSpots.push({ x: gx, y: gy, z: gz, scale: 0.5 + r2 * 0.8, color: new THREE.Color(0xc8d4dc) });
+        } else if (biome === 'desert' && r1 < 0.05) {
+          rockSpots.push({ x: gx, y: gy, z: gz, scale: 0.4 + r2 * 0.6, color: new THREE.Color(0xb89a6a) });
+        } else if (biome === 'plains' && r1 < 0.11) {
+          const palette = [0xf0d84a, 0xf09ab0, 0xf0f0f0, 0xd88ae0, 0xf0a84a];
+          flowerSpots.push({ x: gx, y: gy, z: gz, color: new THREE.Color(palette[Math.floor(r2 * palette.length) % palette.length]) });
+        } else if (biome === 'forest' && r1 < 0.2) {
+          flowerSpots.push({ x: gx, y: gy, z: gz, color: new THREE.Color(0xe0e0c0) });
+        }
+        if (biome === 'plains' && r1 > 0.995) {
+          rockSpots.push({ x: gx, y: gy, z: gz, scale: 0.4 + r2 * 0.4, color: new THREE.Color(0x9a9a94) });
+        }
+      }
+    }
+
+    // 树：树干 + 树冠（InstancedMesh）
+    if (treeSpots.length) {
+      const trunkGeo = new THREE.CylinderGeometry(0.09, 0.14, 0.7, 6);
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.95, flatShading: true });
+      const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeSpots.length);
+      const foliageGeo = new THREE.ConeGeometry(0.55, 1.3, 6);
+      const foliageMat = new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true });
+      const foliages = new THREE.InstancedMesh(foliageGeo, foliageMat, treeSpots.length);
+      trunks.castShadow = true;
+      foliages.castShadow = true;
+      const m = new THREE.Matrix4();
+      treeSpots.forEach((t, i) => {
+        m.makeScale(t.scale, t.scale, t.scale).setPosition(t.x, t.y + 0.35 * t.scale, t.z);
+        trunks.setMatrixAt(i, m);
+        m.makeScale(t.scale, t.scale, t.scale).setPosition(t.x, t.y + 1.15 * t.scale, t.z);
+        foliages.setMatrixAt(i, m);
+        foliages.setColorAt(i, t.color);
+      });
+      trunks.instanceMatrix.needsUpdate = true;
+      foliages.instanceMatrix.needsUpdate = true;
+      if (foliages.instanceColor) foliages.instanceColor.needsUpdate = true;
+      group.add(trunks, foliages);
+    }
+
+    // 岩石
+    if (rockSpots.length) {
+      const rockGeo = new THREE.DodecahedronGeometry(0.24, 0);
+      const rockMat = new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true });
+      const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockSpots.length);
+      rocks.castShadow = true;
+      rocks.receiveShadow = true;
+      const m = new THREE.Matrix4();
+      rockSpots.forEach((r, i) => {
+        m.makeScale(r.scale, r.scale * 0.8, r.scale).setPosition(r.x, r.y + 0.14 * r.scale, r.z);
+        rocks.setMatrixAt(i, m);
+        rocks.setColorAt(i, r.color);
+      });
+      rocks.instanceMatrix.needsUpdate = true;
+      if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true;
+      group.add(rocks);
+    }
+
+    // 花草
+    if (flowerSpots.length) {
+      const flowerGeo = new THREE.OctahedronGeometry(0.08, 0);
+      const flowerMat = new THREE.MeshStandardMaterial({ roughness: 0.8, flatShading: true });
+      const flowers = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerSpots.length);
+      const m = new THREE.Matrix4();
+      flowerSpots.forEach((f, i) => {
+        m.makeScale(1, 0.7, 1).setPosition(f.x, f.y + 0.12, f.z);
+        flowers.setMatrixAt(i, m);
+        flowers.setColorAt(i, f.color);
+      });
+      flowers.instanceMatrix.needsUpdate = true;
+      if (flowers.instanceColor) flowers.instanceColor.needsUpdate = true;
+      group.add(flowers);
+    }
+
+    return group;
+  }
+
+  private buildPois(): void {
+    for (const poi of this.world.pois) {
+      const gx = poi.x + 0.5;
+      const gz = poi.y + 0.5;
+      const gy = this.groundHeightAt(gx, gz);
+      const def = POI_DEFS[poi.kind];
+
+      // 地基
+      const plaza = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.15, 1.25, 0.08, 16),
+        new THREE.MeshStandardMaterial({ color: 0x9a9488, roughness: 0.95, flatShading: true }),
+      );
+      plaza.position.set(gx, gy + 0.04, gz);
+      plaza.receiveShadow = true;
+      this.scene.add(plaza);
+
+      const building = createBuilding(poi.kind, def.color);
+      building.position.set(gx, gy + 0.06, gz);
+      building.rotation.y = Math.floor(hashTile(poi.x, poi.y, 51) * 4) * (Math.PI / 2);
+      this.scene.add(building);
+
+      // 地标旁的 NPC
+      let npcRig: ModelRig | null = null;
+      let npcGroup: THREE.Group | null = null;
+      const seed = hashString(poi.id) || 1;
+      const rng = createRng(seed);
+      const npcApp = randomAppearance(rng.int(1, 0x7fffffff));
+      npcRig = createCharacterModel(npcApp, { sword: poisonKindUsesSword(poi.kind), aura: false });
+      npcRig.group.position.set(gx + 1.25, this.groundHeightAt(gx + 1.25, gz + 0.9), gz + 0.9);
+      npcRig.group.rotation.y = rng.range(Math.PI * 0.6, Math.PI * 1.4);
+      this.scene.add(npcRig.group);
+      npcGroup = npcRig.group;
+
+      // 标签
+      const label = document.createElement('div');
+      label.className = `poi-label poi-label-${poi.kind}`;
+      label.textContent = poi.name;
+      label.dataset.poiId = poi.id;
+      label.dataset.poiKind = poi.kind;
+      this.labelLayer.appendChild(label);
+
+      this.pois.push({ poi, building, npcRig, npcGroup, label });
+    }
+  }
+
+  private onKeyDown = (e: KeyboardEvent): void => {
+    const tag = (document.activeElement?.tagName ?? '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    this.keys.add(e.code);
+    if (e.code === 'KeyQ' && this.inputEnabled) this.rotateCamera(-1);
+    if (e.code === 'KeyR' && this.inputEnabled) this.rotateCamera(1);
+    if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'Space') && this.inputEnabled) {
+      this.tryDodge();
+    }
+  };
+
+  private onKeyUp = (e: KeyboardEvent): void => {
+    this.keys.delete(e.code);
+  };
+
+  private onWheel = (e: WheelEvent): void => {
+    if (!this.inputEnabled) return;
+    e.preventDefault();
+    this.distance = Math.max(CAMERA_MIN_DIST, Math.min(CAMERA_MAX_DIST, this.distance + e.deltaY * 0.02));
+  };
+
+  private rotateCamera(dir: number): void {
+    this.yaw += dir * (Math.PI / 4);
+  }
+
+  setInputEnabled(enabled: boolean): void {
+    this.inputEnabled = enabled;
+    if (!enabled) this.keys.clear();
+  }
+
+  isInputEnabled(): boolean {
+    return this.inputEnabled;
+  }
+
+  getCameraYaw(): number {
+    return this.yaw;
+  }
+
+  private tryDodge(): void {
+    if (this.dodgeCooldown > 0) return;
+    const input = this.readInput();
+    if (input.x !== 0 || input.z !== 0) {
+      const len = Math.hypot(input.x, input.z);
+      this.dodgeDirX = input.x / len;
+      this.dodgeDirZ = input.z / len;
+    } else {
+      this.dodgeDirX = Math.sin(this.facing);
+      this.dodgeDirZ = Math.cos(this.facing);
+    }
+    this.dodgeTimer = DODGE_DURATION;
+    this.dodgeCooldown = DODGE_COOLDOWN;
+  }
+
+  getDodgeCooldown(): number {
+    return Math.max(0, this.dodgeCooldown);
+  }
+
+  /** 手动触发一次闪避（HUD 技能按钮用）；返回是否成功触发 */
+  dodge(): boolean {
+    if (!this.inputEnabled || this.dodgeCooldown > 0) return false;
+    this.tryDodge();
+    return true;
+  }
+
+  private readInput(): { x: number; z: number } {
+    if (!this.inputEnabled) return { x: 0, z: 0 };
+    let forward = 0;
+    let strafe = 0;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) forward += 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) forward -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) strafe += 1;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) strafe -= 1;
+    if (forward === 0 && strafe === 0) return { x: 0, z: 0 };
+    const fx = -Math.sin(this.yaw);
+    const fz = -Math.cos(this.yaw);
+    const rx = Math.cos(this.yaw);
+    const rz = -Math.sin(this.yaw);
+    return { x: fx * forward + rx * strafe, z: fz * forward + rz * strafe };
+  }
+
+  private tryMove(dx: number, dz: number): { movedX: boolean; movedZ: boolean } {
+    const trySet = (x: number, y: number): boolean => {
+      if (x < 0.5 || y < 0.5 || x > this.world.width - 0.5 || y > this.world.height - 0.5) return false;
+      const tx = Math.floor(x);
+      const ty = Math.floor(y);
+      if (!isWalkable(this.world, tx, ty)) return false;
+      this.playerX = x;
+      this.playerY = y;
+      return true;
+    };
+    if (trySet(this.playerX + dx, this.playerY + dz)) return { movedX: true, movedZ: true };
+    if (dx !== 0 && trySet(this.playerX + dx, this.playerY)) return { movedX: true, movedZ: false };
+    if (dz !== 0 && trySet(this.playerX, this.playerY + dz)) return { movedX: false, movedZ: true };
+    return { movedX: false, movedZ: false };
+  }
+
+  private update(dt: number): void {
+    this.time += dt;
+    this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
+
+    let moved = false;
+    if (this.dodgeTimer > 0) {
+      this.dodgeTimer -= dt;
+      const step = (PLAYER_SPEED * 3.4) * dt;
+      this.tryMove(this.dodgeDirX * step, this.dodgeDirZ * step);
+      this.facing = Math.atan2(this.dodgeDirX, this.dodgeDirZ);
+      moved = true;
+    } else {
+      const input = this.readInput();
+      const len = Math.hypot(input.x, input.z);
+      if (len > 0) {
+        const tx = Math.floor(this.playerX);
+        const ty = Math.floor(this.playerY);
+        const biome = BIOME_DEFS[biomeAt(this.world, tx, ty)];
+        const speed = PLAYER_SPEED * (biome.speed || 1);
+        const step = speed * dt;
+        const res = this.tryMove((input.x / len) * step, (input.z / len) * step);
+        if (res.movedX || res.movedZ) {
+          this.facing = Math.atan2(input.x, input.z);
+          moved = true;
+        }
+      }
+    }
+    this.moving = moved;
+    this.playerVisible = true;
+
+    const groundY = this.groundHeightAt(this.playerX, this.playerY);
+    this.playerRig.group.position.set(this.playerX, groundY, this.playerY);
+    this.playerRig.group.rotation.y = this.facing;
+    this.playerRig.group.visible = this.playerVisible;
+    this.playerRig.animate(this.time, this.moving);
+
+    // NPC 动画
+    for (const p of this.pois) {
+      if (p.npcRig) p.npcRig.animate(this.time + (p.poi.x + p.poi.y), false);
+    }
+    // 其他角色/敌人动画
+    for (const a of this.actors) {
+      const gy = this.groundHeightAt(a.x, a.y);
+      a.rig.group.position.set(a.x, gy, a.y);
+      a.rig.group.rotation.y = a.facing;
+      a.rig.animate(this.time + a.x * 0.1, a.moving);
+    }
+
+    // 水面轻微波动
+    if (this.waterMat) {
+      this.waterMat.opacity = 0.74 + Math.sin(this.time * 0.8) * 0.04;
+    }
+
+    this.updateCamera(dt, false);
+    this.updateLabels();
+  }
+
+  private updateCamera(dt: number, snap: boolean): void {
+    const groundY = this.groundHeightAt(this.playerX, this.playerY);
+    const target = new THREE.Vector3(this.playerX, groundY + 1.2, this.playerY);
+    if (snap || !this.camInitialized) {
+      this.camTarget.copy(target);
+      this.camInitialized = true;
+    } else {
+      const k = Math.min(1, dt * 8);
+      this.camTarget.lerp(target, k);
+    }
+    const horiz = this.distance * Math.cos(CAMERA_PITCH);
+    const vert = this.distance * Math.sin(CAMERA_PITCH);
+    this.camera.position.set(
+      this.camTarget.x + Math.sin(this.yaw) * horiz,
+      this.camTarget.y + vert,
+      this.camTarget.z + Math.cos(this.yaw) * horiz,
+    );
+    this.camera.lookAt(this.camTarget);
+
+    // 太阳跟随玩家，保持阴影范围
+    this.sunLight.position.set(this.camTarget.x - 18, this.camTarget.y + 34, this.camTarget.z + 16);
+    this.sunLight.target.position.set(this.camTarget.x, this.camTarget.y, this.camTarget.z);
+    this.sunLight.target.updateMatrixWorld();
+  }
+
+  private tmpVec = new THREE.Vector3();
+
+  private updateLabels(): void {
+    const rect = this.canvas.getBoundingClientRect();
+    for (const p of this.pois) {
+      const dist = Math.hypot(p.poi.x - this.playerX, p.poi.y - this.playerY);
+      if (dist > 30) {
+        p.label.style.display = 'none';
+        continue;
+      }
+      const gy = this.groundHeightAt(p.poi.x + 0.5, p.poi.y + 0.5);
+      this.tmpVec.set(p.poi.x + 0.5, gy + 2.6, p.poi.y + 0.5);
+      this.tmpVec.project(this.camera);
+      if (this.tmpVec.z > 1 || this.tmpVec.z < -1) {
+        p.label.style.display = 'none';
+        continue;
+      }
+      const sx = (this.tmpVec.x * 0.5 + 0.5) * rect.width;
+      const sy = (-this.tmpVec.y * 0.5 + 0.5) * rect.height;
+      p.label.style.display = 'block';
+      p.label.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
+      p.label.style.opacity = dist < 26 ? '1' : String(Math.max(0.25, 1 - (dist - 26) / 6));
+    }
+  }
+
+  private loop = (): void => {
+    if (this.disposed) return;
+    const dt = Math.min(0.05, this.clock.getDelta());
+    this.update(dt);
+    this.renderer.render(this.scene, this.camera);
+    this.rafId = requestAnimationFrame(this.loop);
+  };
+
+  resize(): void {
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / Math.max(1, h);
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** 屏幕坐标（clientX/clientY）→ 地面坐标（瓦片坐标） */
+  screenToGround(clientX: number, clientY: number): { x: number; y: number } | null {
+    const rect = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(ndc, this.camera);
+    const groundY = this.groundHeightAt(this.playerX, this.playerY);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -groundY);
+    const hit = new THREE.Vector3();
+    const ok = raycaster.ray.intersectPlane(plane, hit);
+    if (!ok) return null;
+    return { x: hit.x, y: hit.z };
+  }
+
+  /** 世界坐标 → 屏幕坐标（用于浮动文字/血条） */
+  worldToScreen(x: number, y: number, z: number): { x: number; y: number; visible: boolean } {
+    const rect = this.canvas.getBoundingClientRect();
+    this.tmpVec.set(x, y, z);
+    this.tmpVec.project(this.camera);
+    return {
+      x: (this.tmpVec.x * 0.5 + 0.5) * rect.width,
+      y: (-this.tmpVec.y * 0.5 + 0.5) * rect.height,
+      visible: this.tmpVec.z < 1 && this.tmpVec.z > -1,
+    };
+  }
+
+  getGroundHeight(x: number, y: number): number {
+    return this.groundHeightAt(x, y);
+  }
+
+  /** 注册一个场景中的角色/敌人模型（战斗系统用） */
+  addActor(rig: ModelRig, x: number, y: number, facing = 0): ActorHandle {
+    const handle: ActorHandle = {
+      id: `actor_${++this.actorSeq}`,
+      rig,
+      x,
+      y,
+      facing,
+      moving: false,
+    };
+    this.scene.add(rig.group);
+    rig.group.position.set(x, this.groundHeightAt(x, y), y);
+    this.actors.push(handle);
+    return handle;
+  }
+
+  removeActor(handle: ActorHandle): void {
+    const idx = this.actors.indexOf(handle);
+    if (idx >= 0) this.actors.splice(idx, 1);
+    this.scene.remove(handle.rig.group);
+    handle.rig.dispose();
+  }
+
+  /** 查找附近可交互的地标（默认 1.6 格） */
+  nearestPoi(radius = 1.6): Poi | null {
+    let best: Poi | null = null;
+    let bestDist = Infinity;
+    for (const p of this.world.pois) {
+      const d = Math.hypot(p.x + 0.5 - this.playerX, p.y + 0.5 - this.playerY);
+      if (d <= radius && d < bestDist) {
+        best = p;
+        bestDist = d;
+      }
+    }
+    return best;
+  }
+
+  teleport(x: number, y: number): void {
+    this.playerX = x;
+    this.playerY = y;
+    this.updateCamera(0, true);
+  }
+
+  setPlayerVisible(visible: boolean): void {
+    this.playerVisible = visible;
+    this.playerRig.group.visible = visible;
+  }
+
+  getDebug(): RenderDebug {
+    const info = this.renderer.info;
+    return {
+      renderer: 'three',
+      camera: {
+        x: this.camera.position.x,
+        y: this.camera.position.y,
+        z: this.camera.position.z,
+        yaw: this.yaw,
+        distance: this.distance,
+      },
+      player: {
+        x: this.playerX,
+        y: this.playerY,
+        ground: this.groundHeightAt(this.playerX, this.playerY),
+      },
+      world: { width: this.world.width, height: this.world.height, pois: this.world.pois.length },
+      actors: this.actors.length,
+      triangles: info.render.triangles,
+    };
+  }
+
+  destroy(): void {
+    this.disposed = true;
+    cancelAnimationFrame(this.rafId);
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    this.canvas.removeEventListener('wheel', this.onWheel);
+    this.resizeObserver?.disconnect();
+    this.labelLayer.remove();
+    this.playerRig.dispose();
+    for (const a of this.actors) a.rig.dispose();
+    this.actors = [];
+    for (const p of this.pois) p.npcRig?.dispose();
+    this.renderer.dispose();
+  }
+}
+
+function poisonKindUsesSword(kind: Poi['kind']): boolean {
+  return kind === 'sect' || kind === 'town' || kind === 'ruin' || kind === 'secret';
+}
+
+export { hexColorToNumber };

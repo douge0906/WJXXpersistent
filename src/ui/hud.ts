@@ -1,0 +1,316 @@
+// 万劫问仙 · 游戏内 HUD（气血/灵力/修为、技能栏、见闻录、小地图、提示）
+import { ELEMENTS, REALMS, lifespanFor, realmName } from '../core/constants';
+import type { GameState } from '../core/types';
+import type { CombatState, SkillDef, SkillId } from '../core/combat';
+import { BIOME_DEFS, POI_DEFS, biomeAt, biomeName, type World } from '../world/world';
+import { button, createBar, el, setBar } from './dom';
+
+export interface HudHandlers {
+  onSkill(id: SkillId): void;
+  onBasic(): void;
+  onDodge(): void;
+  onOpenMap(): void;
+  onSettings(): void;
+  onLogs(): void;
+  onSave(): void;
+}
+
+export interface HudOptions {
+  root: HTMLElement;
+  world: World;
+  skills: SkillDef[];
+  handlers: HudHandlers;
+}
+
+export interface HudInfo {
+  location: string;
+  prompt: string | null;
+  combat: CombatState;
+  dodgeCooldown: number;
+}
+
+export interface Hud {
+  root: HTMLDivElement;
+  update(state: GameState, info: HudInfo): void;
+  setError(message: string | null): void;
+  destroy(): void;
+}
+
+function hexCss(n: number): string {
+  return `#${n.toString(16).padStart(6, '0')}`;
+}
+
+/** 小地图：地形 + 迷雾 + 地标 + 玩家位置 */
+export function drawMinimap(canvas: HTMLCanvasElement, world: World, state: GameState): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const W = canvas.width;
+  const H = canvas.height;
+  const cw = W / world.width;
+  const ch = H / world.height;
+  for (let y = 0; y < world.height; y++) {
+    for (let x = 0; x < world.width; x++) {
+      const b = biomeAt(world, x, y);
+      ctx.fillStyle = hexCss(BIOME_DEFS[b].color);
+      ctx.fillRect(x * cw, y * ch, cw + 0.5, ch + 0.5);
+    }
+  }
+  // 未探索区域覆以迷雾
+  ctx.fillStyle = 'rgba(6, 8, 14, 0.72)';
+  for (let y = 0; y < world.height; y++) {
+    for (let x = 0; x < world.width; x++) {
+      if (!world.explored[y * world.width + x]) ctx.fillRect(x * cw, y * ch, cw + 0.5, ch + 0.5);
+    }
+  }
+  // 地标
+  for (const poi of world.pois) {
+    const discovered = state.discoveredPoiIds.includes(poi.id);
+    const visited = state.visitedPoiIds.includes(poi.id);
+    ctx.beginPath();
+    ctx.arc((poi.x + 0.5) * cw, (poi.y + 0.5) * ch, discovered ? 3 : 2, 0, Math.PI * 2);
+    ctx.fillStyle = discovered ? hexCss(POI_DEFS[poi.kind].color) : 'rgba(220, 214, 200, 0.55)';
+    ctx.fill();
+    if (visited) {
+      ctx.strokeStyle = '#f5d27a';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+  // 玩家
+  const px = (state.position.x / world.width) * W;
+  const py = (state.position.y / world.height) * H;
+  ctx.beginPath();
+  ctx.arc(px, py, 4, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = '#1a1208';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+export function createHud(opts: HudOptions): Hud {
+  const { world, skills, handlers } = opts;
+
+  // ----- 左上：角色状态 -----
+  const nameEl = el('div', { className: 'hud-name', attrs: { id: 'hud-name' } });
+  const realmEl = el('div', { className: 'hud-realm', attrs: { id: 'hud-realm' } });
+  const hp = createBar('bar');
+  hp.fill.classList.add('bar-fill', 'bar-hp-fill');
+  hp.fill.id = 'hud-hp-fill';
+  const hpValue = el('span', { className: 'bar-value', attrs: { id: 'hud-hp-value' } });
+  const mp = createBar('bar');
+  mp.fill.classList.add('bar-fill', 'bar-mp-fill');
+  mp.fill.id = 'hud-mp-fill';
+  const mpValue = el('span', { className: 'bar-value', attrs: { id: 'hud-mp-value' } });
+  const cult = createBar('bar');
+  cult.fill.classList.add('bar-fill', 'bar-cult-fill');
+  cult.fill.id = 'hud-cult-fill';
+  const cultValue = el('span', { className: 'bar-value', attrs: { id: 'hud-cult-value' } });
+  const stonesEl = el('span', { attrs: { id: 'hud-stones' } });
+  const karmaEl = el('span', { attrs: { id: 'hud-karma' } });
+
+  const topLeft = el('div', { className: 'hud-top-left' }, [
+    nameEl,
+    realmEl,
+    el('div', { className: 'bar-row' }, [el('span', { className: 'bar-label', text: '气血' }), hp.root, hpValue]),
+    el('div', { className: 'bar-row' }, [el('span', { className: 'bar-label', text: '灵力' }), mp.root, mpValue]),
+    el('div', { className: 'bar-row' }, [el('span', { className: 'bar-label', text: '修为' }), cult.root, cultValue]),
+    el('div', { className: 'hud-stones' }, [stonesEl, karmaEl]),
+  ]);
+
+  // ----- 顶部：位置与通用提示 -----
+  const locationEl = el('div', { className: 'hud-hint', attrs: { id: 'hud-location', text: '……' } });
+  const errorBanner = el('div', { className: 'error-box hud-error-banner', attrs: { id: 'ai-error-banner' } });
+  errorBanner.style.display = 'none';
+
+  // ----- 右上：功能按钮 -----
+  const topRight = el('div', { className: 'hud-top-right' }, [
+    button('世界地图', 'btn btn-small', () => handlers.onOpenMap(), { id: 'btn-world-map' }),
+    button('天机设置', 'btn btn-small', () => handlers.onSettings(), { id: 'btn-settings' }),
+    button('AI 日志', 'btn btn-small', () => handlers.onLogs(), { id: 'btn-logs' }),
+    button('存档', 'btn btn-small btn-ghost', () => handlers.onSave(), { id: 'btn-save' }),
+  ]);
+
+  // ----- 交互提示 / 战斗横幅 -----
+  const interactEl = el('div', { className: 'hud-interact', attrs: { id: 'interact-prompt' } });
+  interactEl.style.display = 'none';
+  const combatBanner = el('div', { className: 'combat-banner', attrs: { id: 'combat-banner' } });
+  combatBanner.style.display = 'none';
+
+  // ----- 技能栏 -----
+  const skillButtons = new Map<string, { btn: HTMLButtonElement; cd: HTMLDivElement }>();
+  function makeSlot(
+    id: string,
+    keyLabel: string,
+    name: string,
+    sub: string,
+    cls: string,
+    onClick: () => void,
+  ): HTMLButtonElement {
+    const cd = el('div', { className: 'skill-cd' });
+    cd.style.display = 'none';
+    const btn = el('button', { className: `skill-slot ${cls}`, attrs: { id, type: 'button', title: sub } }, [
+      el('span', { className: 'skill-key', text: keyLabel }),
+      el('span', { className: 'skill-name', text: name }),
+      el('span', { className: 'skill-mp', text: sub }),
+      cd,
+    ]);
+    btn.addEventListener('click', onClick);
+    skillButtons.set(id, { btn, cd });
+    return btn;
+  }
+
+  const skillBar = el('div', { className: 'skill-bar' }, [
+    makeSlot('skill-basic', '左键', '普攻', '近身点击', 'skill-basic', () => handlers.onBasic()),
+    ...skills.map((s) =>
+      makeSlot(`skill-${s.id}`, s.key, s.name, s.mpCost > 0 ? `灵力 ${s.mpCost}` : '无耗', `skill-${s.id}`, () =>
+        handlers.onSkill(s.id),
+      ),
+    ),
+    makeSlot('skill-dodge', '空格', '闪避', 'Shift/空格', 'skill-dodge', () => handlers.onDodge()),
+  ]);
+
+  // ----- 见闻录 -----
+  const journalLines = el('div', { attrs: { id: 'hud-journal-lines' } });
+  const journal = el('div', { className: 'hud-journal', attrs: { id: 'hud-journal' } }, [
+    el('div', { className: 'hud-journal-title', text: '见闻录' }),
+    journalLines,
+  ]);
+
+  // ----- 小地图 -----
+  const minimapCanvas = el('canvas', {
+    className: 'minimap-canvas',
+    attrs: { id: 'minimap', width: 170, height: 170 },
+  });
+  const minimapCaption = el('div', { className: 'minimap-caption', attrs: { id: 'minimap-caption' } });
+  const minimapWrap = el('div', { className: 'minimap-wrap' }, [minimapCanvas, minimapCaption]);
+
+  const root = el('div', { className: 'hud', attrs: { id: 'hud' } }, [
+    topLeft,
+    topRight,
+    locationEl,
+    errorBanner,
+    combatBanner,
+    interactEl,
+    skillBar,
+    journal,
+    minimapWrap,
+  ]);
+  opts.root.appendChild(root);
+
+  let lastMinimapAt = 0;
+  let lastJournalSignature = '';
+
+  function update(state: GameState, info: HudInfo): void {
+    const c = state.character;
+    nameEl.textContent = c.name;
+    realmEl.textContent = `${realmName(c.realmIndex)} · ${c.age} 岁 · 寿元 ${lifespanFor(c.realmIndex)} · ${ELEMENTS[c.element].name}行 · ${c.spiritRoot}`;
+    setBar(hp.fill, c.hp, c.maxHp);
+    hpValue.textContent = `${c.hp}/${c.maxHp}`;
+    setBar(mp.fill, c.mp, c.maxMp);
+    mpValue.textContent = `${c.mp}/${c.maxMp}`;
+    const need = REALMS[Math.min(c.realmIndex, REALMS.length - 1)].cultivationNeeded;
+    setBar(cult.fill, c.cultivation, need);
+    cultValue.textContent = `${c.cultivation}/${need}`;
+    stonesEl.textContent = `灵石 ${c.spiritStones}`;
+    karmaEl.textContent = `因果 ${c.karma}`;
+
+    locationEl.textContent = info.location;
+
+    // 见闻录（最近 4 条）
+    const recent = state.journal.slice(-4).reverse();
+    const sig = recent.map((j) => j.id).join(',');
+    if (sig !== lastJournalSignature) {
+      lastJournalSignature = sig;
+      while (journalLines.firstChild) journalLines.removeChild(journalLines.firstChild);
+      if (recent.length === 0) {
+        journalLines.appendChild(el('div', { className: 'hud-journal-line', text: '初入此界，尚无见闻。' }));
+      } else {
+        for (const j of recent) {
+          journalLines.appendChild(el('div', { className: 'hud-journal-line', text: `· ${j.title}：${j.text}` }));
+        }
+      }
+    }
+
+    // 技能冷却
+    const combat = info.combat;
+    const spellIds: SkillId[] = ['spell', 'sword', 'talisman', 'heal'];
+    for (const id of spellIds) {
+      const slot = skillButtons.get(`skill-${id}`);
+      if (!slot) continue;
+      const cd = combat.cooldowns[id];
+      if (cd > 0.05) {
+        slot.cd.style.display = '';
+        slot.cd.textContent = cd.toFixed(1);
+      } else {
+        slot.cd.style.display = 'none';
+      }
+      const def = skills.find((s) => s.id === id);
+      slot.btn.classList.toggle('empty', !!def && c.mp < def.mpCost && cd <= 0.05);
+    }
+    const basicSlot = skillButtons.get('skill-basic');
+    if (basicSlot) {
+      if (combat.basicCooldown > 0.05) {
+        basicSlot.cd.style.display = '';
+        basicSlot.cd.textContent = '';
+      } else {
+        basicSlot.cd.style.display = 'none';
+      }
+    }
+    const dodgeSlot = skillButtons.get('skill-dodge');
+    if (dodgeSlot) {
+      if (info.dodgeCooldown > 0.05) {
+        dodgeSlot.cd.style.display = '';
+        dodgeSlot.cd.textContent = info.dodgeCooldown.toFixed(1);
+      } else {
+        dodgeSlot.cd.style.display = 'none';
+      }
+    }
+
+    // 交互提示
+    if (info.prompt) {
+      interactEl.style.display = '';
+      interactEl.textContent = info.prompt;
+    } else {
+      interactEl.style.display = 'none';
+    }
+
+    // 战斗横幅
+    if (combat.active) {
+      const alive = combat.enemies.filter((e) => e.alive);
+      combatBanner.style.display = '';
+      combatBanner.textContent = `⚔ 战斗中 · 余敌 ${alive.length}（${alive.map((e) => e.name).join('、')}）· 已击倒 ${combat.enemiesDefeated}`;
+    } else {
+      combatBanner.style.display = 'none';
+    }
+
+    // 小地图（约 2.5 次/秒）
+    const now = performance.now();
+    if (now - lastMinimapAt > 400) {
+      lastMinimapAt = now;
+      drawMinimap(minimapCanvas, world, state);
+      const bx = Math.max(0, Math.min(world.width - 1, Math.floor(state.position.x)));
+      const by = Math.max(0, Math.min(world.height - 1, Math.floor(state.position.y)));
+      minimapCaption.textContent = `${biomeName(biomeAt(world, bx, by))} · (${bx}, ${by})`;
+    }
+  }
+
+  function setError(message: string | null): void {
+    if (!message) {
+      errorBanner.style.display = 'none';
+      errorBanner.textContent = '';
+      return;
+    }
+    errorBanner.style.display = '';
+    errorBanner.textContent = message;
+  }
+
+  return {
+    root,
+    update,
+    setError,
+    destroy: () => {
+      root.remove();
+    },
+  };
+}

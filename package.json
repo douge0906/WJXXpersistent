@@ -1,9 +1,9 @@
 {
   "name": "wanjie-wenxian",
-  "version": "0.26.0",
+  "version": "0.28.0",
   "private": true,
   "type": "module",
-  "description": "万劫问仙 - 像素风文字修仙模拟游戏",
+  "description": "万劫问仙 - 半立体 3D 开放世界 AI 实时生成修仙沙盒",
   "scripts": {
     "dev": "node scripts/vite-run.mjs",
     "build": "tsc --noEmit && node scripts/vite-run.mjs build",
@@ -11,22 +11,15 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "simulate": "node scripts/run-simulate.mjs",
-    "e2e": "node scripts/e2e_smoke.mjs",
-    "e2e:social": "node scripts/e2e_social.mjs",
-    "e2e:combat": "node scripts/e2e_combat.mjs",
-    "e2e:sect": "node scripts/e2e_sect.mjs",
-    "e2e:reincarnation": "node scripts/e2e_reincarnation.mjs",
-    "e2e:polish": "node scripts/e2e_polish.mjs",
-    "e2e:replay": "node scripts/e2e_replay.mjs",
-    "e2e:world": "node scripts/e2e_world.mjs",
-    "e2e:all": "node scripts/e2e_all.mjs"
+    "ai:smoke": "node scripts/ai-smoke.mjs",
+    "e2e": "node scripts/e2e_p28.mjs"
   },
   "dependencies": {
     "@fontsource/fusion-pixel-12px-proportional-sc": "^6.0.0",
-    "phaser": "3.90.0"
+    "three": "^0.188.0"
   },
   "devDependencies": {
+    "@types/three": "^0.188.0",
     "playwright": "1.66.1",
     "typescript": "5.9.3",
     "vite": "7.3.8",

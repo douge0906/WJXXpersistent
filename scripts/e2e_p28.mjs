@@ -1,0 +1,430 @@
+// E2E P28：标题 → 捏脸创角 → 半立体 3D 世界 → AI 遭遇/结果 → 地图/设置/日志 → 地标对话 → 即时战斗 → 无兜底错误弹窗
+// 用 Playwright 拦截 /chat/completions 返回确定性 mock，验证真实页面与 UI 流程（不依赖外网）。
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const PORT = 5199;
+const root = resolve(import.meta.dirname, '..');
+const outDir = resolve(root, 'docs', 'screenshots');
+mkdirSync(outDir, { recursive: true });
+
+function startServer() {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(
+      process.execPath,
+      [resolve(root, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(PORT), '--strictPort'],
+      {
+        cwd: root,
+        env: { ...process.env, TMP: resolve(root, '.tmp'), TEMP: resolve(root, '.tmp') },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
+    let out = '';
+    const check = () => {
+      if (out.includes('http://localhost:' + PORT) || out.includes(`http://127.0.0.1:${PORT}`)) resolvePromise(child);
+    };
+    child.stdout.on('data', (d) => {
+      out += d.toString();
+      check();
+    });
+    child.stderr.on('data', (d) => {
+      out += d.toString();
+      check();
+    });
+    child.on('error', reject);
+    setTimeout(() => reject(new Error('server start timeout: ' + out)), 30000);
+  });
+}
+
+// ---------- 确定性 AI mock ----------
+const mockState = { calls: 0, byKind: {}, failNext: 0 };
+// 第 9 步故意让 mock 返回 500，以验证「无兜底」错误弹窗；这段时间的 500 日志不计入页面错误
+const failWindow = { on: false };
+
+function mockReply(userText) {
+  if (userText.includes('请为此刻生成一次环境遭遇或奇遇')) {
+    return {
+      kind: 'encounter',
+      data: {
+        title: '松间异响',
+        text: '山道松影摇动，一截残破的符纸被风卷到你脚边，纸上朱砂隐隐发亮。',
+        choices: [
+          { id: 'a', label: '拾起符纸', hint: '或许有前人遗泽' },
+          { id: 'b', label: '循声而去', hint: '探查异响来源' },
+        ],
+      },
+    };
+  }
+  if (userText.includes('请描写玩家作出该选择后的结果')) {
+    return {
+      kind: 'outcome',
+      data: {
+        outcome: '你拾起符纸，一缕灵气顺着手心涌入经脉，残符上的字迹渐渐清晰。',
+        effects: [
+          { type: 'cultivation', amount: 12, note: '残符余韵' },
+          { type: 'spiritStones', amount: 5, note: '符纸夹着的碎银' },
+        ],
+        memory: '在松间拾得一枚残破符纸。',
+      },
+    };
+  }
+  if (userText.includes('第一次来到')) {
+    return {
+      kind: 'poi',
+      data: {
+        title: '青石小村',
+        description: '青石小村炊烟袅袅，几间茅屋围着古井，村口老槐树下有人摆摊。',
+        rumor: '听闻村东头有修士夜观星象。',
+      },
+    };
+  }
+  if (userText.includes('请生成一位此刻出现在此处的仙侠人物')) {
+    return {
+      kind: 'npc',
+      data: {
+        name: '苏青禾',
+        title: '村中采药女',
+        personality: '温和细心，对灵气变化很敏感。',
+        greeting: '道友面生，可是从远处来的？',
+      },
+    };
+  }
+  if (userText.includes('的口吻回应')) {
+    return {
+      kind: 'dialogue',
+      data: {
+        reply: '你身上有残符的气息，往东三里有一座废弃石亭，夜里常有异光。',
+        memory: '苏青禾指点你往东三里。',
+      },
+    };
+  }
+  if (userText.includes('这场遭遇的开端')) {
+    return {
+      kind: 'combat',
+      data: { title: '林中遇妖', text: '林叶忽地一静，一头苍狼自灌木后缓缓踱出，眼中泛起幽光。' },
+    };
+  }
+  return { kind: 'other', data: { ok: true, text: '（mock）' } };
+}
+
+async function installAiMock(page) {
+  await page.route('**/chat/completions', async (route) => {
+    const req = route.request();
+    let body = {};
+    try {
+      body = JSON.parse(req.postData() || '{}');
+    } catch {
+      body = {};
+    }
+    const userText = (body.messages || []).map((m) => String(m.content ?? '')).join('\n');
+    mockState.calls += 1;
+    if (mockState.failNext > 0) {
+      mockState.failNext -= 1;
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: { message: 'e2e mock failure' } }),
+      });
+      return;
+    }
+    const reply = mockReply(userText);
+    mockState.byKind[reply.kind] = (mockState.byKind[reply.kind] || 0) + 1;
+    await new Promise((r) => setTimeout(r, 60));
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: 'chatcmpl-e2e',
+        object: 'chat.completion',
+        model: body.model || 'mock-model',
+        choices: [{ index: 0, message: { role: 'assistant', content: JSON.stringify(reply.data) }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
+      }),
+    });
+  });
+}
+
+// ---------- 等待工具 ----------
+async function waitFor(page, selector, timeout = 15000, label = selector) {
+  try {
+    await page.waitForSelector(selector, { timeout, state: 'visible' });
+    return page.locator(selector).first();
+  } catch (err) {
+    throw new Error(`等待元素超时：${label}（${selector}）\n${err.message}`);
+  }
+}
+
+async function waitModalGone(page, timeout = 10000) {
+  await page.waitForFunction(() => !document.querySelector('.modal-layer .modal:not(#ai-loading-modal)') || !document.querySelector('#ai-loading-modal'), null, { timeout });
+}
+
+function assert(cond, msg) {
+  if (!cond) throw new Error('断言失败：' + msg);
+}
+
+const server = await startServer();
+const errors = [];
+let browser;
+try {
+  const launchArgs = [
+    '--use-gl=angle',
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--ignore-gpu-blocklist',
+    '--enable-webgl',
+  ];
+  let launchError = null;
+  for (const opts of [{ headless: true, args: launchArgs }, { headless: true, channel: 'chrome', args: launchArgs }]) {
+    try {
+      browser = await chromium.launch(opts);
+      break;
+    } catch (e) {
+      launchError = e;
+    }
+  }
+  if (!browser) throw launchError ?? new Error('无法启动浏览器');
+
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  page.on('pageerror', (e) => {
+    if (!failWindow.on) errors.push('pageerror: ' + e.message + '\n' + (e.stack || ''));
+  });
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !m.text().includes('favicon') && !failWindow.on) errors.push('console: ' + m.text());
+  });
+  page.on('response', (r) => {
+    if (r.status() >= 400 && !failWindow.on) errors.push('http ' + r.status() + ': ' + r.url());
+  });
+
+  await installAiMock(page);
+  await page.addInitScript(() => {
+    try {
+      localStorage.clear();
+      localStorage.setItem(
+        'wjxx.ai.config.v3',
+        JSON.stringify({
+          provider: 'opencode',
+          baseUrl: 'https://opencode.ai/zen/go/v1',
+          model: 'deepseek-v4.1-flash',
+          apiKey: 'e2e-test-key',
+          temperature: 0.8,
+          maxTokens: 900,
+          timeoutMs: 45000,
+          concurrency: 2,
+        }),
+      );
+    } catch {
+      /* ignore */
+    }
+  });
+
+  // 1. 标题页
+  await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'networkidle' });
+  await waitFor(page, '#btn-new-game', 20000, '标题页「踏入仙途」');
+  const titleText = await page.locator('.screen').first().innerText();
+  assert(titleText.includes('万劫问仙'), '标题页应显示游戏名');
+  assert(titleText.includes('P28'), '标题页应显示 P28 构建标记');
+  const contDisabled = await page.locator('#btn-continue').isDisabled();
+  assert(contDisabled, '无存档时「继续前尘」应为禁用');
+  await page.screenshot({ path: resolve(outDir, '28_title.png') });
+  console.log('✓ 标题页渲染');
+
+  // 2. 捏脸创角
+  await page.click('#btn-new-game');
+  await waitFor(page, '#btn-confirm-create', 10000, '创角界面');
+  assert((await page.locator('#input-name').count()) === 1, '创角界面应有姓名输入框');
+  await page.fill('#input-name', '测试道友');
+  await page.locator('#slider-height').fill('1.12');
+  await page.locator('#slider-build').fill('1.15');
+  await page.locator('#chips-face [data-value="sharp"]').click();
+  await page.locator('#chips-hair [data-value="long"]').click();
+  await page.locator('#chips-element [data-value="fire"]').click();
+  await page.waitForTimeout(300);
+  const previewBox = await page.locator('.preview-canvas').boundingBox();
+  assert(previewBox && previewBox.width > 100 && previewBox.height > 100, '捏脸预览画布应有有效尺寸');
+  await page.screenshot({ path: resolve(outDir, '28_create.png') });
+  await page.click('#btn-confirm-create');
+  const draftCheck = await page.evaluate(() => {
+    const st = window.__wjxxDebug?.getState();
+    return st ? { name: st.character.name, appearance: st.character.appearance, element: st.character.element } : null;
+  });
+  assert(draftCheck && draftCheck.name === '测试道友', '创角后角色名应为「测试道友」');
+  assert(Math.abs(draftCheck.appearance.height - 1.12) < 0.001, `身高应为 1.12，实际 ${draftCheck.appearance?.height}`);
+  assert(draftCheck.appearance.faceShape === 'sharp', '脸型应为 sharp');
+  assert(draftCheck.appearance.hairStyle === 'long', '发型应为 long');
+  assert(draftCheck.element === 'fire', '五行应为 fire');
+  console.log('✓ 捏脸创角（身高/体型/脸型/发型/五行）');
+
+  // 3. 世界场景（Three.js 2.5D）
+  await waitFor(page, 'canvas#world-canvas', 15000, '世界画布');
+  await page.waitForTimeout(1800);
+  const render0 = await page.evaluate(() => window.__wjxxDebug?.getRender());
+  assert(render0 && render0.renderer === 'three', '渲染器应为 Three.js');
+  assert(render0.world && render0.world.width === 80 && render0.world.height === 80, '世界尺寸应为 80x80');
+  assert(render0.world.pois > 20, `地标数量应 > 20，实际 ${render0.world?.pois}`);
+  assert(render0.triangles > 1000, `渲染三角形数应 > 1000，实际 ${render0.triangles}`);
+  assert(render0.player && typeof render0.player.ground === 'number', '应返回玩家地面高度');
+  await page.screenshot({ path: resolve(outDir, '28_world.png') });
+  console.log(`✓ Three.js 半立体世界渲染（pois=${render0.world.pois}, triangles=${render0.triangles}）`);
+
+  // 4. 开局自动遭遇（AI 生成）→ 选择 → 结果
+  await waitFor(page, '#encounter-modal', 15000, '开局遭遇弹窗');
+  const encTitle = await page.locator('#encounter-title').innerText();
+  const encText = await page.locator('#encounter-text').innerText();
+  assert(encTitle.includes('松间异响'), '遭遇标题应来自 AI 响应');
+  assert(encText.includes('符纸'), '遭遇正文应来自 AI 响应');
+  assert((await page.locator('.choice-btn').count()) === 2, '应有 2 个选项');
+  await page.screenshot({ path: resolve(outDir, '28_encounter.png') });
+  const beforeCult = await page.evaluate(() => window.__wjxxDebug.getState().character.cultivation);
+  const beforeStones = await page.evaluate(() => window.__wjxxDebug.getState().character.spiritStones);
+  await page.click('#choice-a');
+  await waitFor(page, '#outcome-modal', 15000, '结果弹窗');
+  const outcomeText = await page.locator('#outcome-text').innerText();
+  const effectsText = await page.locator('#outcome-effects').innerText();
+  assert(outcomeText.includes('残符'), '结果文本应来自 AI 响应');
+  assert(effectsText.includes('修为 +12'), `效果应包含修为 +12，实际：${effectsText}`);
+  assert(effectsText.includes('灵石 +5'), `效果应包含灵石 +5，实际：${effectsText}`);
+  await page.screenshot({ path: resolve(outDir, '28_outcome.png') });
+  await page.click('#btn-outcome-close');
+  const afterEnc = await page.evaluate(() => window.__wjxxDebug.getState());
+  assert(afterEnc.character.cultivation === beforeCult + 12, `修为应 +12（${beforeCult} → ${afterEnc.character.cultivation}）`);
+  assert(afterEnc.character.spiritStones === beforeStones + 5, '灵石应 +5');
+  assert(afterEnc.memories.some((m) => m.text.includes('松间拾得一枚残破符纸')), '应写入记忆');
+  console.log('✓ AI 遭遇 → 选择 → 结果与数值结算');
+
+  // 5. 地图 / 设置 / AI 日志
+  await page.click('#btn-world-map');
+  await waitFor(page, '#map-modal', 8000, '世界地图弹窗');
+  assert((await page.locator('#map-canvas').boundingBox()).width > 100, '地图画布应有尺寸');
+  await page.screenshot({ path: resolve(outDir, '28_map.png') });
+  await page.click('#btn-map-close');
+  await page.waitForSelector('#map-modal', { state: 'detached', timeout: 5000 });
+
+  await page.click('#btn-settings');
+  await waitFor(page, '#settings-modal', 8000, '天机设置弹窗');
+  assert((await page.locator('#input-ai-model').inputValue()) === 'deepseek-v4.1-flash', '设置中模型应为 deepseek-v4.1-flash');
+  assert((await page.locator('#input-ai-baseurl').inputValue()).includes('opencode.ai'), '设置中接口地址应可配置');
+  await page.screenshot({ path: resolve(outDir, '28_settings.png') });
+  await page.click('#btn-settings-close');
+  await page.waitForSelector('#settings-modal', { state: 'detached', timeout: 5000 });
+
+  await page.click('#btn-logs');
+  await waitFor(page, '#ai-log-modal', 8000, 'AI 日志弹窗');
+  const logText = await page.locator('#ai-log-box').innerText();
+  assert(logText.includes('松间异响') || logText.includes('encounter'), `AI 日志应记录调用（实际：${logText.slice(0, 200)}）`);
+  await page.screenshot({ path: resolve(outDir, '28_logs.png') });
+  await page.click('#btn-log-close');
+  await page.waitForSelector('#ai-log-modal', { state: 'detached', timeout: 5000 });
+  console.log('✓ 世界地图、天机设置与 AI 日志');
+
+  // 6. WASD 移动 + 闪避
+  const posBefore = await page.evaluate(() => window.__wjxxDebug.getRender().player);
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(600);
+  await page.keyboard.up('KeyW');
+  await page.waitForTimeout(150);
+  const posAfter = await page.evaluate(() => window.__wjxxDebug.getRender().player);
+  const moved = Math.hypot(posAfter.x - posBefore.x, posAfter.y - posBefore.y);
+  assert(moved > 0.3, `按 W 应移动，位移 ${moved.toFixed(2)}`);
+  await page.keyboard.down('Shift');
+  await page.waitForTimeout(120);
+  await page.keyboard.up('Shift');
+  console.log(`✓ WASD 即时移动（位移 ${moved.toFixed(2)} 格）`);
+
+  // 7. 地标介绍 → NPC → 实时对话
+  const pois = await page.evaluate(() => window.__wjxxDebug.getWorldPois());
+  const village = pois.find((p) => p.kind === 'village') || pois.find((p) => p.kind === 'town') || pois[0];
+  assert(village, '世界应存在可交互地标');
+  await page.evaluate((id) => window.__wjxxDebug.forcePoi(id), village.id);
+  await waitFor(page, '#poi-modal', 15000, '地标介绍弹窗');
+  const poiTitle = await page.locator('#poi-modal .modal-title').innerText();
+  assert(poiTitle.includes('青石小村'), `地标标题应来自 AI（实际：${poiTitle}）`);
+  await page.screenshot({ path: resolve(outDir, '28_poi.png') });
+  await page.click('#btn-poi-talk');
+  await waitFor(page, '#dialogue-modal', 15000, '对话弹窗');
+  assert((await page.locator('.dialogue-line.npc').count()) >= 1, '对话应有 NPC 开场白');
+  await page.fill('#dialogue-input', '听说附近有异宝？');
+  await page.click('#btn-dialogue-send');
+  await page.waitForFunction(() => document.querySelectorAll('.dialogue-line.npc').length >= 2, null, { timeout: 15000 });
+  const npcLines = await page.locator('.dialogue-line.npc').allInnerTexts();
+  assert(npcLines[npcLines.length - 1].includes('往东三里'), `NPC 回复应来自 AI（实际：${npcLines[npcLines.length - 1]}）`);
+  await page.screenshot({ path: resolve(outDir, '28_dialogue.png') });
+  await page.click('#btn-dialogue-close');
+  await page.waitForSelector('#dialogue-modal', { state: 'detached', timeout: 5000 });
+  console.log('✓ 地标介绍、NPC 生成与实时对话');
+
+  // 8. 即时战斗：敌对地标 → AI 开场 → 迎战 → 技能击杀 → AI 结算
+  const hostile = pois.find((p) => ['ruin', 'secret', 'vein', 'den'].includes(p.kind));
+  assert(hostile, '世界应存在敌对地标');
+  await page.evaluate((id) => window.__wjxxDebug.forcePoi(id), hostile.id);
+  await waitFor(page, '#combat-intro-modal', 15000, '战斗开场弹窗');
+  const combatIntro = await page.locator('#combat-intro-modal').innerText();
+  assert(combatIntro.includes('林中遇妖'), '战斗开场标题应来自 AI');
+  assert(combatIntro.includes('苍狼'), '战斗开场应来自 AI 描写');
+  await page.screenshot({ path: resolve(outDir, '28_combat_intro.png') });
+  await page.click('#btn-combat-start');
+  await page.waitForFunction(() => window.__wjxxDebug?.getCombat()?.active === true, null, { timeout: 8000 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: resolve(outDir, '28_combat.png') });
+  let defeated = false;
+  for (let i = 0; i < 80 && !defeated; i++) {
+    await page.keyboard.press('KeyJ');
+    if (i % 3 === 0) await page.keyboard.press('Digit1');
+    if (i % 4 === 0) await page.keyboard.press('Digit2');
+    await page.waitForTimeout(260);
+    defeated = await page.evaluate(() => {
+      if (document.querySelector('#outcome-modal')) return true;
+      const c = window.__wjxxDebug?.getCombat();
+      return !!c && c.enemies.length > 0 && c.enemies.every((e) => !e.alive);
+    });
+  }
+  assert(defeated, '应在 80 次攻击内击败苍狼');
+  await waitFor(page, '#outcome-modal', 15000, '战斗结果弹窗');
+  const fightOutcome = await page.locator('#outcome-modal').innerText();
+  assert(fightOutcome.includes('战斗胜利'), '应显示战斗胜利');
+  await page.screenshot({ path: resolve(outDir, '28_combat_result.png') });
+  await page.click('#btn-outcome-close');
+  const afterFight = await page.evaluate(() => window.__wjxxDebug.getState());
+  assert(afterFight.character.hp >= 1, '战斗后气血应 >= 1');
+  console.log(`✓ 即时战斗：击杀苍狼、AI 结算（hp=${afterFight.character.hp}/${afterFight.character.maxHp}）`);
+
+  // 9. 无兜底：AI 请求失败时应弹出错误提示而非预写剧情
+  failWindow.on = true;
+  mockState.failNext = 3;
+  await page.evaluate(() => {
+    void window.__wjxxDebug.forceEncounter('测试无兜底');
+  });
+  await waitFor(page, '#ai-error-modal', 15000, 'AI 错误弹窗');
+  const errText = await page.locator('#ai-error-modal').innerText();
+  assert(errText.includes('不设预写剧情兜底'), '错误弹窗应说明不设预写剧情兜底');
+  await page.screenshot({ path: resolve(outDir, '28_error_nofallback.png') });
+  await page.click('#btn-ai-close');
+  await page.waitForSelector('#ai-error-modal', { state: 'detached', timeout: 5000 });
+  failWindow.on = false;
+  console.log('✓ AI 失败时无兜底：弹出错误提示并可重试');
+
+  // 10. 存档与续玩
+  await page.click('#btn-save');
+  await page.waitForTimeout(200);
+  const saved = await page.evaluate(() => {
+    const raw = localStorage.getItem('wjxx.save.v3');
+    return raw ? JSON.parse(raw) : null;
+  });
+  assert(saved && saved.character.name === '测试道友', '点击存档应写入 localStorage');
+  assert(mockState.byKind.encounter >= 1 && mockState.byKind.outcome >= 2, '应发生多类 AI 调用');
+  assert(mockState.byKind.poi >= 1 && mockState.byKind.npc >= 1 && mockState.byKind.dialogue >= 1 && mockState.byKind.combat >= 1, '各类 AI 调用应齐全');
+  console.log(`✓ 存档成功；AI mock 调用 ${mockState.calls} 次：${JSON.stringify(mockState.byKind)}`);
+
+  if (errors.length > 0) {
+    throw new Error('页面存在错误：\n' + errors.join('\n'));
+  }
+  console.log('E2E P28 全部通过');
+} finally {
+  if (browser) await browser.close();
+  try {
+    server.kill();
+  } catch {
+    /* ignore */
+  }
+}

@@ -556,3 +556,27 @@
 
 ### 下一步
 - 阶段 1：重写 `src/ai/` 统一接口层并接入设置面板、真实 API 冒烟，提交推送。
+
+## 2026-12-30 · 会话 29（P28 阶段 0–4 初版：Three.js 半立体开放世界 + AI 实时生成 + 即时动作战斗）
+
+### 已完成
+- 彻底移除 Phaser，改用 Three.js（^0.188.0）半立体低多边形 3D 渲染 + 等距俯视相机 + DOM/HTML HUD 与弹窗；删除旧 src/ai、src/content、src/core 旧逻辑、旧 UI 场景与旧脚本（旧 P27 草稿保存在 git stash `p27-wip-abandoned`）。
+- 核心层：`src/core/rng.ts`、`constants.ts`（五行/十境/灵根/属性）、`types.ts`、`settings.ts`、`save.ts`、`character.ts`（出身/灵根/属性推导）、`appearance.ts`（捏脸数据与随机/规范化）、`game.ts`（新游戏/日志/记忆/效果白名单/突破）、`combat.ts`（技能、伤害、敌人 AI、刷怪）。
+- AI 统一接口层：`src/ai/types.ts`、`config.ts`（默认 OpenCode Go `https://opencode.ai/zen/go/v1` + `deepseek-v4.1-flash`，localStorage 键 `wjxx.ai.config.v3`，`VITE_AI_API_KEY` 可回落）、`providers/openai-compat.ts`（Bearer + `x-opencode-session`，状态码映射与超时）、`providers/mock.ts`（仅测试）、`providers/index.ts`、`runtime.ts`（并发信号量、重试、缓存、日志、JSON 解析与一次修复重试）、`schemas.ts`（效果白名单与各返回结构校验）、`prompts.ts`、`director.ts`（遭遇/结果/地标/人物/对话/战斗）、`index.ts`。
+- 世界与渲染：`src/world/world.ts`（80×80 世界、fbm 噪声、7 种生境、11 种地标、确定性生成）、`src/render/models.ts`（低多边形人形角色含脸型/发型/发色/瞳色/眼大小/眉/嘴/袍色/身高体型、灵兽 6 种、敌人 6 种）、`src/render/buildings.ts`（11 种地标建筑）、`src/render/world-render.ts`（地形分块、水、植被 InstancedMesh、阴影光照、相机旋转/缩放、WASD 移动、闪避、射线拾取、NPC 标签）、`src/render/preview.ts`（捏脸 3D 预览）。
+- 界面：`src/ui/dom.ts`、`toast.ts`、`title.ts`（构建 v0.28 · 万劫问仙 P28 · 半立体 3D 开放世界）、`create.ts`（捏脸创角：姓名/性别/出身/灵根/五行/四维/身高/体型/脸型/发型/发色/瞳色/肤色/袍色/饰色滑杆与色板）、`hud.ts`（血/灵/修为/灵石/因果、技能栏与冷却、小地图、见闻录）、`map.ts`（世界地图）、`encounter.ts`（加载/无兜底错误/遭遇/地标/战斗开端/对话/结果弹窗）、`settings.ts`（AI 配置、连接测试、日志查看）、`styles.css` 与字号缩放。
+- 应用总控：`src/app.ts`（标题→创角→世界流程、AI 遭遇与结算、地标进入、NPC 对话、即时战斗、HUD、自动存档、`window.__wjxxDebug` 调试钩子）、`src/main.ts`、重写 `index.html`。
+- 测试：`tests/ai-config.test.ts`、`ai-provider.test.ts`、`ai-runtime.test.ts`、`ai-schemas.test.ts`、`ai-director.test.ts`、`world.test.ts`、`appearance.test.ts`、`character.test.ts`、`save.test.ts`、`combat.test.ts`、`game.test.ts`。
+- 工具：`scripts/ai-smoke.mjs`（真实 API 冒烟，读 `.env.local` 或环境变量）、`scripts/e2e_p28.mjs`（Playwright + 拦截 `/chat/completions` 的确定性 mock，覆盖标题、捏脸、3D 世界、AI 遭遇、地图/设置/日志、移动、地标与 NPC 对话、即时战斗、无兜底错误、存档）。
+
+### 验证
+- `npx tsc --noEmit` 通过。
+- `npx vitest run`：11 个测试文件 / 76 项全绿。
+- `node scripts/vite-run.mjs build` 成功（dist/assets/index-COrYZT7a.js 651.48 kB、index-BMNdF9IZ.css 65.32 kB）。
+- `node scripts/ai-smoke.mjs`：HTTP 200 · 2827ms · model=deepseek-v4.1-flash。
+- `node scripts/e2e_p28.mjs`：10 步全部通过，AI mock 调用 10 次。
+- 截图人工验收：`docs/screenshots/28_title.png`、`28_create.png`、`28_world.png`、`28_combat.png`、`28_dialogue.png`、`28_error_nofallback.png`。
+
+### 下一步
+- 阶段 4b/5：玩法深化——剑修、术法、特效、炼丹、炼器、符箓、阵法、御兽各自独立循环。
+

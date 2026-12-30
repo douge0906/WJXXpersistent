@@ -1,6 +1,6 @@
 // 万劫问仙 · 音效合成（P8）
 // 全部用 Web Audio 合成短音，不引入外部音频资源；无 AudioContext 时静默降级。
-import { loadSettings } from '../core/save';
+import { loadSettings } from '../core/settings';
 
 export type SfxName =
   | 'click'

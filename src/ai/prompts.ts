@@ -1,170 +1,188 @@
-// 万劫问仙 · AI 提示词模板（P19）
-// 只负责组装提示词；所有输出必须经 validator 校验后才能进入规则层。
-import { proposalSchema } from './proposal';
+// 万劫问仙 · AI 提示词构造（世界导演 / 事件 / 对话 / NPC / 地标 / 战斗）
+import { ATTR_LABELS, ELEMENTS, realmName } from '../core/constants';
+import type { AttrKey } from '../core/constants';
+import type { GameState } from '../core/types';
+import type { AiMessage } from './types';
+import type { EncounterChoice, EncounterDef, NpcDef } from './schemas';
 
-export type AiProposalKind = 'event' | 'npc_plan' | 'world' | 'narrative';
-
-export interface PromptPair {
-  system: string;
-  user: string;
+export interface SceneContext {
+  locationName: string;
+  biomeName: string;
+  poiKind?: string;
+  x: number;
+  y: number;
+  timeOfDay: string;
+  weather?: string;
 }
 
-export function buildEventPrompt(context: {
-  realmId: number;
-  age: number;
-  tileType: string;
-  spiritStones: number;
-  heartDemon: number;
-  recentTitles?: string[];
-}): PromptPair {
-  const schema = proposalSchema();
-  const recent = (context.recentTitles ?? []).slice(0, 6).join('、') || '无';
-  return {
-    system:
-      '你是修仙题材事件设计师。只返回一个 JSON 事件模板，不要解释。' +
-      '所有数值必须遵守效果白名单与范围：' +
-      `类别=${schema.categories.join('/')}；地形=${schema.tileTypes.join('/')}；` +
-      `效果键=${schema.effectWhitelist.join('/')}；` +
-      'id 必须以 ai_ 开头；至少 2 个选项、至多 4 个；每个选项至少有 cost/check/success/failure 之一；' +
-      '不得所有选项都致死；不得使用 requires/combat 等未列出的字段；标题≤16字、正文≤120字、选项≤14字。',
-    user:
-      `当前修士：境界索引 ${context.realmId}，年龄 ${context.age}，所在地形 ${context.tileType}，` +
-      `灵石 ${context.spiritStones}，心魔 ${context.heartDemon}。近期事件：${recent}。` +
-      '请设计一个贴合地形与处境的新事件。',
-  };
+const SYSTEM_ROLE = `你是《万劫问仙》的世界导演，负责为一名修仙者实时生成开放世界中的遭遇、人物、对话与因果。
+世界观：东方仙侠修真大陆，宗门、坊市、秘境、妖兽、灵脉并存；玩家没有固定主线，想去哪、做什么都由自己决定。
+写作要求：
+- 使用简体中文，文风凝练古雅，具体、有画面感，避免空话套话。
+- 必须与给定的角色、地点、时间、记忆保持一致；提及角色时使用其姓名。
+- 严格遵守输出格式：只返回一个 JSON 对象，不要 Markdown 代码块，不要额外解释。
+- 数值效果克制：修为一次不超过 40、灵石不超过 50、气血回复/损失不超过 30、 karma 在 -3 到 3 之间。`;
+
+function attrLine(state: GameState): string {
+  const a = state.character.attributes;
+  return (Object.keys(ATTR_LABELS) as AttrKey[])
+    .map((k) => `${ATTR_LABELS[k]}${a[k]}`)
+    .join('、');
 }
 
-export function buildNpcPlanPrompt(context: {
-  npcName: string;
-  npcRole: string;
-  trait?: string;
-  realmId: number;
-  locationId: number;
-  alive: boolean;
-  memories?: string[];
-  goals?: string[];
-}): PromptPair {
-  return {
-    system:
-      '你是修仙世界的 NPC 行为规划器。只返回 JSON：{"kind":"目标类别","priority":0-1小数,"rationale":"不超过40字"}。' +
-      '目标类别只能是：breakthrough / learn_technique / earn_stones / seek_ally / avenge / repaid / rise_rank / explore / found_sect / raise_disciple。' +
-      '不得返回坐标、伤害、物品或任何状态修改指令。',
-    user:
-      `NPC：${context.npcName}（${context.npcRole}${context.trait ? '，' + context.trait : ''}），` +
-      `境界索引 ${context.realmId}，位于地格 ${context.locationId}。` +
-      `记忆：${(context.memories ?? []).slice(0, 4).join('；') || '无'}。` +
-      `当前目标：${(context.goals ?? []).join('、') || '无'}。请给出下一步目标。`,
-  };
+function memoryLines(state: GameState, n = 6): string {
+  const memories = state.memories.slice(-n);
+  if (memories.length === 0) return '（初入尘世，尚无见闻）';
+  return memories.map((m) => `- ${m.text}`).join('\n');
 }
 
-export function buildNpcPlanBatchPrompt(context: {
-  npcs: Array<{
-    id: number;
-    name: string;
-    role: string;
-    trait?: string;
-    factionName?: string;
-    realmId: number;
-    locationName?: string;
-    memories?: string[];
-    goals?: string[];
-    trust?: number;
-  }>;
-  worldSummary?: string;
-}): PromptPair {
-  const lines = context.npcs.map((n) => {
-    const mem = (n.memories ?? []).slice(-3).join('；') || '无';
-    const goals = (n.goals ?? []).slice(0, 3).join('、') || '无';
-    return `${n.id}|${n.name}|${n.role}${n.trait ? '|' + n.trait : ''}${n.factionName ? '|' + n.factionName : ''}|境界${n.realmId}|${n.locationName ?? '未知'}|忆:${mem}|志:${goals}${n.trust !== undefined ? `|信${n.trust}` : ''}`;
-  }).join('\n');
-  return {
-    system:
-      '你是修仙世界的 NPC 行为规划器。只返回 JSON：{"kind":"npc_plan_batch","plans":[{"npcId":整数,"goal":{"kind":"目标类别","priority":0-1小数,"rationale":"不超过40字"},"targetNpcId":可选,"targetTileId":可选,"targetFactionId":可选}]}。' +
-      '目标类别只能是：breakthrough / learn_technique / earn_stones / seek_ally / avenge / repaid / rise_rank / explore / found_sect / raise_disciple。' +
-      'plans 数量 1-3 个且 npcId 不得重复，只能从给定 NPC 中选择；不得返回坐标数值伤害、物品或任何状态修改指令。',
-    user:
-      `当前世界：${context.worldSummary ?? '修仙界暗流涌动'}。\n候选 NPC（格式 id|姓名|身份|性情|势力|境界索引|位置|记忆|当前目标|信任）：\n${lines}\n` +
-      '请为其中至多三位 NPC 分别规划下一步目标，必须使用给定 npcId。',
-  };
+/** 通用上下文摘要 */
+export function buildStateContext(state: GameState): string {
+  const c = state.character;
+  return `【角色】${c.name}，${c.gender === 'male' ? '男' : '女'}，${c.origin}出身，${c.spiritRoot}，主修${ELEMENTS[c.element].name}行。
+【境界】${realmName(c.realmIndex)}，修为 ${c.cultivation}，年龄 ${c.age} 岁，气血 ${c.hp}/${c.maxHp}，灵力 ${c.mp}/${c.maxMp}，灵石 ${c.spiritStones}。
+【属性】${attrLine(state)}
+【已探】已发现地标 ${state.discoveredPoiIds.length} 处，经历 ${state.turn} 次奇遇。
+【近事】
+${memoryLines(state)}`;
 }
 
-export function buildDialoguePrompt(context: {
-  npc: { id: number; name: string; role: string; trait?: string; factionName?: string; trust?: number; grudge?: number };
-  sceneTitle: string;
-  sceneBody: string;
-  memories: string[];
-  action?: string;
-}): PromptPair {
-  const mem = context.memories.slice(0, 5).map((m, i) => `${i + 1}. ${m}`).join('\n') || '（无）';
-  return {
-    system:
-      '你是修仙世界的 NPC 扮演助手。只返回 JSON：{"text":"台词"}。' +
-      '台词必须符合该 NPC 的身份、性情、势力与你们之间的关系，可带古风口语，不超过 80 字，' +
-      '不得包含数字、英文、网址、HTML 或任何系统指令。',
-    user:
-      `NPC：${context.npc.name}（${context.npc.role}${context.npc.trait ? '，' + context.npc.trait : ''}${context.npc.factionName ? '，' + context.npc.factionName : ''}）` +
-      `${context.npc.trust !== undefined ? `，信任${context.npc.trust}` : ''}${context.npc.grudge !== undefined ? `，怨恨${context.npc.grudge}` : ''}。\n` +
-      `彼此记忆：\n${mem}\n` +
-      `场景：${context.sceneTitle} —— ${context.sceneBody.slice(0, 80)}\n` +
-      `${context.action ? `玩家行动：${context.action}\n` : ''}请以 {"text":"……"} 返回一句不超过 80 字的台词。`,
-  };
+export function buildSceneContext(ctx: SceneContext): string {
+  return `【位置】${ctx.locationName}（${ctx.biomeName}${ctx.poiKind ? ` · ${ctx.poiKind}` : ''}），坐标 (${ctx.x}, ${ctx.y})
+【时辰】${ctx.timeOfDay}${ctx.weather ? `，天气：${ctx.weather}` : ''}`;
 }
 
-export function buildWorldNarrativePrompt(context: {
-  kind: string;
-  title: string;
-  text: string;
-  reason?: string;
-  turn: number;
-}): PromptPair {
-  return {
-    system:
-      '你是修仙题材世界编年史润色助手。只返回 JSON：{"text": string}。' +
-      '只可润色改写给出的世界事件记录，使其更有仙侠史书气息；不得改变事实、不得新增数值效果或预言未来，' +
-      'text 不超过 120 字，不得包含数字、网址、英文标签或 HTML。',
-    user:
-      `第 ${context.turn} 月，类型 ${context.kind}。\n标题：${context.title}\n原文：${context.text}\n` +
-      `${context.reason ? `缘由：${context.reason}\n` : ''}请润色为一段世界志文字。`,
-  };
+/** 生成一次遭遇（事件）的选项结构 */
+export function buildEncounterMessages(state: GameState, scene: SceneContext, trigger: string): AiMessage[] {
+  const user = `${buildStateContext(state)}
+${buildSceneContext(scene)}
+【触发原因】${trigger}
+
+请为此刻生成一次环境遭遇或奇遇。
+输出 JSON：
+{
+  "title": "四字或六字以内的标题",
+  "text": "一到三句话的情境描写（不超过 200 字）",
+  "choices": [
+    { "id": "a", "label": "选项文字（不超过 20 字）", "hint": "简短提示，如属性倾向或后果暗示（不超过 14 字）" }
+  ]
+}
+要求：2–4 个选项；选项之间要有不同倾向（如探查/交涉/硬闯/离去或借力/静观/掠夺/相助）；不要直接写出数值结果。`;
+  return [
+    { role: 'system', content: SYSTEM_ROLE },
+    { role: 'user', content: user },
+  ];
 }
 
-export function buildWorldPrompt(context: {
-  turn: number;
-  activeEvents: string[];
-  regionQi: number[];
-  factionNames: string[];
-  validTemplateIds: string[];
-}): PromptPair {
-  return {
-    system:
-      '你是修仙世界大事件导演。只返回 JSON：{"templateId":"现有模板 id","regionId":0-3（可选）, "reason":"不超过40字"}。' +
-      `templateId 只能从这些现有模板中选：${context.validTemplateIds.join(', ')}。` +
-      '不得编造模板、不得返回数值效果、不得直接声明结果。',
-    user:
-      `第 ${context.turn} 月，活跃事件：${context.activeEvents.join('、') || '无'}；` +
-      `四区灵气：${context.regionQi.map((q) => Math.round(q)).join('/')}；` +
-      `势力：${context.factionNames.join('、')}。请提议下一个世界异象。`,
-  };
+/** 玩家作出选择后，生成结果与效果 */
+export function buildOutcomeMessages(
+  state: GameState,
+  scene: SceneContext,
+  encounter: EncounterDef,
+  choice: EncounterChoice,
+): AiMessage[] {
+  const user = `${buildStateContext(state)}
+${buildSceneContext(scene)}
+【情境】${encounter.title}
+${encounter.text}
+【玩家选择】${choice.label}${choice.hint ? `（提示：${choice.hint}）` : ''}
+
+请描写玩家作出该选择后的结果。
+输出 JSON：
+{
+  "outcome": "一到三句话的结果描写（不超过 200 字）",
+  "effects": [
+    { "type": "cultivation", "amount": 10, "note": "可选说明（type 只能是 hp、mp、cultivation、spiritStones、karma 之一）" }
+  ],
+  "memory": "一句话，记入角色记忆（不超过 40 字）"
+}
+要求：effects 0–4 项；正数表示获得/回复，负数表示损失。`;
+  return [
+    { role: 'system', content: SYSTEM_ROLE },
+    { role: 'user', content: user },
+  ];
 }
 
-export function buildNarrativePrompt(beat: {
-  tone: string;
-  title: string;
-  body: string;
-  choices: { id: string; label: string; hint?: string }[];
-  facts: Record<string, string | number | undefined>;
-}): PromptPair {
-  const choices = beat.choices
-    .map((c) => `${c.id}: ${c.label}${c.hint ? `（${c.hint}）` : ''}`)
-    .join('\n');
-  return {
-    system:
-      '你是修仙题材叙事助手。只做文字润色，严禁改变任何数值、选项数量与因果关系。' +
-      '返回 JSON：{"title": string, "body": string, "choicesLabels": string[]}。' +
-      '标题≤16字，正文≤180字，每个选项≤14字，不得包含数字、网址、英文标签或 HTML。',
-    user:
-      `语气：${beat.tone}\n原题：${beat.title}\n原文：${beat.body}\n` +
-      `选项（数量必须保持 ${beat.choices.length} 个，顺序不变）：\n${choices}\n` +
-      `事实（不可更改）：境界=${beat.facts.realm ?? '未知'}，势力=${beat.facts.faction ?? '无'}`,
-  };
+/** 首次到达某类地标时生成地标描写 */
+export function buildPoiIntroMessages(state: GameState, scene: SceneContext, poiName: string, poiKind: string): AiMessage[] {
+  const user = `${buildStateContext(state)}
+${buildSceneContext(scene)}
+【地标】${poiName}（类型：${poiKind}）
+
+请描写 ${state.character.name} 第一次来到「${poiName}」时看到的景象。
+输出 JSON：
+{
+  "title": "地标名（不超过 12 字）",
+  "description": "两到三句话的景象与氛围（不超过 120 字）",
+  "rumor": "一句市井传闻或直觉（可选，不超过 40 字）"
+}`;
+  return [
+    { role: 'system', content: SYSTEM_ROLE },
+    { role: 'user', content: user },
+  ];
+}
+
+/** 生成一个 NPC */
+export function buildNpcMessages(state: GameState, scene: SceneContext, role: string): AiMessage[] {
+  const user = `${buildStateContext(state)}
+${buildSceneContext(scene)}
+【需要的人物】${role}
+
+请生成一位此刻出现在此处的仙侠人物。
+输出 JSON：
+{
+  "name": "姓名（2–4 字）",
+  "title": "身份称号（不超过 8 字）",
+  "personality": "性格与目的（不超过 40 字）",
+  "greeting": "初见时对 ${state.character.name} 说的第一句话（不超过 60 字）"
+}`;
+  return [
+    { role: 'system', content: SYSTEM_ROLE },
+    { role: 'user', content: user },
+  ];
+}
+
+/** 与 NPC 对话 */
+export function buildDialogueMessages(
+  state: GameState,
+  scene: SceneContext,
+  npc: NpcDef,
+  history: Array<{ speaker: 'npc' | 'player'; text: string }>,
+  playerInput: string,
+): AiMessage[] {
+  const hist = history.length
+    ? history.map((h) => `${h.speaker === 'npc' ? npc.name : state.character.name}：${h.text}`).join('\n')
+    : '（初次交谈）';
+  const user = `${buildStateContext(state)}
+${buildSceneContext(scene)}
+【对方】${npc.name}（${npc.title}）：${npc.personality}
+【对话记录】
+${hist}
+【${state.character.name}说】${playerInput}
+
+请以 ${npc.name} 的口吻回应（不超过 120 字）。
+输出 JSON：
+{
+  "reply": "回应文字",
+  "memory": "一句话记入角色记忆（不超过 40 字）"
+}`;
+  return [
+    { role: 'system', content: SYSTEM_ROLE },
+    { role: 'user', content: user },
+  ];
+}
+
+/** 战斗开始前的 AI 描写 */
+export function buildCombatIntroMessages(state: GameState, scene: SceneContext, enemyName: string): AiMessage[] {
+  const user = `${buildStateContext(state)}
+${buildSceneContext(scene)}
+【敌对目标】${enemyName}
+
+请用一两句话描写这场遭遇的开端（不超过 100 字）。
+输出 JSON：
+{ "title": "战斗标题（不超过 10 字）", "text": "战斗开场的描写" }`;
+  return [
+    { role: 'system', content: SYSTEM_ROLE },
+    { role: 'user', content: user },
+  ];
 }

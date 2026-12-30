@@ -1,0 +1,1065 @@
+// 万劫问仙 · 应用总控：标题 → 捏脸创角 → 开放式 2.5D 世界探索 + 即时动作战斗 + AI 实时生成（无兜底）
+import { getAiRuntime } from './ai';
+import {
+  generateCombatIntro,
+  generateDialogue,
+  generateEncounter,
+  generateNpc,
+  generateOutcome,
+  generatePoiIntro,
+} from './ai/director';
+import type { SceneContext } from './ai/prompts';
+import type { EncounterChoice, EncounterDef, EncounterOutcome, NpcDef } from './ai/schemas';
+import { AiError } from './ai/types';
+import {
+  ENEMY_NAMES,
+  allEnemiesDead,
+  castBasicAttack,
+  castSkill,
+  createCombatState,
+  enemyKindsForPoi,
+  nearestEnemy,
+  playerSkills,
+  spawnEnemies,
+  tickCombat,
+  type CombatState,
+  type EnemyKind,
+  type EnemyState,
+  type SkillDef,
+  type SkillId,
+} from './core/combat';
+import {
+  addJournal,
+  addMemory,
+  applyEffects,
+  createNewGame,
+  hourOfDay,
+  timeOfDayLabel,
+  tryBreakthrough,
+} from './core/game';
+import { generateWorld } from './world/world';
+import { createRng } from './core/rng';
+import { loadGame, saveGame } from './core/save';
+import { loadSettings } from './core/settings';
+import type { GameState } from './core/types';
+import { createEnemyModel } from './render/models';
+import { WorldRender, type ActorHandle, type RenderDebug } from './render/world-render';
+import { createCreateScreen } from './ui/create';
+import { applyFontScale, clear, el } from './ui/dom';
+import {
+  buildDialogueModal,
+  buildEncounterModal,
+  buildErrorModal,
+  buildLoadingModal,
+  buildOutcomeModal,
+  buildStoryModal,
+  type DialogueModalHandle,
+} from './ui/encounter';
+import { createHud, type Hud } from './ui/hud';
+import { createMapModal } from './ui/map';
+import { createLogModal, createSettingsModal } from './ui/settings';
+import { ToastLayer } from './ui/toast';
+import { createTitleScreen } from './ui/title';
+import { POI_DEFS, biomeAt, biomeName, isWalkable, type Poi, type World } from './world/world';
+
+declare global {
+  interface Window {
+    __wjxxDebug?: {
+      version: string;
+      getState(): GameState | null;
+      getRender(): RenderDebug | null;
+      getCombat(): CombatState;
+      getModal(): string | null;
+      getAiConfigured(): boolean;
+      getWorldPois(): Array<{ id: string; name: string; kind: string; x: number; y: number }>;
+      forceEncounter(trigger?: string): Promise<void>;
+      forcePoi(id: string): Promise<void>;
+      forceCombat(kinds?: EnemyKind[]): void;
+      teleportToPoi(id: string): boolean;
+    };
+  }
+}
+
+export interface GameApp {
+  destroy(): void;
+}
+
+const ENCOUNTER_MIN_DIST = 18;
+const ENCOUNTER_EXTRA_DIST = 12;
+const ENCOUNTER_COOLDOWN_MS = 6000;
+const SAVE_INTERVAL_MS = 20000;
+const HUD_INTERVAL_MS = 100;
+const EXPLORE_RADIUS = 7;
+const DISCOVER_RADIUS = 6;
+const ESCAPE_DISTANCE = 22;
+const ESCAPE_HOLD_SEC = 3;
+
+function nowMs(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
+
+export function createGameApp(root: HTMLElement): GameApp {
+  const runtime = getAiRuntime();
+  const appRoot = el('div', { className: 'app-root', attrs: { id: 'app-root' } });
+  root.appendChild(appRoot);
+  const modalLayer = el('div', { className: 'modal-layer', attrs: { id: 'modal-layer' } });
+  appRoot.appendChild(modalLayer);
+  const toast = new ToastLayer(appRoot);
+
+  // ---------- 运行时状态 ----------
+  let state: GameState | null = null;
+  let world: World | null = null;
+  let worldRender: WorldRender | null = null;
+  let worldScreen: HTMLDivElement | null = null;
+  let hud: Hud | null = null;
+  let titleEl: HTMLDivElement | null = null;
+  let createHandle: { root: HTMLDivElement; destroy(): void } | null = null;
+  let settingsWrap: HTMLDivElement | null = null;
+  let logsWrap: HTMLDivElement | null = null;
+  let combat: CombatState = createCombatState();
+  let skills: SkillDef[] = [];
+  let rng = createRng(((Date.now() ^ 0x51ed270b) >>> 0) || 1);
+  const actorMap = new Map<string, { handle: ActorHandle; lastX: number; lastY: number }>();
+  const enemyBars = new Map<string, { wrap: HTMLDivElement; fill: HTMLDivElement }>();
+  let enemyBarLayer: HTMLDivElement | null = null;
+  let modalOpen = false;
+  let actionLock = false;
+  let combatEnding = false;
+  let rafId = 0;
+  let lastFrameTime = 0;
+  let lastHudAt = 0;
+  let lastExploreAt = 0;
+  let lastSaveAt = 0;
+  let lastEncounterAt = 0;
+  let lastPosX = 0;
+  let lastPosY = 0;
+  let distanceWalked = 0;
+  let nextEncounterAt = ENCOUNTER_MIN_DIST + 4;
+  let escapeTimer = 0;
+  let destroyed = false;
+
+  // ---------- 通用工具 ----------
+  const currentScene = (): SceneContext => {
+    const st = state!;
+    const w = world!;
+    const px = Math.max(0, Math.min(w.width - 1, Math.floor(st.position.x)));
+    const py = Math.max(0, Math.min(w.height - 1, Math.floor(st.position.y)));
+    const poi = worldRender?.nearestPoi(2.5) ?? null;
+    const biome = biomeAt(w, px, py);
+    return {
+      locationName: poi ? poi.name : biomeName(biome),
+      biomeName: biomeName(biome),
+      poiKind: poi ? POI_DEFS[poi.kind].label : undefined,
+      x: px,
+      y: py,
+      timeOfDay: timeOfDayLabel(hourOfDay(st)),
+    };
+  };
+
+  const showLoading = (text: string): void => {
+    modalOpen = true;
+    worldRender?.setInputEnabled(false);
+    clear(modalLayer);
+    modalLayer.appendChild(buildLoadingModal(text));
+  };
+
+  const closeModal = (): void => {
+    clear(modalLayer);
+    modalOpen = false;
+    worldRender?.setInputEnabled(true);
+  };
+
+  const showAiError = (err: unknown, retry: () => void): void => {
+    const e =
+      err instanceof AiError
+        ? err
+        : new AiError('NETWORK', err instanceof Error ? err.message : String(err));
+    modalOpen = true;
+    worldRender?.setInputEnabled(false);
+    clear(modalLayer);
+    modalLayer.appendChild(
+      buildErrorModal(e, {
+        onRetry: () => {
+          closeModal();
+          retry();
+        },
+        onSettings: () => openSettings(),
+        onClose: () => closeModal(),
+      }),
+    );
+  };
+
+  const showOutcome = (outcome: EncounterOutcome, title: string, lines: string[]): void => {
+    modalOpen = true;
+    worldRender?.setInputEnabled(false);
+    clear(modalLayer);
+    modalLayer.appendChild(
+      buildOutcomeModal({
+        title,
+        text: outcome.outcome,
+        effects: lines,
+        onClose: () => closeModal(),
+      }),
+    );
+  };
+
+  const applyOutcomeEffects = (outcome: EncounterOutcome, title: string): string[] => {
+    const st = state!;
+    const lines = applyEffects(st, outcome.effects);
+    const realm = tryBreakthrough(st);
+    if (realm) {
+      lines.push(`境界突破 → ${realm}`);
+      addJournal(st, '境界突破', `你破开瓶颈，踏入「${realm}」境。`, 'story');
+    }
+    if (outcome.memory) addMemory(st, outcome.memory);
+    addJournal(st, title, outcome.outcome, 'event');
+    saveGame(st);
+    return lines;
+  };
+
+  // ---------- 弹窗：设置 / 日志 ----------
+  const refreshAiBanner = (): void => {
+    if (!hud) return;
+    hud.setError(
+      runtime.isConfigured()
+        ? null
+        : '尚未配置 AI 接口：请在「天机设置」中填写接口地址、模型与密钥。',
+    );
+  };
+
+  const openSettings = (): void => {
+    if (settingsWrap) return;
+    let handle: { root: HTMLDivElement; destroy(): void } | null = null;
+    handle = createSettingsModal(runtime, {
+      onClose: () => {
+        handle?.destroy();
+        settingsWrap?.remove();
+        settingsWrap = null;
+        refreshAiBanner();
+      },
+      onSaved: (_config, settings) => {
+        applyFontScale(settings.fontScale);
+        toast.show('天机设置已保存');
+      },
+    });
+    settingsWrap = el('div', { className: 'overlay-top' }, [handle.root]);
+    appRoot.appendChild(settingsWrap);
+  };
+
+  const openLogs = (): void => {
+    if (logsWrap) return;
+    let handle: { root: HTMLDivElement; destroy(): void } | null = null;
+    handle = createLogModal(runtime, () => {
+      handle?.destroy();
+      logsWrap?.remove();
+      logsWrap = null;
+    });
+    logsWrap = el('div', { className: 'overlay-top' }, [handle.root]);
+    appRoot.appendChild(logsWrap);
+  };
+
+  const openMap = (): void => {
+    if (!world || !state) return;
+    if (modalOpen) return;
+    let handle: { root: HTMLDivElement; destroy(): void } | null = null;
+    handle = createMapModal(world, state, () => {
+      handle?.destroy();
+      closeModal();
+    });
+    modalOpen = true;
+    worldRender?.setInputEnabled(false);
+    clear(modalLayer);
+    modalLayer.appendChild(handle.root);
+  };
+
+  // ---------- 战斗 ----------
+  const removeEnemyActor = (enemyId: string): void => {
+    const a = actorMap.get(enemyId);
+    if (a && worldRender) worldRender.removeActor(a.handle);
+    actorMap.delete(enemyId);
+    const bar = enemyBars.get(enemyId);
+    if (bar) {
+      bar.wrap.remove();
+      enemyBars.delete(enemyId);
+    }
+  };
+
+  const cleanupCombat = (): void => {
+    for (const id of Array.from(actorMap.keys())) removeEnemyActor(id);
+    for (const [, bar] of enemyBars) bar.wrap.remove();
+    enemyBars.clear();
+    actorMap.clear();
+    combat = createCombatState();
+    escapeTimer = 0;
+  };
+
+  const addEnemyBar = (e: EnemyState): void => {
+    if (!enemyBarLayer) return;
+    const fill = el('div', { className: 'enemy-bar-fill' });
+    const bar = el('div', { className: 'enemy-bar' }, [fill]);
+    const wrap = el('div', { className: 'enemy-bar-wrap' }, [
+      el('div', { className: 'enemy-bar-name', text: e.name }),
+      bar,
+    ]);
+    enemyBarLayer.appendChild(wrap);
+    enemyBars.set(e.id, { wrap, fill });
+  };
+
+  const updateEnemyBars = (): void => {
+    if (!worldRender) return;
+    for (const e of combat.enemies) {
+      const bar = enemyBars.get(e.id);
+      if (!bar) continue;
+      if (!e.alive) {
+        bar.wrap.style.display = 'none';
+        continue;
+      }
+      const gy = worldRender.getGroundHeight(e.x, e.y);
+      const p = worldRender.worldToScreen(e.x, gy + 2.15, e.y);
+      if (!p.visible) {
+        bar.wrap.style.display = 'none';
+        continue;
+      }
+      bar.wrap.style.display = '';
+      bar.wrap.style.left = `${p.x.toFixed(1)}px`;
+      bar.wrap.style.top = `${p.y.toFixed(1)}px`;
+      bar.fill.style.width = `${Math.max(0, Math.min(100, (e.hp / e.maxHp) * 100)).toFixed(1)}%`;
+    }
+  };
+
+  const findWalkableNear = (cx: number, cy: number): { x: number; y: number } => {
+    const w = world!;
+    if (isWalkable(w, Math.floor(cx), Math.floor(cy))) return { x: cx, y: cy };
+    for (let radius = 0.5; radius <= 14; radius += 0.5) {
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const x = cx + Math.sin(a) * radius;
+        const y = cy + Math.cos(a) * radius;
+        if (x < 1 || y < 1 || x >= w.width - 1 || y >= w.height - 1) continue;
+        if (isWalkable(w, Math.floor(x), Math.floor(y))) return { x, y };
+      }
+    }
+    return { x: cx, y: cy };
+  };
+
+  const startCombat = (kinds: EnemyKind[], introText: string): void => {
+    if (!state || !worldRender || !world) return;
+    combat = createCombatState();
+    combat.active = true;
+    const around = { x: worldRender.playerX, y: worldRender.playerY };
+    combat.enemies = spawnEnemies(kinds, around, state.character.realmIndex, rng);
+    for (const e of combat.enemies) {
+      const pos = findWalkableNear(e.x, e.y);
+      e.x = pos.x;
+      e.y = pos.y;
+      const rig = createEnemyModel(e.kind);
+      const handle = worldRender.addActor(rig, e.x, e.y, 0);
+      actorMap.set(e.id, { handle, lastX: e.x, lastY: e.y });
+      addEnemyBar(e);
+    }
+    addJournal(state, '遭遇强敌', introText, 'combat');
+    saveGame(state);
+    refreshAiBanner();
+  };
+
+  const spawnFloatText = (text: string, x: number, y: number, z: number, cls: string): void => {
+    if (!worldRender || !worldScreen) return;
+    const fx = worldScreen.querySelector('#fx-layer') as HTMLElement | null;
+    if (!fx) return;
+    const p = worldRender.worldToScreen(x, y, z);
+    if (!p.visible) return;
+    const node = el('div', {
+      className: `float-text ${cls}`,
+      text,
+      style: { left: `${p.x.toFixed(1)}px`, top: `${p.y.toFixed(1)}px` },
+    });
+    fx.appendChild(node);
+    window.setTimeout(() => node.remove(), 950);
+  };
+
+  const handleCastResult = (res: {
+    ok: boolean;
+    hits: Array<{ enemyId: string; damage: number; killed: boolean }>;
+    heal?: number;
+  }): void => {
+    if (!res.ok || !state || !worldRender) return;
+    for (const h of res.hits) {
+      const e = combat.enemies.find((x) => x.id === h.enemyId);
+      if (!e) continue;
+      const gy = worldRender.getGroundHeight(e.x, e.y);
+      spawnFloatText(`-${h.damage}`, e.x, gy + 2.0, e.y, 'float-dmg');
+      if (h.killed) {
+        spawnFloatText(`击倒 ${e.name}`, e.x, gy + 2.45, e.y, 'float-info');
+        removeEnemyActor(e.id);
+      }
+    }
+    if (res.heal && res.heal > 0) {
+      const px = state.position.x;
+      const py = state.position.y;
+      spawnFloatText(`+${res.heal}`, px, worldRender.getGroundHeight(px, py) + 2.2, py, 'float-heal');
+    }
+  };
+
+  const flashPlayerHit = (): void => {
+    const flash = worldScreen?.querySelector('#player-hit-flash') as HTMLElement | null;
+    if (!flash) return;
+    flash.classList.add('on');
+    window.setTimeout(() => flash.classList.remove('on'), 160);
+  };
+
+  const castBasicAt = (aim: { x: number; y: number }): void => {
+    if (!state) return;
+    const res = castBasicAttack(combat, state.character, aim, rng);
+    handleCastResult(res);
+  };
+
+  const castByKey = (skillId: SkillId): void => {
+    if (!state || !worldRender) return;
+    if (!combat.active) {
+      toast.show('附近没有敌人，无需出手');
+      return;
+    }
+    const pos = { x: worldRender.playerX, y: worldRender.playerY };
+    const target = nearestEnemy(combat, pos, 9);
+    const aim = target ? { x: target.x, y: target.y } : pos;
+    const res = castSkill(combat, state.character, skills, skillId, pos, aim, rng);
+    if (!res.ok && res.reason) toast.show(res.reason);
+    handleCastResult(res);
+  };
+
+  async function finishCombat(victory: boolean): Promise<void> {
+    if (combatEnding || !state) return;
+    if (combat.enemies.length === 0) {
+      combat.active = false;
+      return;
+    }
+    combatEnding = true;
+    combat.active = false;
+    escapeTimer = 0;
+    const enemyNames = combat.enemies.map((e) => e.name);
+    const title = victory ? '战斗胜利' : '力战不敌';
+    const text = victory
+      ? `你击倒了${enemyNames.join('、')}。`
+      : `${enemyNames.join('、')}将你击倒在地，你重伤退走。`;
+    const encounter: EncounterDef = {
+      title,
+      text,
+      choices: [{ id: victory ? 'victory' : 'defeat', label: victory ? '战而胜之' : '力战不敌' }],
+    };
+    const choice: EncounterChoice = encounter.choices[0];
+    showLoading('因果流转……');
+    try {
+      const outcome = await generateOutcome(runtime, state, currentScene(), encounter, choice);
+      const lines = applyOutcomeEffects(outcome, title);
+      cleanupCombat();
+      combatEnding = false;
+      showOutcome(outcome, title, lines);
+    } catch (err) {
+      combatEnding = false;
+      showAiError(err, () => {
+        combatEnding = false;
+        void finishCombat(victory);
+      });
+    }
+  }
+
+  // ---------- AI 遭遇 / 地标 / 对话 ----------
+  async function triggerEncounter(trigger: string): Promise<void> {
+    if (!state || modalOpen || actionLock || combat.active) return;
+    actionLock = true;
+    showLoading('正在推演一场遭遇……');
+    try {
+      const enc = await generateEncounter(runtime, state, currentScene(), trigger);
+      actionLock = false;
+      openEncounter(enc);
+    } catch (err) {
+      actionLock = false;
+      showAiError(err, () => void triggerEncounter(trigger));
+    }
+  }
+
+  const openEncounter = (enc: EncounterDef): void => {
+    if (!state) return;
+    state.turn += 1;
+    modalOpen = true;
+    worldRender?.setInputEnabled(false);
+    clear(modalLayer);
+    modalLayer.appendChild(
+      buildEncounterModal({
+        title: enc.title,
+        text: enc.text,
+        choices: enc.choices,
+        onChoose: (choice) => void resolveEncounter(enc, choice),
+      }),
+    );
+  };
+
+  async function resolveEncounter(enc: EncounterDef, choice: EncounterChoice): Promise<void> {
+    if (!state) return;
+    actionLock = true;
+    showLoading('因果流转……');
+    try {
+      const outcome = await generateOutcome(runtime, state, currentScene(), enc, choice);
+      actionLock = false;
+      const lines = applyOutcomeEffects(outcome, enc.title);
+      showOutcome(outcome, enc.title, lines);
+    } catch (err) {
+      actionLock = false;
+      showAiError(err, () => void resolveEncounter(enc, choice));
+    }
+  }
+
+  async function enterPoi(poi: Poi): Promise<void> {
+    if (!state || modalOpen || actionLock || combat.active) return;
+    if (POI_DEFS[poi.kind].hostile) {
+      await beginCombat(poi);
+      return;
+    }
+    actionLock = true;
+    showLoading(`正在走近「${poi.name}」……`);
+    try {
+      const intro = await generatePoiIntro(runtime, state, currentScene(), poi.name, POI_DEFS[poi.kind].label);
+      actionLock = false;
+      if (!state.discoveredPoiIds.includes(poi.id)) state.discoveredPoiIds.push(poi.id);
+      if (!state.visitedPoiIds.includes(poi.id)) state.visitedPoiIds.push(poi.id);
+      addJournal(state, `到访 ${poi.name}`, intro.description, 'explore');
+      saveGame(state);
+      showPoiStory(poi, intro);
+    } catch (err) {
+      actionLock = false;
+      showAiError(err, () => void enterPoi(poi));
+    }
+  }
+
+  const showPoiStory = (poi: Poi, intro: { title: string; description: string; rumor?: string }): void => {
+    modalOpen = true;
+    worldRender?.setInputEnabled(false);
+    clear(modalLayer);
+    modalLayer.appendChild(
+      buildStoryModal({
+        id: 'poi-modal',
+        title: intro.title,
+        text: intro.description,
+        rumor: intro.rumor,
+        actions: [
+          {
+            label: '与人交谈',
+            id: 'btn-poi-talk',
+            className: 'btn btn-small btn-primary',
+            onClick: () => void startDialogue(poi),
+          },
+          {
+            label: '离开',
+            id: 'btn-poi-leave',
+            className: 'btn btn-small btn-ghost',
+            onClick: () => closeModal(),
+          },
+        ],
+      }),
+    );
+  };
+
+  async function startDialogue(poi: Poi): Promise<void> {
+    if (!state) return;
+    actionLock = true;
+    showLoading('正在寻人……');
+    try {
+      const npc = await generateNpc(runtime, state, currentScene(), POI_DEFS[poi.kind].role);
+      actionLock = false;
+      openDialogue(npc);
+    } catch (err) {
+      actionLock = false;
+      showAiError(err, () => void startDialogue(poi));
+    }
+  }
+
+  const openDialogue = (npc: NpcDef): void => {
+    const history: Array<{ speaker: 'npc' | 'player'; text: string }> = [
+      { speaker: 'npc', text: npc.greeting },
+    ];
+    let dlg: DialogueModalHandle | null = null;
+    dlg = buildDialogueModal({
+      npc,
+      onSend: async (text) => {
+        if (!state) return null;
+        dlg?.showError(null);
+        const reply = await generateDialogue(runtime, state, currentScene(), npc, history, text);
+        history.push({ speaker: 'player', text }, { speaker: 'npc', text: reply.reply });
+        if (reply.memory) addMemory(state, reply.memory);
+        addJournal(state, `与${npc.name}交谈`, reply.reply, 'story');
+        saveGame(state);
+        return { reply: reply.reply, memory: reply.memory };
+      },
+      onClose: () => closeModal(),
+    });
+    modalOpen = true;
+    worldRender?.setInputEnabled(false);
+    clear(modalLayer);
+    modalLayer.appendChild(dlg.root);
+  };
+
+  async function beginCombat(poi: Poi): Promise<void> {
+    if (!state) return;
+    actionLock = true;
+    const kinds = enemyKindsForPoi(poi.kind, rng);
+    const names = kinds.map((k) => ENEMY_NAMES[k]).join('、');
+    showLoading('杀气逼近……');
+    try {
+      const intro = await generateCombatIntro(runtime, state, currentScene(), names);
+      actionLock = false;
+      modalOpen = true;
+      worldRender?.setInputEnabled(false);
+      clear(modalLayer);
+      modalLayer.appendChild(
+        buildStoryModal({
+          id: 'combat-intro-modal',
+          title: intro.title,
+          text: intro.text,
+          actions: [
+            {
+              label: '迎战',
+              id: 'btn-combat-start',
+              className: 'btn btn-small btn-primary',
+              onClick: () => {
+                closeModal();
+                startCombat(kinds, intro.text);
+              },
+            },
+            {
+              label: '退避',
+              id: 'btn-combat-flee',
+              className: 'btn btn-small btn-ghost',
+              onClick: () => closeModal(),
+            },
+          ],
+        }),
+      );
+    } catch (err) {
+      actionLock = false;
+      showAiError(err, () => void beginCombat(poi));
+    }
+  }
+
+  // ---------- 主循环 ----------
+  const markExplored = (w: World, x: number, y: number, radius: number): void => {
+    const cx = Math.floor(x);
+    const cy = Math.floor(y);
+    const r2 = radius * radius;
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (dx * dx + dy * dy > r2) continue;
+        const tx = cx + dx;
+        const ty = cy + dy;
+        if (tx < 0 || ty < 0 || tx >= w.width || ty >= w.height) continue;
+        w.explored[ty * w.width + tx] = 1;
+      }
+    }
+  };
+
+  const frame = (now: number): void => {
+    if (destroyed || !worldRender || !world || !state) return;
+    rafId = requestAnimationFrame(frame);
+    const dt = Math.min(0.05, Math.max(0, (now - lastFrameTime) / 1000));
+    lastFrameTime = now;
+
+    const st = state;
+    const w = world;
+    const r = worldRender;
+    const px = r.playerX;
+    const py = r.playerY;
+
+    // 记录行走距离（用于触发随机遭遇）
+    const moved = Math.hypot(px - lastPosX, py - lastPosY);
+    if (moved > 0 && moved < 2) distanceWalked += moved;
+    lastPosX = px;
+    lastPosY = py;
+    st.playTimeMs += dt * 1000;
+    st.position.x = px;
+    st.position.y = py;
+
+    // 探索与地标发现
+    if (now - lastExploreAt > 200) {
+      lastExploreAt = now;
+      markExplored(w, px, py, EXPLORE_RADIUS);
+      for (const poi of w.pois) {
+        if (st.discoveredPoiIds.includes(poi.id)) continue;
+        if (Math.hypot(poi.x + 0.5 - px, poi.y + 0.5 - py) <= DISCOVER_RADIUS) {
+          st.discoveredPoiIds.push(poi.id);
+          toast.show(`发现地标：${poi.name}（${POI_DEFS[poi.kind].label}）`);
+        }
+      }
+    }
+
+    // 战斗推进（弹窗打开时暂停）
+    if (combat.active && !modalOpen) {
+      const tick = tickCombat(combat, { x: px, y: py }, st.character, dt, rng);
+      if (tick.damageToPlayer > 0) {
+        st.character.hp = Math.max(1, st.character.hp - tick.damageToPlayer);
+        flashPlayerHit();
+        spawnFloatText(`-${tick.damageToPlayer}`, px, r.getGroundHeight(px, py) + 2.2, py, 'float-dmg');
+        if (st.character.hp <= 1) {
+          void finishCombat(false);
+        }
+      }
+      const t = now / 1000;
+      for (const e of combat.enemies) {
+        const a = actorMap.get(e.id);
+        if (!a || !e.alive) continue;
+        const moving = Math.hypot(e.x - a.lastX, e.y - a.lastY) > 0.0005;
+        a.lastX = e.x;
+        a.lastY = e.y;
+        a.handle.rig.group.position.set(e.x, r.getGroundHeight(e.x, e.y), e.y);
+        a.handle.rig.group.rotation.y = e.facing;
+        a.handle.rig.animate(t, moving);
+      }
+      updateEnemyBars();
+      if (combat.active && allEnemiesDead(combat)) {
+        void finishCombat(true);
+      }
+      // 玩家远远甩开敌人：持续一段时间后脱战
+      if (combat.active) {
+        const alive = combat.enemies.filter((e) => e.alive);
+        const minDist = alive.length > 0 ? Math.min(...alive.map((e) => Math.hypot(e.x - px, e.y - py))) : Infinity;
+        if (minDist > ESCAPE_DISTANCE) {
+          escapeTimer += dt;
+          if (escapeTimer >= ESCAPE_HOLD_SEC) {
+            void finishCombat(false);
+          }
+        } else {
+          escapeTimer = 0;
+        }
+      }
+    }
+
+    // 探索时随机触发 AI 遭遇（距离驱动，无预写事件）
+    if (
+      !combat.active &&
+      !modalOpen &&
+      !actionLock &&
+      distanceWalked >= nextEncounterAt &&
+      now - lastEncounterAt > ENCOUNTER_COOLDOWN_MS
+    ) {
+      distanceWalked = 0;
+      nextEncounterAt = ENCOUNTER_MIN_DIST + rng.range(0, ENCOUNTER_EXTRA_DIST);
+      lastEncounterAt = now;
+      void triggerEncounter('你在探索途中感受到一缕不寻常的气息。');
+    }
+
+    // HUD 刷新
+    if (now - lastHudAt > HUD_INTERVAL_MS && hud) {
+      lastHudAt = now;
+      const poi = r.nearestPoi(2.2);
+      const bx = Math.max(0, Math.min(w.width - 1, Math.floor(px)));
+      const by = Math.max(0, Math.min(w.height - 1, Math.floor(py)));
+      hud.update(st, {
+        location: `【${poi ? poi.name : biomeName(biomeAt(w, bx, by))}】${timeOfDayLabel(hourOfDay(st))} · 坐标 (${bx}, ${by})`,
+        prompt:
+          poi && !combat.active && !modalOpen
+            ? `按 E 与「${poi.name}」互动（${POI_DEFS[poi.kind].label}）`
+            : null,
+        combat,
+        dodgeCooldown: r.getDodgeCooldown(),
+      });
+    }
+
+    // 自动存档
+    if (now - lastSaveAt > SAVE_INTERVAL_MS) {
+      lastSaveAt = now;
+      saveGame(st);
+    }
+  };
+
+  const startLoop = (): void => {
+    lastFrameTime = nowMs();
+    cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(frame);
+  };
+
+  const stopLoop = (): void => {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+  };
+
+  // ---------- 输入 ----------
+  const onCanvasMouseDown = (ev: MouseEvent): void => {
+    if (!state || !worldRender || modalOpen) return;
+    if (ev.button !== 0) return;
+    const aim = worldRender.screenToGround(ev.clientX, ev.clientY);
+    if (aim) castBasicAt(aim);
+  };
+
+  const onContextMenu = (ev: Event): void => {
+    ev.preventDefault();
+  };
+
+  const onGameKeyDown = (ev: KeyboardEvent): void => {
+    if (!state || !worldRender) return;
+    const tag = (document.activeElement?.tagName ?? '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (ev.code === 'KeyE' || ev.code === 'KeyF') {
+      if (modalOpen || actionLock || combat.active) return;
+      const poi = worldRender.nearestPoi(2.0);
+      if (poi) {
+        ev.preventDefault();
+        void enterPoi(poi);
+      }
+      return;
+    }
+    if (modalOpen || actionLock) return;
+    if (ev.code === 'Digit1') {
+      ev.preventDefault();
+      castByKey('spell');
+    } else if (ev.code === 'Digit2') {
+      ev.preventDefault();
+      castByKey('sword');
+    } else if (ev.code === 'Digit3') {
+      ev.preventDefault();
+      castByKey('talisman');
+    } else if (ev.code === 'Digit4') {
+      ev.preventDefault();
+      castByKey('heal');
+    } else if (ev.code === 'KeyJ') {
+      ev.preventDefault();
+      const target = nearestEnemy(combat, { x: worldRender.playerX, y: worldRender.playerY }, 9);
+      if (target) castBasicAt({ x: target.x, y: target.y });
+    }
+  };
+
+  // ---------- 界面切换 ----------
+  const destroyWorld = (): void => {
+    stopLoop();
+    for (const [, bar] of enemyBars) bar.wrap.remove();
+    enemyBars.clear();
+    actorMap.clear();
+    if (worldScreen) {
+      const canvas = worldScreen.querySelector('#world-canvas');
+      if (canvas) {
+        canvas.removeEventListener('mousedown', onCanvasMouseDown as EventListener);
+        canvas.removeEventListener('contextmenu', onContextMenu as EventListener);
+      }
+    }
+    worldRender?.destroy();
+    worldRender = null;
+    hud?.destroy();
+    hud = null;
+    worldScreen?.remove();
+    worldScreen = null;
+    enemyBarLayer = null;
+    combat = createCombatState();
+    modalOpen = false;
+    actionLock = false;
+    combatEnding = false;
+  };
+
+  const clearScreens = (): void => {
+    stopLoop();
+    clear(modalLayer);
+    if (titleEl) {
+      titleEl.remove();
+      titleEl = null;
+    }
+    if (createHandle) {
+      createHandle.destroy();
+      createHandle.root.remove();
+      createHandle = null;
+    }
+    destroyWorld();
+    state = null;
+    world = null;
+  };
+
+  const showTitle = (): void => {
+    clearScreens();
+    titleEl = createTitleScreen({
+      save: loadGame(),
+      onNew: () => showCreate(),
+      onContinue: () => {
+        const saved = loadGame();
+        if (saved) startWorld(saved, false);
+        else toast.show('尚无前尘可续');
+      },
+      onSettings: () => openSettings(),
+      onLogs: () => openLogs(),
+    });
+    appRoot.appendChild(titleEl);
+  };
+
+  const showCreate = (): void => {
+    clearScreens();
+    createHandle = createCreateScreen({
+      onBack: () => showTitle(),
+      onConfirm: (draft) => {
+        const created = createNewGame(draft);
+        startWorld(created.state, true);
+      },
+      onSettings: () => openSettings(),
+    });
+    appRoot.appendChild(createHandle.root);
+  };
+
+  const persistNow = (): void => {
+    if (state) saveGame(state);
+  };
+
+  const onBeforeUnload = (): void => {
+    persistNow();
+  };
+
+  function startWorld(st: GameState, isNew: boolean): void {
+    clearScreens();
+    state = st;
+    const w: World = generateWorld(st.world.seed, st.world.width, st.world.height);
+    world = w;
+    skills = playerSkills(st.character);
+    combat = createCombatState();
+    rng = createRng((((st.seed ^ (Date.now() & 0x7fffffff)) >>> 0) || 1));
+    distanceWalked = 0;
+    nextEncounterAt = ENCOUNTER_MIN_DIST + 4;
+    lastEncounterAt = nowMs() - ENCOUNTER_COOLDOWN_MS;
+    escapeTimer = 0;
+
+    worldScreen = el('div', { className: 'world-screen', attrs: { id: 'world-screen' } });
+    appRoot.appendChild(worldScreen);
+    const canvas = el('canvas', {
+      className: 'world-canvas',
+      attrs: { id: 'world-canvas', tabindex: 0 },
+    });
+    worldScreen.appendChild(canvas);
+    worldScreen.appendChild(el('div', { className: 'fx-layer', attrs: { id: 'fx-layer' } }));
+    enemyBarLayer = el('div', { className: 'fx-layer', attrs: { id: 'enemy-bars-layer' } });
+    worldScreen.appendChild(enemyBarLayer);
+    worldScreen.appendChild(el('div', { className: 'player-hit-flash', attrs: { id: 'player-hit-flash' } }));
+
+    try {
+      worldRender = new WorldRender({
+        canvas,
+        world: w,
+        appearance: st.character.appearance,
+        startX: st.position.x,
+        startY: st.position.y,
+        labelParent: worldScreen,
+      });
+    } catch (err) {
+      worldScreen.appendChild(
+        el('div', {
+          className: 'error-box',
+          text: `渲染器初始化失败：${err instanceof Error ? err.message : String(err)}`,
+        }),
+      );
+      return;
+    }
+
+    hud = createHud({
+      root: worldScreen,
+      world: w,
+      skills,
+      handlers: {
+        onSkill: (id) => castByKey(id),
+        onBasic: () => {
+          const target = state ? nearestEnemy(combat, { x: worldRender!.playerX, y: worldRender!.playerY }, 9) : null;
+          if (target) castBasicAt({ x: target.x, y: target.y });
+        },
+        onDodge: () => {
+          worldRender?.dodge();
+        },
+        onOpenMap: () => openMap(),
+        onSettings: () => openSettings(),
+        onLogs: () => openLogs(),
+        onSave: () => {
+          if (state && saveGame(state)) toast.show('已存档');
+        },
+      },
+    });
+
+    canvas.addEventListener('mousedown', onCanvasMouseDown as EventListener);
+    canvas.addEventListener('contextmenu', onContextMenu as EventListener);
+    window.addEventListener('keydown', onGameKeyDown);
+    window.addEventListener('beforeunload', onBeforeUnload);
+
+    lastPosX = worldRender.playerX;
+    lastPosY = worldRender.playerY;
+    lastHudAt = 0;
+    lastExploreAt = 0;
+    lastSaveAt = nowMs();
+    modalOpen = false;
+    actionLock = false;
+    combatEnding = false;
+
+    if (!runtime.isConfigured()) refreshAiBanner();
+    startLoop();
+    refreshAiBanner();
+
+    if (isNew) {
+      addJournal(
+        st,
+        '踏入此界',
+        `「${st.character.name}」踏入这片未经定稿的修真大陆，前路皆由己择。`,
+        'story',
+      );
+      saveGame(st);
+      toast.show('WASD 移动 · Q/R 旋转视角 · 滚轮缩放 · E 互动 · 左键/J 普攻 · 1–4 技能', 5200);
+      window.setTimeout(() => {
+        if (state === st && !destroyed) {
+          void triggerEncounter('你刚踏入此界，四周灵气浮动，前方似有异象。');
+        }
+      }, 600);
+    } else {
+      addJournal(st, '重返此界', `你继续「${st.character.name}」的修行旅程。`, 'system');
+      toast.show('已继续前尘 · 按 E 与附近地标互动');
+    }
+  }
+
+  // ---------- 调试钩子（E2E 用，不属于游戏内容） ----------
+  const debugApi = {
+    version: 'p28',
+    getState: () => state,
+    getRender: () => (worldRender ? worldRender.getDebug() : null),
+    getCombat: () => combat,
+    getModal: () => {
+      const modal = modalLayer.querySelector('.modal');
+      return modal ? modal.id : null;
+    },
+    getAiConfigured: () => runtime.isConfigured(),
+    getWorldPois: () =>
+      world ? world.pois.map((p) => ({ id: p.id, name: p.name, kind: p.kind, x: p.x, y: p.y })) : [],
+    forceEncounter: async (trigger?: string): Promise<void> => {
+      await triggerEncounter(trigger ?? '你在探索途中感受到一缕不寻常的气息。');
+    },
+    forcePoi: async (id: string): Promise<void> => {
+      if (!world) return;
+      const poi = world.pois.find((p) => p.id === id);
+      if (!poi) return;
+      if (worldRender) worldRender.teleport(poi.x + 0.5, poi.y + 1.8);
+      await enterPoi(poi);
+    },
+    forceCombat: (kinds?: EnemyKind[]): void => {
+      if (modalOpen || combat.active) return;
+      startCombat(kinds && kinds.length > 0 ? kinds : ['bandit'], '一道杀气逼近，战斗一触即发。');
+    },
+    teleportToPoi: (id: string): boolean => {
+      if (!world || !worldRender) return false;
+      const poi = world.pois.find((p) => p.id === id);
+      if (!poi) return false;
+      worldRender.teleport(poi.x + 0.5, poi.y + 1.8);
+      return true;
+    },
+  };
+  window.__wjxxDebug = debugApi;
+
+  // ---------- 启动 ----------
+  applyFontScale(loadSettings().fontScale);
+  showTitle();
+
+  return {
+    destroy: () => {
+      destroyed = true;
+      stopLoop();
+      window.removeEventListener('keydown', onGameKeyDown);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      clearScreens();
+      toast.destroy();
+      if (window.__wjxxDebug === debugApi) delete window.__wjxxDebug;
+      appRoot.remove();
+    },
+  };
+}

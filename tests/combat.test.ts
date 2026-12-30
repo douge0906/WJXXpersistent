@@ -22,15 +22,17 @@ function makeChar() {
 }
 
 describe('combat · 即时动作战斗内核', () => {
-  it('四个技能按属性与境界成长', () => {
+  it('技能随属性与境界成长，高境界解锁飞剑', () => {
     const c = makeChar();
     const skills = playerSkills(c);
-    expect(skills.map((s) => s.id)).toEqual(['spell', 'sword', 'talisman', 'heal']);
-    expect(skills.map((s) => s.key)).toEqual(['1', '2', '3', '4']);
+    expect(skills.map((s) => s.id)).toEqual(['spell', 'sword', 'talisman', 'heal', 'swordIntent']);
+    expect(skills.map((s) => s.key)).toEqual(['1', '2', '3', '4', '5']);
     const spell0 = skills.find((s) => s.id === 'spell')!;
     c.realmIndex = 2;
-    const spell2 = playerSkills(c).find((s) => s.id === 'spell')!;
+    const skills2 = playerSkills(c);
+    const spell2 = skills2.find((s) => s.id === 'spell')!;
     expect(spell2.damage).toBeGreaterThan(spell0.damage);
+    expect(skills2.map((s) => s.id)).toContain('swordFly');
   });
 
   it('敌人属性随境界缩放，环形生成在玩家周围', () => {
@@ -89,10 +91,11 @@ describe('combat · 即时动作战斗内核', () => {
     expect(c.mp).toBe(c.maxMp);
     // 命中
     const mpBefore = c.mp;
+    const spell = skills.find((s) => s.id === 'spell')!;
     const hit = castSkill(combat, c, skills, 'spell', { x: 0, y: 0 }, { x: 10, y: 10 }, rng);
     expect(hit.ok).toBe(true);
     expect(hit.hits).toHaveLength(1);
-    expect(c.mp).toBe(mpBefore - 8);
+    expect(c.mp).toBe(mpBefore - spell.mpCost);
     expect(combat.cooldowns.spell).toBeGreaterThan(0);
     // 冷却中
     expect(castSkill(combat, c, skills, 'spell', { x: 0, y: 0 }, { x: 10, y: 10 }, rng).reason).toBe('技能冷却中');

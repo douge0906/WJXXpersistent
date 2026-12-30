@@ -495,8 +495,9 @@ export function createGameApp(root: HTMLElement): GameApp {
 
   const handleCastResult = (res: {
     ok: boolean;
-    hits: Array<{ enemyId: string; damage: number; killed: boolean }>;
+    hits: Array<{ enemyId: string; damage: number; killed: boolean; relation?: string }>;
     heal?: number;
+    combo?: { name: string; desc: string } | null;
   }): void => {
     if (!res.ok || !state || !worldRender) return;
     for (const h of res.hits) {
@@ -504,6 +505,9 @@ export function createGameApp(root: HTMLElement): GameApp {
       if (!e) continue;
       const gy = worldRender.getGroundHeight(e.x, e.y);
       spawnFloatText(`-${h.damage}`, e.x, gy + 2.0, e.y, 'float-dmg');
+      if (h.relation) {
+        spawnFloatText(h.relation, e.x - 0.6, gy + 2.35, e.y, h.relation === '克制' ? 'float-crit' : 'float-info');
+      }
       if (h.killed) {
         spawnFloatText(`击倒 ${e.name}`, e.x, gy + 2.45, e.y, 'float-info');
         removeEnemyActor(e.id);
@@ -513,6 +517,12 @@ export function createGameApp(root: HTMLElement): GameApp {
       const px = state.position.x;
       const py = state.position.y;
       spawnFloatText(`+${res.heal}`, px, worldRender.getGroundHeight(px, py) + 2.2, py, 'float-heal');
+    }
+    if (res.combo) {
+      hud?.showCombo(res.combo.name, res.combo.desc);
+      const px = state.position.x;
+      const py = state.position.y;
+      spawnFloatText(`连携·${res.combo.name}`, px, worldRender.getGroundHeight(px, py) + 2.6, py, 'float-crit');
     }
   };
 
@@ -845,6 +855,16 @@ export function createGameApp(root: HTMLElement): GameApp {
           void finishCombat(false);
         }
       }
+      // 灼烧等状态伤害飘字
+      if (tick.statusDamage) {
+        for (const sd of tick.statusDamage) {
+          const e = combat.enemies.find((x) => x.id === sd.enemyId);
+          if (!e) continue;
+          if (sd.damage > 0 && Math.random() < 0.35) {
+            spawnFloatText(`灼烧-${sd.damage}`, e.x, r.getGroundHeight(e.x, e.y) + 1.8, e.y, 'float-dmg');
+          }
+        }
+      }
       // 灵兽协助：每 1.6 秒攻击最近的敌人
       if (st.arts?.beast) {
         beastAttackTimer -= dt;
@@ -995,6 +1015,12 @@ export function createGameApp(root: HTMLElement): GameApp {
     } else if (ev.code === 'Digit4') {
       ev.preventDefault();
       castByKey('heal');
+    } else if (ev.code === 'Digit5') {
+      ev.preventDefault();
+      castByKey('swordIntent');
+    } else if (ev.code === 'Digit6') {
+      ev.preventDefault();
+      castByKey('swordFly');
     } else if (ev.code === 'KeyJ') {
       ev.preventDefault();
       const target = nearestEnemy(combat, { x: worldRender.playerX, y: worldRender.playerY }, 9);

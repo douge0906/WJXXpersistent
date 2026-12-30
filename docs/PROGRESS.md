@@ -598,3 +598,21 @@
 
 ### 下一步
 - 阶段 4b：剑修体系（剑诀/剑意/飞剑）与五行术法生克组合、战斗特效（刀光、粒子、符阵、天气光影）。
+
+## 2026-12-30 · 会话 31（P28 阶段 4b：剑修体系与五行术法连携）
+
+### 已完成
+- 新增 `src/core/sword.ts` 规则层：五行生克（`elementBeats`：克制 1.5、被克 0.75、同属 1）、敌人五行（`ENEMY_ELEMENT`：山匪土/魔修火/散修金/苍狼木/赤瞳灵虎金/青鳞蟒水）、五种五行术法（离火焚天灼烧 6 秒、玄水寒掌冻结 2 秒、青木缠藤汲取 30%、庚金剑气破甲 6 秒、厚土震眩晕 1.2 秒）、五种组合技（水火既济、木火通明、金水相涵、土木相生、火炼真金，4 秒窗口）、剑修三部剑诀（剑气斩、剑意·破军满 100 释放并消耗全部剑意、飞剑·流光筑基解锁）。
+- `src/core/combat.ts`：`SkillId` 扩展 `swordIntent`/`swordFly`；`SkillDef` 增加 `element/sword/selfCentered`；`EnemyState` 增加五行与 `burnDps/armorBreak/stun/freeze` 状态；`CombatState` 增加 `sword.intent`、`elementCasts`、`lastCombo`；`tickCombat` 处理灼烧持续掉血、冻结减速、眩晕停手；`dealDamage` 应用五行相克与破甲 +25%；`castBasicAttack` 命中累积 10 点剑意；`castSkill` 处理术法状态、连携倍率与组合效果（爆裂/回血/全场冻结/全场眩晕）、剑意技消耗。
+- `src/ui/hud.ts`：新增剑意条 `#sword-intent`（100 满格高亮提示可放「剑意·破军」）、连携横幅 `#combo-toast`，技能冷却数组扩展到六项，`Hud` 接口新增 `showCombo`。
+- `src/app.ts`：数字键新增 `5` 剑意技、`6` 飞剑；`handleCastResult` 显示五行「克制/被克」浮字、连携横幅与连携浮字；帧循环显示灼烧伤害飘字。
+- `src/ui/styles.css`：追加剑意条、连携横幅样式。
+- 测试：新增 `tests/sword.test.ts` 9 项（生克、敌人五行、术法伤害倍率、连携触发与失效、战斗连携、灼烧状态、剑意累积上限与满格判定、普攻/剑诀积剑意与剑意技伤害、飞剑筑基门槛与成长）；`tests/combat.test.ts` 技能清单断言更新为五项并校验筑基解锁飞剑。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 13 个测试文件 / 94 项全绿。
+- `node scripts/vite-run.mjs build` 成功（dist/assets/index-bvsXcaLR.js 679.50 kB、index-D3KdWrL3.css 68.94 kB）。
+- `node scripts/e2e_p28.mjs` 全流程通过（AI mock 调用 10 次）；截图 `28_combat.png` 确认剑意条与技能栏显示正常。
+
+### 下一步
+- 阶段 4c：战斗特效（刀光、粒子、符阵、天气/时辰光影）与施法动作表现；阶段 6 美术素材生成管线。

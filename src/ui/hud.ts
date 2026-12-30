@@ -34,6 +34,7 @@ export interface Hud {
   root: HTMLDivElement;
   update(state: GameState, info: HudInfo): void;
   setError(message: string | null): void;
+  showCombo(name: string, desc: string): void;
   destroy(): void;
 }
 
@@ -171,6 +172,15 @@ export function createHud(opts: HudOptions): Hud {
     ),
     makeSlot('skill-dodge', '空格', '闪避', 'Shift/空格', 'skill-dodge', () => handlers.onDodge()),
   ]);
+  // 剑意条（战斗时显示）：满 100 可释放「剑意·破军」
+  const swordIntentFill = el('div', { className: 'sword-intent-fill' });
+  const swordIntentText = el('div', { className: 'sword-intent-text', attrs: { id: 'sword-intent-text' } });
+  const swordIntentEl = el('div', { className: 'sword-intent-wrap', attrs: { id: 'sword-intent' } }, [
+    swordIntentText,
+    el('div', { className: 'sword-intent-bar' }, [swordIntentFill]),
+  ]);
+  const comboToast = el('div', { className: 'combo-toast', attrs: { id: 'combo-toast' } });
+  opts.root.appendChild(comboToast);
 
   // ----- 见闻录 -----
   const journalLines = el('div', { attrs: { id: 'hud-journal-lines' } });
@@ -195,6 +205,7 @@ export function createHud(opts: HudOptions): Hud {
     combatBanner,
     interactEl,
     skillBar,
+    swordIntentEl,
     journal,
     minimapWrap,
   ]);
@@ -236,7 +247,7 @@ export function createHud(opts: HudOptions): Hud {
 
     // 技能冷却
     const combat = info.combat;
-    const spellIds: SkillId[] = ['spell', 'sword', 'talisman', 'heal'];
+    const spellIds: SkillId[] = ['spell', 'sword', 'talisman', 'heal', 'swordIntent', 'swordFly'];
     for (const id of spellIds) {
       const slot = skillButtons.get(`skill-${id}`);
       if (!slot) continue;
@@ -248,8 +259,16 @@ export function createHud(opts: HudOptions): Hud {
         slot.cd.style.display = 'none';
       }
       const def = skills.find((s) => s.id === id);
-      slot.btn.classList.toggle('empty', !!def && c.mp < def.mpCost && cd <= 0.05);
+      let empty = !!def && c.mp < def.mpCost && cd <= 0.05;
+      if (id === 'swordIntent' && combat.sword.intent < 100) empty = true;
+      slot.btn.classList.toggle('empty', empty);
     }
+    // 剑意条
+    const intentPct = Math.max(0, Math.min(100, combat.sword.intent));
+    swordIntentFill.style.width = `${intentPct}%`;
+    swordIntentText.textContent = `剑意 ${Math.round(intentPct)}/100${intentPct >= 100 ? ' · 可放「剑意·破军」(5)' : ''}`;
+    swordIntentEl.classList.toggle('full', intentPct >= 100);
+    swordIntentEl.style.display = combat.active ? '' : 'none';
     const basicSlot = skillButtons.get('skill-basic');
     if (basicSlot) {
       if (combat.basicCooldown > 0.05) {
@@ -307,11 +326,22 @@ export function createHud(opts: HudOptions): Hud {
     errorBanner.textContent = message;
   }
 
+  let comboTimer = 0;
+  /** 显示五行连携横幅（约 2 秒） */
+  function showCombo(name: string, desc: string): void {
+    comboToast.textContent = `✦ ${name} · ${desc}`;
+    comboToast.classList.add('show');
+    window.clearTimeout(comboTimer);
+    comboTimer = window.setTimeout(() => comboToast.classList.remove('show'), 2000);
+  }
+
   return {
     root,
     update,
     setError,
+    showCombo,
     destroy: () => {
+      window.clearTimeout(comboTimer);
       root.remove();
     },
   };

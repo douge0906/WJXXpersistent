@@ -1,6 +1,7 @@
 // 万劫问仙 · 核心状态类型（2.5D 开放世界 AI 修仙沙盒）
 import type { AttrKey, Element } from './constants';
 import type { Appearance } from './appearance';
+import type { ArtsState } from './arts';
 
 export type Attributes = Record<AttrKey, number>;
 
@@ -85,6 +86,10 @@ export interface GameState {
   memories: MemoryEntry[];
   aiLog: AiLogEntry[];
   flags: Record<string, string | number | boolean>;
+  /** 背包：材料 / 丹药 / 符箓（键见 core/arts.inventoryLabel） */
+  inventory: Record<string, number>;
+  /** 百艺状态：法宝、阵法、灵兽、驯服候选与图鉴 */
+  arts: ArtsState;
 }
 
 export interface MetaState {

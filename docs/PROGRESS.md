@@ -580,3 +580,21 @@
 ### 下一步
 - 阶段 4b/5：玩法深化——剑修、术法、特效、炼丹、炼器、符箓、阵法、御兽各自独立循环。
 
+## 2026-12-30 · 会话 30（P28 阶段 4b/5：百艺系统——采集、炼丹、炼器、符箓、阵法、御兽）
+
+### 已完成
+- 新增 `src/core/arts.ts` 百艺规则层（纯确定性函数）：物品与品质（`low/mid/high/perfect`）、四种丹方（聚气丹/回春丹/凝神丹/破境丹，品质倍率 0.6/1/1.5/2.2）、三种法宝（玄铁剑/寒霜剑/灵晶法印，攻击 +6/+12/+14）、三道符文小游戏（离火符/护身符/遁地符）、三座阵法（聚灵阵修为 +25%、护身阵减伤 25%、聚财阵灵石 +25%）、三种灵兽（苍狼/赤瞳灵虎/青鳞蟒，亲密度最高 5、每点攻击 +2）、采集冷却 120 秒、妖丹驯服概率 `clamp(0.45 + realmIndex*0.06 + (悟性-50)*0.004, 0.25, 0.95)`。
+- `GameState` 新增 `inventory` 与 `arts`；新游戏初始化、旧存档读取补齐；`src/core/combat.ts` 的普攻与技能支持额外攻击加成参数；`src/core/game.ts` 效果结算应用阵法加成。
+- 新增 `src/ui/arts.ts` 百艺工坊弹窗（炼丹火候条、炼器三锤、符箓笔序、阵法布/撤、御兽驯服/喂食、背包服丹）。
+- `src/ui/hud.ts` 右上角新增「百艺」按钮；`src/app.ts` 接入：`G` 采集、`B` 打开百艺、`1–4` 技能中符箓消耗离火符增伤、护身符受伤自动消耗减免 15%、灵兽随行模型与每 1.6 秒协战、击杀妖兽记录驯服候选并掉落兽骨/妖丹、法宝加成、阵法影响结算、`__wjxxDebug` 新增 `openArts/gatherNearby/grantItem`；修复百艺弹窗被 HUD 遮挡的问题（直接挂到 `modalLayer`）。
+- 样式：`src/ui/styles.css` 追加百艺面板全套样式。
+- 测试：新增 `tests/arts.test.ts` 9 项；全量 `npx vitest run` 12 个测试文件 / 85 项全绿。
+- E2E：`scripts/e2e_p28.mjs` 新增「采集与百艺工坊（炼丹得 `pill_qi_low`）」步骤并刷新全部截图（新增 `28_arts_alchemy.png`、`28_arts_bag.png`）。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 85 项全绿；`node scripts/vite-run.mjs build` 成功（dist/assets/index-DkU_vIbj.js 672.48 kB、index-QbGjA1Yu.css 67.87 kB）。
+- `node scripts/e2e_p28.mjs` 全流程通过（AI mock 调用 10 次）。
+- 截图人工验收：`28_arts_alchemy.png`（炼丹面板火候条与丹方卡片正常）。
+
+### 下一步
+- 阶段 4b：剑修体系（剑诀/剑意/飞剑）与五行术法生克组合、战斗特效（刀光、粒子、符阵、天气光影）。

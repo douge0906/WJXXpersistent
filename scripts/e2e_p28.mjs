@@ -389,6 +389,42 @@ try {
   assert(afterFight.character.hp >= 1, '战斗后气血应 >= 1');
   console.log(`✓ 即时战斗：击杀苍狼、AI 结算（hp=${afterFight.character.hp}/${afterFight.character.maxHp}）`);
 
+  // 8.5 百艺工坊：采集 → 炼丹 → 背包可见
+  const herb = pois.find((p) => p.kind === 'herb');
+  if (herb) {
+    await page.evaluate((id) => {
+      window.__wjxxDebug.teleportToPoi(id);
+      window.__wjxxDebug.gatherNearby();
+    }, herb.id);
+    await page.waitForTimeout(300);
+    const afterGather = await page.evaluate(() => window.__wjxxDebug.getState().inventory);
+    const gatheredSome = Object.values(afterGather || {}).some((n) => n > 0);
+    assert(gatheredSome, `采集灵田后背包应有物品，实际：${JSON.stringify(afterGather)}`);
+  }
+  await page.evaluate(() => {
+    window.__wjxxDebug.grantItem('herb_dew', 4);
+    window.__wjxxDebug.grantItem('ore_iron', 2);
+  });
+  await page.evaluate(() => window.__wjxxDebug.openArts());
+  await waitFor(page, '#arts-modal', 5000, '百艺工坊弹窗');
+  await page.click('#arts-tab-alchemy');
+  await page.waitForTimeout(120);
+  const beforePill = await page.evaluate(() => JSON.stringify(window.__wjxxDebug.getState().inventory));
+  await page.click('#btn-alchemy-strike');
+  await page.waitForTimeout(150);
+  const afterAlchemy = await page.evaluate(() => window.__wjxxDebug.getState().inventory);
+  const pillKeys = Object.keys(afterAlchemy).filter((k) => k.startsWith('pill_'));
+  assert(pillKeys.length > 0, `炼丹后应获得丹药（此前 ${beforePill}）`);
+  await page.screenshot({ path: resolve(outDir, '28_arts_alchemy.png') });
+  await page.click('#arts-tab-bag');
+  await page.waitForTimeout(120);
+  const bagText = await page.locator('#arts-body').innerText();
+  assert(bagText.includes('背包') || bagText.includes('凝露草') || bagText.includes('聚气丹') || bagText.includes('玄铁'), '背包页应显示物品');
+  await page.screenshot({ path: resolve(outDir, '28_arts_bag.png') });
+  await page.click('#btn-arts-close');
+  await page.waitForSelector('#arts-modal', { state: 'detached', timeout: 5000 });
+  console.log(`✓ 采集与百艺工坊：炼丹得 ${pillKeys.join(',')}`);
+
   // 9. 无兜底：AI 请求失败时应弹出错误提示而非预写剧情
   failWindow.on = true;
   mockState.failNext = 3;

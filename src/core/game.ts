@@ -30,6 +30,8 @@ export function createNewGame(draft: CharacterDraft, seed?: number): { state: Ga
     memories: [],
     aiLog: [],
     flags: {},
+    inventory: {},
+    arts: { weapon: null, formation: null, beast: null, candidates: [], tamed: [] },
   };
   return { state, world };
 }
@@ -66,9 +68,14 @@ export function addMemory(state: GameState, text: string): void {
 export function applyEffects(state: GameState, effects: GameEffect[]): string[] {
   const c = state.character;
   const lines: string[] = [];
+  // 阵法加成：聚灵阵（正修为 ×1.25）、护身阵（负气血 ×0.75）、聚财阵（正灵石 ×1.25）
+  const formation = state.arts?.formation ?? null;
   for (const e of effects) {
-    const amt = Math.round(e.amount);
+    let amt = Math.round(e.amount);
     if (!Number.isFinite(amt) || amt === 0) continue;
+    if (e.type === 'cultivation' && amt > 0 && formation === 'ju_ling') amt = Math.round(amt * 1.25);
+    if (e.type === 'hp' && amt < 0 && formation === 'hu_shen') amt = Math.round(amt * 0.75);
+    if (e.type === 'spiritStones' && amt > 0 && formation === 'ju_cai') amt = Math.round(amt * 1.25);
     switch (e.type) {
       case 'hp': {
         const before = c.hp;

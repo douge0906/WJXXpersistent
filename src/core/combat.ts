@@ -285,12 +285,13 @@ function dealDamage(
   return { totalDamage, hits };
 }
 
-/** 左键普攻：以点击地面位置为圆心命中范围内最近的敌人 */
+/** 左键普攻：以点击地面位置为圆心命中范围内最近的敌人；bonus 为法宝/灵兽等的额外攻击 */
 export function castBasicAttack(
   combat: CombatState,
   character: Character,
   aim: { x: number; y: number },
   rng: Rng,
+  bonus = 0,
 ): CastResult {
   if (!combat.active) return { ok: false, reason: '未在战斗中', totalDamage: 0, hits: [] };
   if (combat.basicCooldown > 0) return { ok: false, reason: '出手间隔中', totalDamage: 0, hits: [] };
@@ -300,13 +301,13 @@ export function castBasicAttack(
   if (inRange.length === 0) return { ok: false, reason: '目标不在范围内', totalDamage: 0, hits: [] };
 
   combat.basicCooldown = 0.35;
-  const base = Math.round(6 + character.attributes.physique * 0.18 + character.realmIndex * 4);
+  const base = Math.round(6 + character.attributes.physique * 0.18 + character.realmIndex * 4) + Math.max(0, Math.round(bonus));
   const { totalDamage, hits } = dealDamage(combat, [inRange[0]], base, rng);
   combat.basicHits += 1;
   return { ok: true, totalDamage, hits };
 }
 
-/** 数字键技能：治疗作用于自身；术法/剑诀以瞄准点为目标；符箓以自身为心 */
+/** 数字键技能：治疗作用于自身；术法/剑诀以瞄准点为目标；符箓以自身为心；bonus 为法宝/灵兽/符箓的额外伤害 */
 export function castSkill(
   combat: CombatState,
   character: Character,
@@ -315,6 +316,7 @@ export function castSkill(
   playerPos: { x: number; y: number },
   aim: { x: number; y: number },
   rng: Rng,
+  bonus = 0,
 ): CastResult {
   if (!combat.active) return { ok: false, reason: '未在战斗中', totalDamage: 0, hits: [] };
   const skill = skills.find((s) => s.id === skillId);
@@ -342,7 +344,8 @@ export function castSkill(
   character.mp = Math.max(0, character.mp - skill.mpCost);
   combat.cooldowns[skillId] = skill.cooldown;
   combat.skillCasts += 1;
-  const { totalDamage, hits } = dealDamage(combat, targets, skill.damage, rng);
+  const raw = skill.damage + Math.max(0, Math.round(bonus));
+  const { totalDamage, hits } = dealDamage(combat, targets, raw, rng);
   return { ok: true, skill, totalDamage, hits };
 }
 

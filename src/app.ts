@@ -42,6 +42,22 @@ import { createRng } from './core/rng';
 import { loadGame, saveGame } from './core/save';
 import { loadSettings } from './core/settings';
 import type { GameState } from './core/types';
+import {
+  TALI_FIRE_BONUS,
+  beastAttackBonus,
+  beastDrops,
+  consumeTalisman,
+  ensureArts,
+  escapeDistanceFactor,
+  gatherAtPoi,
+  recordBeastCandidate,
+  talismanCount,
+  weaponAttackBonus,
+  addItem,
+  inventoryLabel,
+  type ItemId,
+} from './core/arts';
+import { createCreatureModel } from './render/models';
 import { createEnemyModel } from './render/models';
 import { WorldRender, type ActorHandle, type RenderDebug } from './render/world-render';
 import { createCreateScreen } from './ui/create';
@@ -55,6 +71,7 @@ import {
   buildStoryModal,
   type DialogueModalHandle,
 } from './ui/encounter';
+import { createArtsModal } from './ui/arts';
 import { createHud, type Hud } from './ui/hud';
 import { createMapModal } from './ui/map';
 import { createLogModal, createSettingsModal } from './ui/settings';
@@ -76,6 +93,9 @@ declare global {
       forcePoi(id: string): Promise<void>;
       forceCombat(kinds?: EnemyKind[]): void;
       teleportToPoi(id: string): boolean;
+      openArts(): boolean;
+      gatherNearby(): boolean;
+      grantItem(id: string, count?: number): boolean;
     };
   }
 }
@@ -118,6 +138,9 @@ export function createGameApp(root: HTMLElement): GameApp {
   let logsWrap: HTMLDivElement | null = null;
   let combat: CombatState = createCombatState();
   let skills: SkillDef[] = [];
+  let beastActor: ActorHandle | null = null;
+  let beastAttackTimer = 0;
+  let artsWrap: HTMLDivElement | null = null;
   let rng = createRng(((Date.now() ^ 0x51ed270b) >>> 0) || 1);
   const actorMap = new Map<string, { handle: ActorHandle; lastX: number; lastY: number }>();
   const enemyBars = new Map<string, { wrap: HTMLDivElement; fill: HTMLDivElement }>();
@@ -258,6 +281,98 @@ export function createGameApp(root: HTMLElement): GameApp {
     appRoot.appendChild(logsWrap);
   };
 
+  // ---------- 百艺弹窗 ----------
+  const openArts = (): void => {
+    if (!state || modalOpen || combat.active) return;
+    if (artsWrap) return;
+    let handle: { root: HTMLDivElement; destroy(): void } | null = null;
+    handle = createArtsModal({
+      state,
+      onChange: (message) => {
+        if (!state) return;
+        saveGame(state);
+        if (message) toast.show(message);
+      },
+      onClose: () => {
+        handle?.destroy();
+        artsWrap?.remove();
+        artsWrap = null;
+        closeModal();
+        syncBeastActor();
+      },
+    });
+    modalOpen = true;
+    worldRender?.setInputEnabled(false);
+    clear(modalLayer);
+    artsWrap = handle.root;
+    modalLayer.appendChild(handle.root);
+  };
+
+  // ---------- 采集（灵田 / 矿脉 / 妖穴） ----------
+  const gatherNearby = (): void => {
+    if (!state || !worldRender || !world) return;
+    if (modalOpen || combat.active || actionLock) return;
+    const poi = worldRender.nearestPoi(2.2);
+    if (!poi) {
+      toast.show('附近没有可采集的地标');
+      return;
+    }
+    const res = gatherAtPoi(state, { id: poi.id, kind: poi.kind }, rng);
+    if (res === null) {
+      toast.show('此处灵材已被采空，稍后再来');
+      return;
+    }
+    if (res.items.length === 0) {
+      toast.show('此处没有可采集的灵材');
+      return;
+    }
+    toast.show(res.msg);
+    addJournal(state, `采集 ${poi.name}`, res.msg, 'explore');
+    addMemory(state, `曾在${poi.name}采得 ${res.msg}`);
+    saveGame(state);
+  };
+
+  // ---------- 灵兽随行 ----------
+  const syncBeastActor = (): void => {
+    if (!state || !worldRender) return;
+    const beast = state.arts?.beast ?? null;
+    if (!beast) {
+      if (beastActor) {
+        worldRender.removeActor(beastActor);
+        beastActor = null;
+      }
+      return;
+    }
+    if (beastActor) {
+      const rig = beastActor.rig.group;
+      rig.position.set(worldRender.playerX + 1.1, worldRender.getGroundHeight(worldRender.playerX + 1.1, worldRender.playerY + 0.6), worldRender.playerY + 0.6);
+      return;
+    }
+    const rig = createCreatureModel(beast.kind);
+    beastActor = worldRender.addActor(rig, worldRender.playerX + 1.1, worldRender.playerY + 0.6, 0);
+  };
+
+  const updateBeastActor = (dt: number, now: number): void => {
+    if (!state || !worldRender || !beastActor) return;
+    const px = worldRender.playerX;
+    const py = worldRender.playerY;
+    const tx = px + 1.1;
+    const ty = py + 0.6;
+    const g = beastActor.rig.group;
+    const dx = tx - g.position.x;
+    const dz = ty - g.position.z;
+    const d = Math.hypot(dx, dz);
+    const moving = d > 0.08;
+    if (moving) {
+      const step = Math.min(d, 4.2 * dt);
+      g.position.x += (dx / d) * step;
+      g.position.z += (dz / d) * step;
+      g.position.y = worldRender.getGroundHeight(g.position.x, g.position.z);
+      g.rotation.y = Math.atan2(dx, dz) + Math.PI;
+    }
+    beastActor.rig.animate(now / 1000, moving);
+  };
+
   const openMap = (): void => {
     if (!world || !state) return;
     if (modalOpen) return;
@@ -291,6 +406,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     actorMap.clear();
     combat = createCombatState();
     escapeTimer = 0;
+    beastAttackTimer = 0;
   };
 
   const addEnemyBar = (e: EnemyState): void => {
@@ -409,7 +525,7 @@ export function createGameApp(root: HTMLElement): GameApp {
 
   const castBasicAt = (aim: { x: number; y: number }): void => {
     if (!state) return;
-    const res = castBasicAttack(combat, state.character, aim, rng);
+    const res = castBasicAttack(combat, state.character, aim, rng, weaponAttackBonus(state));
     handleCastResult(res);
   };
 
@@ -422,7 +538,15 @@ export function createGameApp(root: HTMLElement): GameApp {
     const pos = { x: worldRender.playerX, y: worldRender.playerY };
     const target = nearestEnemy(combat, pos, 9);
     const aim = target ? { x: target.x, y: target.y } : pos;
-    const res = castSkill(combat, state.character, skills, skillId, pos, aim, rng);
+    let bonus = weaponAttackBonus(state);
+    if (skillId === 'talisman') {
+      // 离火符：施放镇邪符时自动燃用一张，本次伤害大增
+      if (consumeTalisman(state, 'tali_fire')) {
+        bonus += TALI_FIRE_BONUS;
+        spawnFloatText('离火符', pos.x, worldRender.getGroundHeight(pos.x, pos.y) + 2.4, pos.y, 'float-info');
+      }
+    }
+    const res = castSkill(combat, state.character, skills, skillId, pos, aim, rng, bonus);
     if (!res.ok && res.reason) toast.show(res.reason);
     handleCastResult(res);
   };
@@ -438,8 +562,19 @@ export function createGameApp(root: HTMLElement): GameApp {
     escapeTimer = 0;
     const enemyNames = combat.enemies.map((e) => e.name);
     const title = victory ? '战斗胜利' : '力战不敌';
+    let dropText = '';
+    if (victory) {
+      // 击杀妖兽：记录可驯候选，并掉落兽骨 / 妖丹
+      const kinds = combat.enemies.map((e) => e.kind);
+      for (const k of kinds) recordBeastCandidate(state, k);
+      const drops = beastDrops(kinds, rng);
+      if (drops.length > 0) {
+        for (const d of drops) addItem(state, d.id, d.count);
+        dropText = `　掉落：${drops.map((d) => `${inventoryLabel(d.id)}×${d.count}`).join('、')}。`;
+      }
+    }
     const text = victory
-      ? `你击倒了${enemyNames.join('、')}。`
+      ? `你击倒了${enemyNames.join('、')}。${dropText}`
       : `${enemyNames.join('、')}将你击倒在地，你重伤退走。`;
     const encounter: EncounterDef = {
       title,
@@ -690,15 +825,45 @@ export function createGameApp(root: HTMLElement): GameApp {
       }
     }
 
+    // 灵兽随行模型
+    updateBeastActor(dt, now);
+
     // 战斗推进（弹窗打开时暂停）
     if (combat.active && !modalOpen) {
       const tick = tickCombat(combat, { x: px, y: py }, st.character, dt, rng);
       if (tick.damageToPlayer > 0) {
-        st.character.hp = Math.max(1, st.character.hp - tick.damageToPlayer);
+        // 护身符：持有即减免 15% 伤害，每受到一次伤害消耗一张
+        let dmg = tick.damageToPlayer;
+        if (talismanCount(st, 'tali_guard') > 0 && consumeTalisman(st, 'tali_guard')) {
+          dmg = Math.max(1, Math.round(dmg * 0.85));
+          spawnFloatText('护身符', px, r.getGroundHeight(px, py) + 2.5, py, 'float-info');
+        }
+        st.character.hp = Math.max(1, st.character.hp - dmg);
         flashPlayerHit();
-        spawnFloatText(`-${tick.damageToPlayer}`, px, r.getGroundHeight(px, py) + 2.2, py, 'float-dmg');
+        spawnFloatText(`-${dmg}`, px, r.getGroundHeight(px, py) + 2.2, py, 'float-dmg');
         if (st.character.hp <= 1) {
           void finishCombat(false);
+        }
+      }
+      // 灵兽协助：每 1.6 秒攻击最近的敌人
+      if (st.arts?.beast) {
+        beastAttackTimer -= dt;
+        if (beastAttackTimer <= 0) {
+          beastAttackTimer = 1.6;
+          const target = nearestEnemy(combat, { x: px, y: py }, 6);
+          if (target) {
+            const bonus = beastAttackBonus(st);
+            const dmg = Math.max(1, Math.round((bonus + st.character.realmIndex * 3) * (0.9 + rng.next() * 0.2)));
+            target.hp = Math.max(0, target.hp - dmg);
+            target.hitFlash = 0.18;
+            spawnFloatText(`-${dmg}`, target.x, r.getGroundHeight(target.x, target.y) + 2.0, target.y, 'float-dmg');
+            if (target.hp <= 0 && target.alive) {
+              target.alive = false;
+              combat.enemiesDefeated += 1;
+              spawnFloatText(`击倒 ${target.name}`, target.x, r.getGroundHeight(target.x, target.y) + 2.45, target.y, 'float-info');
+              removeEnemyActor(target.id);
+            }
+          }
         }
       }
       const t = now / 1000;
@@ -720,7 +885,7 @@ export function createGameApp(root: HTMLElement): GameApp {
       if (combat.active) {
         const alive = combat.enemies.filter((e) => e.alive);
         const minDist = alive.length > 0 ? Math.min(...alive.map((e) => Math.hypot(e.x - px, e.y - py))) : Infinity;
-        if (minDist > ESCAPE_DISTANCE) {
+        if (minDist > ESCAPE_DISTANCE * escapeDistanceFactor(st)) {
           escapeTimer += dt;
           if (escapeTimer >= ESCAPE_HOLD_SEC) {
             void finishCombat(false);
@@ -805,6 +970,18 @@ export function createGameApp(root: HTMLElement): GameApp {
       }
       return;
     }
+    if (ev.code === 'KeyG') {
+      if (modalOpen || actionLock || combat.active) return;
+      ev.preventDefault();
+      gatherNearby();
+      return;
+    }
+    if (ev.code === 'KeyB') {
+      if (modalOpen || actionLock || combat.active) return;
+      ev.preventDefault();
+      openArts();
+      return;
+    }
     if (modalOpen || actionLock) return;
     if (ev.code === 'Digit1') {
       ev.preventDefault();
@@ -842,6 +1019,8 @@ export function createGameApp(root: HTMLElement): GameApp {
     worldRender = null;
     hud?.destroy();
     hud = null;
+    beastActor = null;
+    artsWrap = null;
     worldScreen?.remove();
     worldScreen = null;
     enemyBarLayer = null;
@@ -963,6 +1142,7 @@ export function createGameApp(root: HTMLElement): GameApp {
           worldRender?.dodge();
         },
         onOpenMap: () => openMap(),
+        onArts: () => openArts(),
         onSettings: () => openSettings(),
         onLogs: () => openLogs(),
         onSave: () => {
@@ -975,6 +1155,10 @@ export function createGameApp(root: HTMLElement): GameApp {
     canvas.addEventListener('contextmenu', onContextMenu as EventListener);
     window.addEventListener('keydown', onGameKeyDown);
     window.addEventListener('beforeunload', onBeforeUnload);
+    // 旧存档补齐百艺状态，并恢复随行灵兽
+    ensureArts(st);
+    if (!st.inventory) st.inventory = {};
+    syncBeastActor();
 
     lastPosX = worldRender.playerX;
     lastPosY = worldRender.playerY;
@@ -997,7 +1181,7 @@ export function createGameApp(root: HTMLElement): GameApp {
         'story',
       );
       saveGame(st);
-      toast.show('WASD 移动 · Q/R 旋转视角 · 滚轮缩放 · E 互动 · 左键/J 普攻 · 1–4 技能', 5200);
+      toast.show('WASD 移动 · Q/R 旋转视角 · E 互动 · G 采集 · B 百艺 · 左键/J 普攻 · 1–4 技能', 5200);
       window.setTimeout(() => {
         if (state === st && !destroyed) {
           void triggerEncounter('你刚踏入此界，四周灵气浮动，前方似有异象。');
@@ -1041,6 +1225,22 @@ export function createGameApp(root: HTMLElement): GameApp {
       const poi = world.pois.find((p) => p.id === id);
       if (!poi) return false;
       worldRender.teleport(poi.x + 0.5, poi.y + 1.8);
+      return true;
+    },
+    openArts: (): boolean => {
+      if (!state || modalOpen || combat.active) return false;
+      openArts();
+      return true;
+    },
+    gatherNearby: (): boolean => {
+      if (!state || modalOpen || combat.active) return false;
+      gatherNearby();
+      return true;
+    },
+    grantItem: (id: string, count = 1): boolean => {
+      if (!state) return false;
+      addItem(state, id as ItemId, count);
+      saveGame(state);
       return true;
     },
   };

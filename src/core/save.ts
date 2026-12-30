@@ -1,6 +1,7 @@
 // 万劫问仙 · 存档（localStorage）
 import { META_KEY, SAVE_KEY, SAVE_VERSION } from './constants';
 import type { GameState, MetaState } from './types';
+import { ensureArts } from './arts';
 
 function storage(): Storage | null {
   try {
@@ -47,6 +48,9 @@ export function loadGame(): GameState | null {
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (!isGameState(parsed)) return null;
+    // 旧存档补齐背包与百艺字段
+    if (!parsed.inventory || typeof parsed.inventory !== 'object') parsed.inventory = {};
+    ensureArts(parsed);
     return parsed;
   } catch {
     return null;

@@ -10,6 +10,7 @@ export interface HudHandlers {
   onBasic(): void;
   onDodge(): void;
   onOpenMap(): void;
+  onArts(): void;
   onSettings(): void;
   onLogs(): void;
   onSave(): void;
@@ -125,6 +126,7 @@ export function createHud(opts: HudOptions): Hud {
 
   // ----- 右上：功能按钮 -----
   const topRight = el('div', { className: 'hud-top-right' }, [
+    button('百艺', 'btn btn-small', () => handlers.onArts(), { id: 'btn-arts' }),
     button('世界地图', 'btn btn-small', () => handlers.onOpenMap(), { id: 'btn-world-map' }),
     button('天机设置', 'btn btn-small', () => handlers.onSettings(), { id: 'btn-settings' }),
     button('AI 日志', 'btn btn-small', () => handlers.onLogs(), { id: 'btn-logs' }),

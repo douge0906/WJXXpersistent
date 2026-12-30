@@ -75,6 +75,7 @@ import { createArtsModal } from './ui/arts';
 import { createHud, type Hud } from './ui/hud';
 import { createMapModal } from './ui/map';
 import { createLogModal, createSettingsModal } from './ui/settings';
+import { createAssetsModal } from './ui/assets';
 import { ToastLayer } from './ui/toast';
 import { createTitleScreen } from './ui/title';
 import { POI_DEFS, biomeAt, biomeName, isWalkable, type Poi, type World } from './world/world';
@@ -136,6 +137,7 @@ export function createGameApp(root: HTMLElement): GameApp {
   let createHandle: { root: HTMLDivElement; destroy(): void } | null = null;
   let settingsWrap: HTMLDivElement | null = null;
   let logsWrap: HTMLDivElement | null = null;
+  let assetsWrap: HTMLDivElement | null = null;
   let combat: CombatState = createCombatState();
   let skills: SkillDef[] = [];
   let beastActor: ActorHandle | null = null;
@@ -280,6 +282,20 @@ export function createGameApp(root: HTMLElement): GameApp {
     });
     logsWrap = el('div', { className: 'overlay-top' }, [handle.root]);
     appRoot.appendChild(logsWrap);
+  };
+
+  const openAssets = (): void => {
+    if (assetsWrap) return;
+    let handle: { root: HTMLDivElement; destroy(): void } | null = null;
+    handle = createAssetsModal({
+      onClose: () => {
+        handle?.destroy();
+        assetsWrap?.remove();
+        assetsWrap = null;
+      },
+    });
+    assetsWrap = el('div', { className: 'overlay-top' }, [handle.root]);
+    appRoot.appendChild(assetsWrap);
   };
 
   // ---------- 百艺弹窗 ----------
@@ -1144,6 +1160,7 @@ export function createGameApp(root: HTMLElement): GameApp {
       },
       onSettings: () => openSettings(),
       onLogs: () => openLogs(),
+      onAssets: () => openAssets(),
     });
     appRoot.appendChild(titleEl);
   };
@@ -1230,6 +1247,7 @@ export function createGameApp(root: HTMLElement): GameApp {
         onArts: () => openArts(),
         onSettings: () => openSettings(),
         onLogs: () => openLogs(),
+        onAssets: () => openAssets(),
         onSave: () => {
           if (state && saveGame(state)) toast.show('已存档');
         },

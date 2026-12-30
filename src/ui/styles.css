@@ -1419,3 +1419,15 @@ html.font-large .poi-label {
   opacity: 1;
   transform: translate(-50%, 0);
 }
+
+/* ---------- 美术工坊 ---------- */
+.assets-panel { width: min(920px, 94vw); max-height: 84vh; display: flex; flex-direction: column; }
+.assets-body { overflow-y: auto; padding: 10px 4px 4px; display: flex; flex-direction: column; gap: 10px; }
+.assets-kind { margin-top: 8px; font-size: 13px; color: #f0dfae; letter-spacing: 0.5px; }
+.assets-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
+.assets-card { background: rgba(20, 26, 32, 0.72); border: 1px solid rgba(214, 180, 100, 0.28); border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.assets-card img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 6px; background: #16202a; }
+.assets-key { font-size: 11px; color: #cfe3ef; word-break: break-all; text-align: center; }
+.assets-src { font-size: 10px; padding: 1px 6px; border-radius: 6px; }
+.assets-src-api { background: rgba(110, 190, 120, 0.22); color: #a8e6b0; }
+.assets-src-ph { background: rgba(200, 170, 90, 0.18); color: #e6cf9a; }

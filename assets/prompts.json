@@ -1,0 +1,31 @@
+{
+  "style": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材",
+  "negative": "像素风，像素点阵，照片写实，文字，水印，边框，低清晰度",
+  "assets": [
+    { "key": "sky_dawn", "kind": "textures", "size": "1024x1024", "prompt": "拂晓天空全景渐变，云海翻涌，淡金霞光透出，远处仙山剪影，适合作为3D世界天空球贴图" },
+    { "key": "sky_noon", "kind": "textures", "size": "1024x1024", "prompt": "正午晴空，湛蓝通透，几缕薄云与仙鹤，适合作为3D世界天空球贴图" },
+    { "key": "sky_dusk", "kind": "textures", "size": "1024x1024", "prompt": "黄昏天穹，橙紫渐变，流霞如火，远山层叠，适合作为3D世界天空球贴图" },
+    { "key": "sky_night", "kind": "textures", "size": "1024x1024", "prompt": "深夜星空，银河横贯，明月高悬，淡淡灵气雾霭，适合作为3D世界天空球贴图" },
+    { "key": "ground_plains", "kind": "textures", "size": "512x512", "prompt": "可无缝平铺的灵草平原地面材质，嫩绿草地与碎花，柔和明暗切面" },
+    { "key": "ground_forest", "kind": "textures", "size": "512x512", "prompt": "可无缝平铺的幽深森林地面材质，苔藓落叶与树根阴影，墨绿层次" },
+    { "key": "ground_mountain", "kind": "textures", "size": "512x512", "prompt": "可无缝平铺的山岩地面材质，灰褐岩面与裂隙，灵气矿脉微光" },
+    { "key": "ground_snow", "kind": "textures", "size": "512x512", "prompt": "可无缝平铺的雪原地面材质，素白积雪与淡蓝冰晶" },
+    { "key": "ground_desert", "kind": "textures", "size": "512x512", "prompt": "可无缝平铺的荒漠地面材质，暖金沙丘波纹，风蚀纹理" },
+    { "key": "ground_swamp", "kind": "textures", "size": "512x512", "prompt": "可无缝平铺的沼泽湿地材质，墨绿泥水与浮萍，薄雾" },
+    { "key": "water_normal", "kind": "textures", "size": "512x512", "prompt": "可平铺的水面法线贴图，柔和涟漪波纹，青蓝色调，法线信息清晰" },
+    { "key": "portrait_hero", "kind": "portraits", "size": "512x768", "prompt": "国风仙侠少年修士半身立绘，青衫束发，眉眼清朗，背景留白带云气" },
+    { "key": "portrait_sect_master", "kind": "portraits", "size": "512x768", "prompt": "宗门长老半身立绘，白须鹤发，玄色道袍，威严慈和" },
+    { "key": "portrait_merchant", "kind": "portraits", "size": "512x768", "prompt": "坊市商人半身立绘，圆脸精明，锦袍算盘，笑里藏锋" },
+    { "key": "beast_wolf", "kind": "beasts", "size": "512x512", "prompt": "青毛苍狼设定图，低多边形3D风格，四足站立，眼神锐利，单体居中纯色背景" },
+    { "key": "beast_tiger", "kind": "beasts", "size": "512x512", "prompt": "赤瞳灵虎设定图，低多边形3D风格，周身灵焰缠绕，单体居中纯色背景" },
+    { "key": "beast_tortoise", "kind": "beasts", "size": "512x512", "prompt": "玄冥龟设定图，低多边形3D风格，甲壳如玄铁，水汽环绕，单体居中纯色背景" },
+    { "key": "beast_crane", "kind": "beasts", "size": "512x512", "prompt": "仙鹤设定图，低多边形3D风格，羽翼舒展，灵气流转，单体居中纯色背景" },
+    { "key": "icon_pill", "kind": "items", "size": "256x256", "prompt": "聚气丹图标，玉瓶与发光丹药，低多边形3D风格，透明背景" },
+    { "key": "icon_talisman", "kind": "items", "size": "256x256", "prompt": "符箓图标，朱砂黄符，符纹流光，低多边形3D风格，透明背景" },
+    { "key": "icon_sword", "kind": "items", "size": "256x256", "prompt": "飞剑图标，青锋长剑，剑光凛冽，低多边形3D风格，透明背景" },
+    { "key": "rune_array", "kind": "runes", "size": "512x512", "prompt": "圆形阵法符纹，八卦与五行符号，金青双色灵光，正俯视，透明背景" },
+    { "key": "rune_talisman", "kind": "runes", "size": "256x512", "prompt": "符箓符纹，朱砂古篆，云雷纹，竖长构图，透明背景" },
+    { "key": "ui_panel", "kind": "ui", "size": "512x512", "prompt": "国风仙侠 UI 面板底纹，墨玉质感，暗金描边云纹，无文字" },
+    { "key": "ui_button", "kind": "ui", "size": "256x128", "prompt": "国风仙侠 UI 按钮底图，青玉材质，暗金细边，无文字" }
+  ]
+}

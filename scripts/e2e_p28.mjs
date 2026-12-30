@@ -228,7 +228,17 @@ try {
   const contDisabled = await page.locator('#btn-continue').isDisabled();
   assert(contDisabled, '无存档时「继续前尘」应为禁用');
   await page.screenshot({ path: resolve(outDir, '28_title.png') });
-  console.log('✓ 标题页渲染');
+  // 美术工坊：素材清单可读、网格渲染
+  await page.click('#btn-title-assets');
+  await waitFor(page, '#assets-modal', 8000, '美术工坊弹窗');
+  await page.waitForFunction(() => document.querySelectorAll('#assets-body .assets-card').length > 20, null, { timeout: 8000 });
+  const assetsText = await page.locator('#assets-body').innerText();
+  assert(assetsText.includes('地表与天空贴图'), '美术工坊应显示素材分类');
+  assert(assetsText.includes('占位'), '未配置图像 API 时应标注占位');
+  await page.screenshot({ path: resolve(outDir, '28_assets.png') });
+  await page.click('#btn-assets-close');
+  await page.waitForSelector('#assets-modal', { state: 'detached', timeout: 5000 });
+  console.log('✓ 标题页渲染与美术工坊素材清单');
 
   // 2. 捏脸创角
   await page.click('#btn-new-game');

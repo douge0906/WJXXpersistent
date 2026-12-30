@@ -13,6 +13,7 @@ export interface HudHandlers {
   onArts(): void;
   onSettings(): void;
   onLogs(): void;
+  onAssets(): void;
   onSave(): void;
 }
 
@@ -131,6 +132,7 @@ export function createHud(opts: HudOptions): Hud {
     button('世界地图', 'btn btn-small', () => handlers.onOpenMap(), { id: 'btn-world-map' }),
     button('天机设置', 'btn btn-small', () => handlers.onSettings(), { id: 'btn-settings' }),
     button('AI 日志', 'btn btn-small', () => handlers.onLogs(), { id: 'btn-logs' }),
+    button('美术', 'btn btn-small', () => handlers.onAssets(), { id: 'btn-assets' }),
     button('存档', 'btn btn-small btn-ghost', () => handlers.onSave(), { id: 'btn-save' }),
   ]);
 

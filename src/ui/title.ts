@@ -3,7 +3,7 @@ import { button, el } from './dom';
 import type { GameState } from '../core/types';
 import { realmName } from '../core/constants';
 
-export const BUILD_LABEL = '构建 v0.28 · 万劫问仙 P28 · 半立体 3D 开放世界';
+export const BUILD_LABEL = '构建 v0.28 · 万劫问仙 P28 · 半立体 3D · 美术工坊';
 
 export interface TitleHandlers {
   save: GameState | null;
@@ -11,6 +11,7 @@ export interface TitleHandlers {
   onContinue(): void;
   onSettings(): void;
   onLogs(): void;
+  onAssets(): void;
 }
 
 export function createTitleScreen(handlers: TitleHandlers): HTMLDivElement {
@@ -23,6 +24,7 @@ export function createTitleScreen(handlers: TitleHandlers): HTMLDivElement {
     button('继续前尘', 'btn', () => handlers.onContinue(), { id: 'btn-continue', disabled: !handlers.save }),
     button('天机设置', 'btn btn-ghost', () => handlers.onSettings(), { id: 'btn-title-settings' }),
     button('AI 日志', 'btn btn-ghost', () => handlers.onLogs(), { id: 'btn-title-logs' }),
+    button('美术工坊', 'btn btn-ghost', () => handlers.onAssets(), { id: 'btn-title-assets' }),
   ]);
 
   return el('div', { className: 'screen title-screen' }, [

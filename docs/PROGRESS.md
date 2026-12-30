@@ -632,3 +632,20 @@
 
 ### 下一步
 - 阶段 4d 剑修专属表现深化；阶段 6 美术素材 API 生成管线（`scripts/gen_assets.mjs` + `public/assets/gen/manifest.json`）。
+
+## 2026-12-30 · 会话 33（P28 阶段 6：美术素材生成管线与美术工坊）
+
+### 已完成
+- 新增 `assets/prompts.json`：半立体 3D 低多边形国风仙侠统一风格前缀 + 25 项素材提示词（天空 4、地表 6、水面法线 1、立绘 3、灵兽 4、图标 3、符纹 2、UI 2），分 textures/portraits/beasts/items/runes/ui 六类。
+- 新增 `scripts/gen_assets.mjs`：`--kind/--key/--dry-run`，读 `.env.local` 的 `VITE_IMAGE_API_BASE / VITE_IMAGE_API_KEY / VITE_IMAGE_MODEL`（兼容 `VITE_AI_API_KEY`），POST `/images/generations`（支持 `b64_json` 与 `url`），落盘 `public/assets/gen/<key>.png` 并写 `public/assets/gen/manifest.json`（key/kind/prompt/model/size/file/source/generatedAt）；未配置图像服务时生成纯色占位 PNG 并标 `source: placeholder`。
+- 实测当前 OpenCode Go（`/zen/go/v1`）的 `/images/generations` 返回 404，仅支持 chat，因此本轮产出 25 张占位图与清单，真实出图待配置图像 API。
+- 新增 `src/ui/assets.ts` 美术工坊弹窗 `#assets-modal`（读 manifest，按类展示卡片网格、真实/占位数提示、占位标注）；标题页新增 `#btn-title-assets`，HUD 右上新增 `#btn-assets`，`app.ts` 新增 `openAssets()`。
+- 样式：`src/ui/styles.css` 追加 `.assets-*` 样式；`package.json` 0.28.2；标题构建标记更新。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 14 个测试文件 / 96 项全绿。
+- `node scripts/vite-run.mjs build` 成功（dist/assets/index-BZ9NupH9.js 693.82 kB、index-bs7NmkXi.css 69.80 kB）。
+- `node scripts/e2e_p28.mjs` 全流程通过（新增「标题页渲染与美术工坊素材清单」步骤，截图 `28_assets.png` 人工确认 25 项卡片与占位标注正常）。
+
+### 下一步
+- 阶段 6b：配置真实图像 API 出图并接入天空/地表材质；阶段 4d 剑修专属表现；后续阶段按路线图推进。

@@ -1932,12 +1932,12 @@ export class GameScene extends Phaser.Scene {
       fontSize: FONT_SIZE.sm,
       color: HEX.textDim,
     }).setOrigin(0.5));
-    ctn.add(this.add.text(430, 528, `成就 ${achievementSummary(meta)}`, {
+    ctn.add(this.add.text(340, 540, `成就 ${achievementSummary(meta)}`, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: HEX.textDim,
     }).setOrigin(0.5));
-    ctn.add(this.add.text(640, 538, meta.prevRealm > 0 ? `前世回响：${getRealm(meta.prevRealm).name}境残韵　来世灵石 +${echoStonesFor(meta.prevRealm)}` : '前世回响：尚无前世记忆', {
+    ctn.add(this.add.text(700, 540, meta.prevRealm > 0 ? `前世回响：${getRealm(meta.prevRealm).name}境残韵　来世灵石 +${echoStonesFor(meta.prevRealm)}` : '前世回响：尚无前世记忆', {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: HEX.textDim,
@@ -1952,19 +1952,19 @@ export class GameScene extends Phaser.Scene {
       const isUnlocked = meta.endings.includes(e.id);
       const active = e.id === currentEnding.id;
       const label = isUnlocked ? `【${e.title}】` : '【？？？】';
-      ctn.add(makeButton(this, 430, 196 + idx * 25, `${String(idx + 1).padStart(2, '0')} ${label}`, () => {
+      ctn.add(makeButton(this, 430, 196 + idx * 20, `${String(idx + 1).padStart(2, '0')} ${label}`, () => {
         this.deathGalleryId = e.id;
         this.renderAll();
       }, {
         width: 230,
-        height: 23,
+        height: 19,
         fontSize: FONT_SIZE.sm,
         color: active ? HEX.gold : isUnlocked ? HEX.text : HEX.textDim,
         border: active ? COLORS.gold : COLORS.border,
         fill: active ? 0xe8d4aa : 0xf7efdb,
       }));
     });
-    ctn.add(drawPanel(this, 574, 182, 400, 350, { fill: COLORS.panelLight, alpha: 0.75 }));
+    ctn.add(drawPanel(this, 574, 182, 400, 336, { fill: COLORS.panelLight, alpha: 0.75 }));
     ctn.add(this.add.text(774, 202, unlocked ? `【${currentEnding.title}】` : '【？？？】', {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.md,
@@ -1980,7 +1980,7 @@ export class GameScene extends Phaser.Scene {
       lineSpacing: 10,
       wordWrap: wrapStyle(360),
     }));
-    ctn.add(this.add.text(774, 478, unlocked ? (life ? `达成于第 ${life} 世` : '已达成') : '尚未达成', {
+    ctn.add(this.add.text(774, 484, unlocked ? (life ? `达成于第 ${life} 世` : '已达成') : '尚未达成', {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: unlocked ? HEX.gold : HEX.textDim,

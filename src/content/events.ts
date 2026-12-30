@@ -1927,6 +1927,85 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
       },
     ],
   },
+  // ── P24 · 事件链：忘川夜渡 ─────────────────────────────
+  {
+    id: 'chain_ferry_1',
+    category: 'adventure',
+    title: '忘川·夜渡',
+    text: '暮色里你走到江边，见一叶乌篷小舟泊在芦苇深处，船头挑着盏青灯，却不闻桨声，也不见船夫。',
+    weight: 5,
+    minRealm: 2,
+    tags: ['chain', 'adventure'],
+    tileTypes: ['wild', 'spirit', 'secret'],
+    options: [
+      {
+        id: 'board',
+        label: '登舟问渡',
+        hint: '气运检定 DC54；成功：修为+16、灵石+16；失败：心魔+6、气血-10',
+        check: { attr: 'luck', dc: 54, label: '登舟' },
+        success: { cultivation: 16, spiritStones: 16, log: '你踏上船头，青灯晃了晃，江水在脚下自行分开一条路。' },
+        failure: { heartDemon: 6, hp: -10, log: '船身骤然一沉，你踉跄撞在船舷上，青灯照得你眉心生寒。' },
+      },
+      {
+        id: 'follow',
+        label: '沿江寻人家',
+        hint: '修为+8、悟性+1',
+        success: { cultivation: 8, attrs: { comprehension: 1 }, log: '你沿江走了半里，遇着一户渔家。渔翁说，这舟只在有心事的人夜里出现。' },
+      },
+    ],
+  },
+  {
+    id: 'chain_ferry_2',
+    category: 'adventure',
+    title: '忘川·旧影',
+    text: '舟到中流，水面忽然静如铜镜。你低头一看，镜中不是自己，而是一座从未见过的旧宅、一棵老槐，还有檐下等门归来的孩童。',
+    weight: 5,
+    minRealm: 3,
+    tags: ['chain', 'adventure'],
+    tileTypes: ['secret', 'spirit'],
+    options: [
+      {
+        id: 'gaze',
+        label: '俯身细看',
+        hint: '气运检定 DC58；成功：修为+24、悟性+1；失败：心魔+6、气血-12',
+        check: { attr: 'luck', dc: 58, label: '细看' },
+        success: { cultivation: 24, attrs: { comprehension: 1 }, log: '旧宅在镜中一寸寸退远，你认出了那孩子的眉眼，似曾相识。' },
+        failure: { heartDemon: 6, hp: -12, log: '镜中景象如针入眼，你猛地抬头，额角全是冷汗。' },
+      },
+      {
+        id: 'listen',
+        label: '闭目听桨',
+        hint: '修为+16、灵石+12',
+        success: { cultivation: 16, spiritStones: 12, log: '你闭目听那不知来处的桨声，一呼一吸间，竟隐隐合上了江水的节拍。' },
+      },
+    ],
+  },
+  {
+    id: 'chain_ferry_3',
+    category: 'adventure',
+    title: '忘川·渡口',
+    text: '雾散处，石岸浮出水面。戴旧斗笠的摆渡人端来一碗清汤，声音沙哑：饮下便忘前尘，不饮，便带着你的因果上岸。',
+    weight: 5,
+    minRealm: 4,
+    tags: ['chain', 'adventure'],
+    tileTypes: ['secret'],
+    options: [
+      {
+        id: 'drink',
+        label: '饮下忘川水',
+        hint: '悟性检定 DC64；成功：修为+32、心境+2、灵石+30；失败：心魔+12、气血-16',
+        check: { attr: 'comprehension', dc: 64, label: '辨心' },
+        success: { cultivation: 32, attrs: { mood: 2 }, spiritStones: 30, log: '汤入口并无味道，你却觉得胸口一轻，许多旧事如水纹般散开。' },
+        failure: { heartDemon: 12, hp: -16, log: '忘不掉的都翻涌上来，你扶着船舷呕出一口血，汤碗摔碎在脚边。' },
+      },
+      {
+        id: 'ashore',
+        label: '不饮，踏岸而去',
+        hint: '修为+24、心境+1',
+        success: { cultivation: 24, attrs: { mood: 1 }, log: '你说：我带着它们走。摆渡人低笑一声，收起了碗。' },
+      },
+    ],
+  },
 ];
 
 export function getTemplate(id: string): EventTemplate | undefined {

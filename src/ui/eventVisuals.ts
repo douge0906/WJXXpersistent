@@ -38,6 +38,7 @@ export function eventCardThemeFor(tpl: Pick<EventTemplate, 'id' | 'category' | '
   if (tpl.id.startsWith('chain_star')) return THEME_BY_CATEGORY.adventure;
   if (tpl.id.startsWith('chain_tomb') || tpl.id.startsWith('chain_caravan')) return THEME_BY_CATEGORY.adventure;
   if (tpl.id.startsWith('chain_heart')) return THEME_BY_CATEGORY.heart_demon;
+  if (tpl.id.startsWith('chain_ferry')) return THEME_BY_CATEGORY.adventure;
   if (tags.includes('combat')) return THEME_BY_CATEGORY.combat;
   if (tags.includes('tribulation')) return THEME_BY_CATEGORY.tribulation;
   if (tags.includes('karma')) return THEME_BY_CATEGORY.karma;
@@ -66,7 +67,7 @@ export function eventIllustrationFor(tpl: Pick<EventTemplate, 'id' | 'category' 
   if (id.includes('caravan')) return 'xx_ev_caravan_road';
   if (id.includes('tomb') || id.includes('ruin') || id.includes('abode')) return 'xx_ev_tomb_ruin';
   if (id.includes('star')) return 'xx_ev_star_ruin';
-  if (id.includes('spring') || id.includes('water')) return 'xx_ev_spirit_spring';
+  if (id.includes('spring') || id.includes('water') || id.includes('ferry')) return 'xx_ev_spirit_spring';
   if (id.includes('beast') || id.includes('wolf') || id.includes('tiger')) return 'xx_ev_beast_tide';
   if (id.includes('sword') || id.includes('blade')) return 'xx_ev_sword_mound';
   if (id.includes('thunder') || id.includes('tril') || id.includes('tribulation')) return 'xx_ev_thunder_tril';

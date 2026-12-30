@@ -486,3 +486,20 @@
 
 ### 下一步
 - P24：视觉细节继续收口（事件插画暖色化、角色创建页重排、宗门/世界志宣纸化），并开始新一轮内容/玩法深化。
+
+
+## 2026-12-30 · 会话 25（P24 事件链「忘川夜渡」+ 视觉收口）
+
+### 已完成
+- 新事件链「忘川夜渡」：`src/content/events.ts` 追加 `chain_ferry_1` 忘川·夜渡、`chain_ferry_2` 忘川·旧影、`chain_ferry_3` 忘川·渡口（三章 adventure/chain，气运/悟性检定，失败只伤心魔与气血，收益覆盖修为/灵石/悟性/心境）；`src/core/chains.ts` 注册 `forgotten_ferry`；`foreshadow-hints.ts` 补齐源标签 `ferry` 映射、链提示、兑现目标与章节名；`eventVisuals.ts` 为渡口链指定 adventure 主题与灵泉插画。
+- 测试：`tests/chains.test.ts` 新增 3 项（定义与三章模板、顺序推进收尾、终章饮汤多种子取灵石）。
+- 视觉收口：世界志标题改为左对齐、避开页签，并新增「第 N 世 · 因果回响」；页签筛选 chip 换成纸色/朱砂；轮回图鉴列表压缩行距与面板高度，底部文案/按钮不再挤压（首项与返回按钮坐标不变，E2E 兼容）；标题图鉴入口文案微调位置。
+- 版本升级：package.json 0.24.0，标题构建标记 `构建 v0.24 · 万劫问仙 P24`。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 26 文件 / 333 项全绿；`node scripts/vite-run.mjs build` 成功（index-D5E9zkfm.js）。
+- `node scripts/e2e_all.mjs` 串行 8/8 通过，截图已刷新（docs/screenshots 01–08 系列、12_death_gallery、13_settings、15_codex_chronicle 等）。
+- 200 局 balanced 模拟初跑 balanceOk=false（结丹 28%，目标 30–40%），判断为新增模板稀释事件池叠加小样本波动，改以 1000 局复验：1000 局 balanced `balanceOk=true`（筑基 72% / 结丹 32% / 元婴 16% / 化神 6%，20 回合重复率 5.7%，因果 perGame 11.6 / 耳闻 45.9，前尘 perGame 10.6 / 已了 27%）。
+
+### 下一步
+- P25：继续沿「内容链 + 世界回响」方向扩展（宗门/妖兽/天象事件链、链间因果关联），并观察 AI 事件开放后的采纳量。

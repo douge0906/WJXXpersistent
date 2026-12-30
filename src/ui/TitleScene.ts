@@ -241,7 +241,7 @@ export class TitleScene extends Phaser.Scene {
     }
 
     if (loadSettings().showSeed) {
-      this.add.text(GAME_WIDTH - 16, GAME_HEIGHT - 14, '构建 v0.23 · 万劫问仙 P23', {
+      this.add.text(GAME_WIDTH - 16, GAME_HEIGHT - 14, '构建 v0.24 · 万劫问仙 P24', {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
         color: '#cbb28a',
@@ -335,12 +335,12 @@ export class TitleScene extends Phaser.Scene {
       this.galleryContainer = undefined;
     }, { width: 140, height: 34 });
     ctn.add(close);
-    ctn.add(this.add.text(330, 524, `成就 ${achievementSummary(meta)}（轮回解锁，奖励传承点）`, {
+    ctn.add(this.add.text(470, 520, `成就 ${achievementSummary(meta)}（轮回解锁，奖励传承点）`, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: HEX.textDim,
     }).setOrigin(0.5));
-    ctn.add(this.add.text(330, 546, echoHint, {
+    ctn.add(this.add.text(470, 542, echoHint, {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
       color: HEX.textDim,

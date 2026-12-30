@@ -66,6 +66,15 @@ export const CHAINS: ChainDefinition[] = [
       { templateId: 'chain_star_3', index: 3, finish: true },
     ],
   },
+  {
+    id: 'forgotten_ferry',
+    title: '忘川夜渡',
+    chapters: [
+      { templateId: 'chain_ferry_1', index: 1, nextTemplateId: 'chain_ferry_2' },
+      { templateId: 'chain_ferry_2', index: 2, nextTemplateId: 'chain_ferry_3' },
+      { templateId: 'chain_ferry_3', index: 3, finish: true },
+    ],
+  },
 ];
 
 export const CHAIN_BY_ID: Record<string, ChainDefinition> = Object.fromEntries(

@@ -64,12 +64,17 @@ export function openCodexModal(scene: Phaser.Scene, state: GameState, initial: C
     const hit = scene.add.rectangle(px + pw / 2, py + ph / 2, pw - 6, ph - 6, 0x000000, 0.001).setInteractive();
     c.add(hit);
 
-    c.add(scene.add.text(GAME_WIDTH / 2, py + 26, '世 界 志', {
+    c.add(scene.add.text(px + 26, py + 26, '世 界 志', {
       fontFamily: FONT_STACK,
-      fontSize: FONT_SIZE.lg,
+      fontSize: FONT_SIZE.md,
       color: HEX.gold,
       fontStyle: 'bold',
-    }).setOrigin(0.5));
+    }).setOrigin(0, 0.5));
+    c.add(scene.add.text(px + pw - 24, py + 26, `第 ${(state.meta ?? defaultMeta()).lives} 世 · 因果回响`, {
+      fontFamily: FONT_STACK,
+      fontSize: FONT_SIZE.sm,
+      color: HEX.textDim,
+    }).setOrigin(1, 0.5));
 
     // 页签
     (Object.keys(TAB_LABEL) as CodexTab[]).forEach((key, i) => {
@@ -117,8 +122,8 @@ export function openCodexModal(scene: Phaser.Scene, state: GameState, initial: C
     filterKeys.forEach((f, i) => {
       const label = scene.add.text(px + 24 + i * 74, filterY, f.label, {
         fontFamily: FONT_STACK, fontSize: FONT_SIZE.sm,
-        color: f.active ? HEX.gold : HEX.textDim,
-        backgroundColor: f.active ? '#1a2740' : '#0d1526',
+        color: f.active ? '#fdf3da' : HEX.textDim,
+        backgroundColor: f.active ? '#8a3a1e' : '#efe0bf',
         padding: { x: 6, y: 2 },
       }).setOrigin(0, 0.5).setInteractive({ useHandCursor: true });
       label.on('pointerdown', f.onClick);

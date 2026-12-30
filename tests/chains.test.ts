@@ -230,3 +230,50 @@ describe('chains · P21 新增链宗门暗流与星陨遗迹', () => {
     expect(after.character.techniques).toContain('tech_void_sword');
   });
 });
+
+describe('chains · P24 新增链忘川夜渡', () => {
+  it('忘川夜渡链定义与三章模板齐备，初始章节可抽', () => {
+    const chain = CHAINS.find((c) => c.id === 'forgotten_ferry');
+    expect(chain).toBeTruthy();
+    expect(chain!.chapters.map((c) => c.templateId)).toEqual(['chain_ferry_1', 'chain_ferry_2', 'chain_ferry_3']);
+    for (const tplId of ['chain_ferry_1', 'chain_ferry_2', 'chain_ferry_3']) {
+      expect(CHAIN_TEMPLATE_IDS.has(tplId)).toBe(true);
+      expect(getTemplate(tplId)).toBeTruthy();
+    }
+    const active = activeChainTemplateIds({});
+    expect(active.has('chain_ferry_1')).toBe(true);
+    expect(active.has('chain_ferry_2')).toBe(false);
+  });
+
+  it('忘川夜渡三章顺序推进并收尾', () => {
+    const s = freshGame();
+    s.character.realmId = 4;
+    enterEvent(s, 'chain_ferry_1');
+    const after1 = resolveEventOption(s, 'follow');
+    expect(after1.character.flags[chainProgressKey('forgotten_ferry')]).toBe(1);
+    expect(after1.character.flags[chainDoneKey('forgotten_ferry')]).toBeFalsy();
+    enterEvent(after1, 'chain_ferry_2');
+    const after2 = resolveEventOption(after1, 'listen');
+    expect(after2.character.flags[chainProgressKey('forgotten_ferry')]).toBe(2);
+    enterEvent(after2, 'chain_ferry_3');
+    const after3 = resolveEventOption(after2, 'ashore');
+    expect(after3.character.flags[chainDoneKey('forgotten_ferry')]).toBe(true);
+    expect(templateChainAllowed('chain_ferry_1', after3.character.flags)).toBe(false);
+  });
+
+  it('忘川夜渡终章饮汤至少有一个种子成功取舍', () => {
+    let ok = false;
+    for (let seed = 1; seed <= 60 && !ok; seed++) {
+      const s = freshGame(seed);
+      s.character.realmId = 4;
+      s.character.attributes.comprehension = 100;
+      s.character.flags[chainProgressKey('forgotten_ferry')] = 2;
+      enterEvent(s, 'chain_ferry_3');
+      const before = { cultivation: s.character.cultivation, stones: s.character.spiritStones, mood: s.character.attributes.mood };
+      const res = resolveEventOption(s, 'drink');
+      expect(res.character.flags[chainDoneKey('forgotten_ferry')]).toBe(true);
+      if (res.character.spiritStones >= before.stones + 30) ok = true;
+    }
+    expect(ok).toBe(true);
+  });
+});

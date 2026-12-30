@@ -418,3 +418,22 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] 事件卡主题色条 + 插画框 + 选项语义色条保留；战斗面板敌我立绘相对而立 + 血条
 - [x] `npx vitest run` 26 文件 / 330 项全绿；`npm run build` 成功；`e2e:combat` 断言通过并刷新截图
 - [x] 提交并打 tag `p23`
+
+
+---
+
+## P24 · 新事件链「忘川夜渡」与视觉细节收口（已完成）
+
+**目标**：在宣纸长卷视觉基础上继续补内容——新增一条三章事件链「忘川夜渡」（忘川·夜渡 → 忘川·旧影 → 忘川·渡口），复用现有链框架、前尘提示与事件卡插画主题，不改动任何交互坐标；同时收口卷轴地图阶段的溢出与对比度问题（世界志标题遮挡、筛选 chip 配色、轮回图鉴挤压）。
+
+**验收（P24）**：
+- [x] `src/content/events.ts` 新增三章链模板 `chain_ferry_1/2/3`（minRealm 2/3/4，adventure/chain 分类，修为/灵石/悟性/心境/心魔收益，气运与悟性 DC 检定）
+- [x] `src/core/chains.ts` 注册 `forgotten_ferry` 链（第三章 finish）；`foreshadow-hints.ts` 补齐源→链映射、三章提示与兑现目标
+- [x] `eventVisuals.ts` 为 `chain_ferry*` 指定 adventure 主题与 `xx_ev_spirit_spring` 插画
+- [x] `tests/chains.test.ts` 新增「chains · P24 新增链忘川夜渡」3 项用例（定义/模板/初始可抽、三章推进收尾、终章饮汤取灵石）
+- [x] 世界志标题左对齐不再被页签遮挡、新增 `第 N 世 · 因果回响` 副标；筛选 chip 改纸色/朱砂配色
+- [x] 轮回图鉴列表行高压缩（y=196+idx*20, h=19）、详情面板高度与底部文案位置重排，不再与按钮重叠
+- [x] `npx tsc --noEmit` 通过；`npx vitest run` 26 文件 / 333 项全绿；`node scripts/vite-run.mjs build` 成功
+- [x] `node scripts/e2e_all.mjs` 串行 8/8 通过并刷新截图
+- [x] 1000 局 balanced 平衡模拟 `balanceOk=true`
+- [x] package.json 0.24.0、标题构建标记 v0.24/P24，提交并打 tag `p24`

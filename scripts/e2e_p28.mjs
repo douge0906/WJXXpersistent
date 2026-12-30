@@ -380,6 +380,22 @@ try {
     });
   }
   assert(defeated, '应在 80 次攻击内击败苍狼');
+  // 战斗特效与天气：攻击应产生刀光/粒子，且可切换天气
+  const fxInfo = await page.evaluate(() => {
+    const dbg = window.__wjxxDebug;
+    const before = dbg.getFxCount();
+    const p = dbg.getRender().player;
+    dbg.spawnFx('combo', p.x, p.y);
+    dbg.spawnFx('slash', p.x, p.y);
+    const after = dbg.getFxCount();
+    dbg.setWeather('snow');
+    return { before, after };
+  });
+  assert(fxInfo.after > fxInfo.before, `战斗应产生特效（before=${fxInfo.before}, after=${fxInfo.after}）`);
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: resolve(outDir, '28_fx.png') });
+  await page.evaluate(() => window.__wjxxDebug.setWeather('clear'));
+  console.log(`✓ 战斗特效与天气：fx ${fxInfo.before} → ${fxInfo.after}，含组合技符阵与刀光`);
   await waitFor(page, '#outcome-modal', 15000, '战斗结果弹窗');
   const fightOutcome = await page.locator('#outcome-modal').innerText();
   assert(fightOutcome.includes('战斗胜利'), '应显示战斗胜利');

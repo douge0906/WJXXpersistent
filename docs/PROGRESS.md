@@ -616,3 +616,19 @@
 
 ### 下一步
 - 阶段 4c：战斗特效（刀光、粒子、符阵、天气/时辰光影）与施法动作表现；阶段 6 美术素材生成管线。
+
+## 2026-12-30 · 会话 32（P28 阶段 4c：战斗特效、天气与昼夜光影）
+
+### 已完成
+- 新增 `src/render/fx.ts`：13 种即时特效（`slash` 刀光弧、`hit` 爆散粒子、`fire/water/wood/metal/earth` 术法光柱、`sword` 飞剑弧光、`talisman/combo` 符阵环、`heal/levelup` 上升粒子、`dodge` 闪避尘），统一 `FxItem { object, life, maxLife, update(dt,time), dispose() }` 生命周期；`createComboFx` 组合技符阵+冲击波+粒子三层。
+- `src/render/world-render.ts`：新增 `fxList` 帧更新与自动销毁；对外接口 `spawnFx(kind,x,y,{facing,scale,color})`、`setWeather('clear'|'snow'|'rain'|'petal')`（粒子场跟随玩家回绕）、`setTimeOfDay(t)`（太阳/半球光强度与雾色昼夜过渡）、`getFxCount()`。
+- `src/app.ts`：普攻/术法（按角色五行）/剑诀/剑意技/飞剑/符箓/治疗各触发对应特效；帧循环每 2 秒按 `hourOfDay` 与所在生境设置昼夜光照与天气（雪原落雪、沼泽落雨、林间/平原花瓣、夜间放晴）；`__wjxxDebug` 新增 `getFxCount/spawnFx/setWeather`。
+- 测试：新增 `tests/fx.test.ts` 2 项（13 种特效全部可创建并自然结束、组合技三层结构）；`scripts/e2e_p28.mjs` 新增战斗特效与天气步骤并刷新截图 `28_fx.png`。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 14 个测试文件 / 96 项全绿。
+- `node scripts/vite-run.mjs build` 成功（dist/assets/index-CzQIp87A.js 691.26 kB、index-D3KdWrL3.css 68.94 kB）。
+- `node scripts/e2e_p28.mjs` 全流程通过（特效计数 2→4，含组合技符阵与刀光）；截图 `28_fx.png` 人工确认组合技符阵、冲击波与粒子正常渲染。
+
+### 下一步
+- 阶段 4d 剑修专属表现深化；阶段 6 美术素材 API 生成管线（`scripts/gen_assets.mjs` + `public/assets/gen/manifest.json`）。

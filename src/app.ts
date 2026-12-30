@@ -152,6 +152,7 @@ export function createGameApp(root: HTMLElement): GameApp {
   let lastFrameTime = 0;
   let lastHudAt = 0;
   let lastExploreAt = 0;
+  let lastWeatherAt = 0;
   let lastSaveAt = 0;
   let lastEncounterAt = 0;
   let lastPosX = 0;
@@ -536,6 +537,12 @@ export function createGameApp(root: HTMLElement): GameApp {
   const castBasicAt = (aim: { x: number; y: number }): void => {
     if (!state) return;
     const res = castBasicAttack(combat, state.character, aim, rng, weaponAttackBonus(state));
+    if (res.ok && worldRender && state) {
+      const px = worldRender.playerX;
+      const py = worldRender.playerY;
+      const facing = Math.atan2(aim.x - px, aim.y - py);
+      worldRender.spawnFx('slash', px, py, { facing });
+    }
     handleCastResult(res);
   };
 
@@ -558,6 +565,29 @@ export function createGameApp(root: HTMLElement): GameApp {
     }
     const res = castSkill(combat, state.character, skills, skillId, pos, aim, rng, bonus);
     if (!res.ok && res.reason) toast.show(res.reason);
+    // 按技能类型播放不同特效
+    if (res.ok) {
+      const facing = Math.atan2(aim.x - pos.x, aim.y - pos.y);
+      if (skillId === 'spell') {
+        const el = state.character.element;
+        const fxKind = el === 'fire' ? 'fire' : el === 'water' ? 'water' : el === 'wood' ? 'wood' : el === 'metal' ? 'metal' : 'earth';
+        worldRender.spawnFx(fxKind, aim.x, aim.y);
+        worldRender.spawnFx('hit', aim.x, aim.y);
+        if (res.combo) worldRender.spawnFx('combo', aim.x, aim.y, { color: undefined });
+      } else if (skillId === 'sword') {
+        worldRender.spawnFx('sword', pos.x, pos.y, { facing });
+      } else if (skillId === 'swordIntent') {
+        worldRender.spawnFx('sword', pos.x, pos.y, { facing, scale: 1.5 });
+        worldRender.spawnFx('combo', pos.x, pos.y);
+      } else if (skillId === 'swordFly') {
+        worldRender.spawnFx('sword', aim.x, aim.y, { facing, scale: 0.9 });
+        worldRender.spawnFx('hit', aim.x, aim.y);
+      } else if (skillId === 'talisman') {
+        worldRender.spawnFx('talisman', pos.x, pos.y);
+      } else if (skillId === 'heal') {
+        worldRender.spawnFx('heal', pos.x, pos.y);
+      }
+    }
     handleCastResult(res);
   };
 
@@ -801,6 +831,29 @@ export function createGameApp(root: HTMLElement): GameApp {
     }
   };
 
+  // 时辰与天气：按当前时辰与生境决定天气粒子（雪原落雪、沼泽/雨林落雨、白昼花瓣、夜晚转昏）
+  const applyTimeAndWeather = (st: GameState, w: NonNullable<typeof world>, r: WorldRender, px: number, py: number): void => {
+    const hour = hourOfDay(st);
+    // 0=深夜 0.25=清晨 0.5=正午 0.75=黄昏 1=夜晚
+    const dayT = ((hour - 5 + 24) % 24) / 24;
+    r.setTimeOfDay(dayT);
+    const tx = Math.max(0, Math.min(w.width - 1, Math.floor(px)));
+    const ty = Math.max(0, Math.min(w.height - 1, Math.floor(py)));
+    const biome = biomeAt(w, tx, ty);
+    const night = hour < 5 || hour >= 20;
+    if (biome === 'snow') {
+      r.setWeather('snow');
+    } else if (biome === 'swamp') {
+      r.setWeather('rain');
+    } else if (night) {
+      r.setWeather('clear');
+    } else if (biome === 'forest' || biome === 'plains') {
+      r.setWeather('petal');
+    } else {
+      r.setWeather('clear');
+    }
+  };
+
   const frame = (now: number): void => {
     if (destroyed || !worldRender || !world || !state) return;
     rafId = requestAnimationFrame(frame);
@@ -821,6 +874,12 @@ export function createGameApp(root: HTMLElement): GameApp {
     st.playTimeMs += dt * 1000;
     st.position.x = px;
     st.position.y = py;
+
+    // 时辰与天气（每 2 秒更新一次）
+    if (now - lastWeatherAt > 2000) {
+      lastWeatherAt = now;
+      applyTimeAndWeather(st, w, r, px, py);
+    }
 
     // 探索与地标发现
     if (now - lastExploreAt > 200) {
@@ -1267,6 +1326,17 @@ export function createGameApp(root: HTMLElement): GameApp {
       if (!state) return false;
       addItem(state, id as ItemId, count);
       saveGame(state);
+      return true;
+    },
+    getFxCount: (): number => (worldRender ? worldRender.getFxCount() : 0),
+    spawnFx: (kind: string, x: number, y: number): boolean => {
+      if (!worldRender) return false;
+      worldRender.spawnFx(kind as never, x, y);
+      return true;
+    },
+    setWeather: (kind: string): boolean => {
+      if (!worldRender) return false;
+      worldRender.setWeather(kind as never);
       return true;
     },
   };

@@ -14,6 +14,7 @@ import {
 } from '../world/world';
 import { createBuilding } from './buildings';
 import { createCharacterModel, type ModelRig } from './models';
+import { createComboFx, createFx, type FxItem, type FxKind } from './fx';
 
 export const TILE = 1;
 export const HEIGHT_SCALE = 3.2;
@@ -104,6 +105,13 @@ export class WorldRender {
   private dodgeDirX = 0;
   private dodgeDirZ = 0;
 
+  /** 战斗/环境特效列表（粒子、刀光、符阵、冲击波、天气） */
+  private fxList: Array<{ obj: THREE.Object3D; items: FxItem[] }> = [];
+  /** 天气粒子系统（可跟随镜头，飘雪/落雨/灵光） */
+  private weatherPoints: THREE.Points | null = null;
+  private weatherKind: 'clear' | 'snow' | 'rain' | 'petal' = 'clear';
+  private hemiLight: THREE.HemisphereLight | null = null;
+
   private groundHeightAt(x: number, y: number): number {
     const tx = Math.max(0, Math.min(this.world.width - 1, Math.floor(x)));
     const ty = Math.max(0, Math.min(this.world.height - 1, Math.floor(y)));
@@ -162,6 +170,7 @@ export class WorldRender {
     // 光照
     const hemi = new THREE.HemisphereLight(0xdfefff, 0x6a6a4a, 1.15);
     this.scene.add(hemi);
+    this.hemiLight = hemi;
     this.sunLight = new THREE.DirectionalLight(0xfff2dc, 2.0);
     this.sunLight.position.set(-18, 34, 16);
     this.sunLight.castShadow = true;
@@ -605,8 +614,151 @@ export class WorldRender {
       this.waterMat.opacity = 0.74 + Math.sin(this.time * 0.8) * 0.04;
     }
 
+    // 战斗与环境特效更新
+    this.updateFx(dt);
+    this.updateWeather(dt);
+
     this.updateCamera(dt, false);
     this.updateLabels();
+  }
+
+  // ---------- 特效 ----------
+  private updateFx(dt: number): void {
+    if (this.fxList.length === 0) return;
+    const keep: typeof this.fxList = [];
+    for (const fx of this.fxList) {
+      let alive = false;
+      for (const it of fx.items) {
+        if (it.update(dt, this.time)) alive = true;
+      }
+      if (alive) {
+        keep.push(fx);
+      } else {
+        this.scene.remove(fx.obj);
+        for (const it of fx.items) it.dispose();
+      }
+    }
+    this.fxList = keep;
+  }
+
+  /** 在指定瓦片坐标播放一个战斗/环境特效（叠加到世界，不阻塞操作） */
+  spawnFx(kind: FxKind, x: number, y: number, opts?: { facing?: number; scale?: number; color?: number }): void {
+    if (this.disposed) return;
+    let obj: THREE.Object3D;
+    let items: FxItem[];
+    if (kind === 'combo') {
+      const combo = createComboFx({ x, y }, opts?.color);
+      obj = combo;
+      items = combo.userData.fxItems as FxItem[];
+      obj.position.set(x, this.groundHeightAt(x, y), y);
+    } else {
+      const it = createFx(kind);
+      obj = it.object;
+      items = [it];
+      obj.position.set(x, this.groundHeightAt(x, y), y);
+      if (opts?.facing !== undefined) obj.rotation.y = opts.facing;
+      if (opts?.scale !== undefined) obj.scale.setScalar(opts.scale);
+    }
+    this.scene.add(obj);
+    this.fxList.push({ obj, items });
+  }
+
+  /** 设置当前天气（夜晚降雪 / 雨天 / 花瓣 / 晴） */
+  setWeather(kind: 'clear' | 'snow' | 'rain' | 'petal'): void {
+    this.weatherKind = kind;
+    if (kind === 'clear') {
+      if (this.weatherPoints) {
+        this.scene.remove(this.weatherPoints);
+        this.weatherPoints.geometry.dispose();
+        (this.weatherPoints.material as THREE.Material).dispose();
+        this.weatherPoints = null;
+      }
+      return;
+    }
+    if (this.weatherPoints) {
+      this.scene.remove(this.weatherPoints);
+      this.weatherPoints.geometry.dispose();
+      (this.weatherPoints.material as THREE.Material).dispose();
+      this.weatherPoints = null;
+    }
+    const count = kind === 'rain' ? 900 : 600;
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 70;
+      positions[i * 3 + 1] = Math.random() * 36;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 70;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const color =
+      kind === 'snow' ? 0xffffff : kind === 'rain' ? 0x9fc6e0 : 0xffc2d6;
+    const mat = new THREE.PointsMaterial({
+      color,
+      size: kind === 'rain' ? 0.12 : 0.22,
+      transparent: true,
+      opacity: kind === 'rain' ? 0.5 : 0.8,
+      depthWrite: false,
+      sizeAttenuation: true,
+    });
+    const points = new THREE.Points(geo, mat);
+    points.frustumCulled = false;
+    this.scene.add(points);
+    this.weatherPoints = points;
+  }
+
+  private updateWeather(dt: number): void {
+    if (!this.weatherPoints) return;
+    const attr = this.weatherPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const arr = attr.array as Float32Array;
+    const kind = this.weatherKind;
+    const fall = kind === 'rain' ? 22 : kind === 'snow' ? 3.2 : 1.6;
+    const drift = kind === 'rain' ? 2.5 : kind === 'snow' ? 1.2 : 1.8;
+    const px = this.playerX;
+    const py = this.playerY;
+    for (let i = 0; i < arr.length; i += 3) {
+      arr[i + 1] -= fall * dt;
+      arr[i] += Math.sin(this.time * 0.7 + i) * dt * drift;
+      if (arr[i + 1] < -1) {
+        arr[i + 1] = 30 + Math.random() * 6;
+        arr[i] = px + (Math.random() - 0.5) * 70;
+        arr[i + 2] = py + (Math.random() - 0.5) * 70;
+      }
+      // 让粒子区域围绕玩家居中（不飞出视野）
+      const dx = arr[i] - px;
+      const dz = arr[i + 2] - py;
+      if (dx > 35) arr[i] -= 70;
+      else if (dx < -35) arr[i] += 70;
+      if (dz > 35) arr[i + 2] -= 70;
+      else if (dz < -35) arr[i + 2] += 70;
+    }
+    attr.needsUpdate = true;
+    // 根据天气与时刻调整环境光
+    if (this.hemiLight) {
+      const base = kind === 'rain' ? 0.85 : kind === 'snow' ? 1.0 : 1.15;
+      this.hemiLight.intensity = base + Math.sin(this.time * 0.15) * 0.03;
+    }
+  }
+
+  /** 世界时刻对应的柔和光照（0=清晨 0.5=正午 1=夜晚），由 app 在时间推进时调用 */
+  setTimeOfDay(t: number): void {
+    const day = Math.max(0, Math.min(1, t));
+    // 昼 -> 夜 的光照与雾色过渡
+    const warmth = 1 - Math.abs(day - 0.35) * 1.2;
+    const sun = this.sunLight;
+    sun.intensity = 1.05 + Math.max(0, warmth) * 0.95;
+    sun.color.setHSL(0.1, 0.35, 0.62 + Math.max(0, warmth) * 0.2);
+    if (this.hemiLight) {
+      this.hemiLight.intensity = 0.7 + Math.max(0, warmth) * 0.45;
+    }
+    const fog = this.scene.fog as THREE.Fog | null;
+    if (fog) {
+      fog.color.setHSL(0.58, 0.28, 0.5 + Math.max(0, warmth) * 0.25);
+    }
+  }
+
+  /** 当前活动特效数（调试/测试用） */
+  getFxCount(): number {
+    return this.fxList.length;
   }
 
   private updateCamera(dt: number, snap: boolean): void {

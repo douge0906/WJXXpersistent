@@ -541,3 +541,18 @@
 
 ### 下一步
 - P27：继续深化链间因果与内容（更多旁支/链间世界回响），并为因缘页签补充「链 → 结局/成就」的关联展示；继续打磨事件卡暖色插画。
+
+
+## 2026-12-30 · 会话 28（方向重构：2.5D 开放世界 + AI 实时生成整体方案）
+
+### 背景
+- 平衡验证方法被发现存在缺陷：`scripts/simulate.mjs` 的 `srand/rnd` 与 `src/core/rng.ts` 的 `nextRandom` 是同源 mulberry32 序列（同 seed、同增量 `0x6D2B79F5`），同种子新旧版本对比包含映射噪声；用户判断「我觉得我们全部都做错了」（m33390），并给出新方向（m33402）。
+
+### 已完成
+- 放弃未提交的 P27 草稿（`git stash push -u -m "p27-wip-abandoned"`），移除临时工作树 `.tmp-wjxx-p26` / `.tmp-wjxx-variant`。
+- 新增整体方案 `docs/plans/P28-open-world-2.5d-ai.md`：最终目标、需求→设计对照、技术架构、AI 统一接口层（类型/配置/Provider/Runtime/日志/校验/无兜底）、2.5D 世界与探索、九大玩法系统、美术素材 API 生成、测试与模拟改造、阶段 0–8 计划、迁移清单、风险。
+- 重写 `docs/CHARTER.md` 为 v3.0：新定位与六大支柱（开放探索优先、AI 实时生成无兜底、规则内核确定性、2.5D 表现、一系统一循环、因果即世界）。
+- AI 默认接入确认：OpenCode Go OpenAI 兼容端点 `https://opencode.ai/zen/go/v1/chat/completions`，模型 `deepseek-v4.1-flash`，请求头 `Authorization: Bearer <apiKey>` + `x-opencode-session`；密钥来自 m00102，未入库。
+
+### 下一步
+- 阶段 1：重写 `src/ai/` 统一接口层并接入设置面板、真实 API 冒烟，提交推送。

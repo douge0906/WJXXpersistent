@@ -1111,143 +1111,175 @@ def landmark(name, draw_fn):
 
 
 def lm_mountain(cv):
-    cv.poly([(2, 30), (12, 10), (17, 16), (22, 8), (30, 30)], hexc('#2c3f62'))
-    cv.poly([(12, 10), (17, 16), (14, 30), (8, 30)], hexc('#1a2742'))
-    cv.poly([(12, 10), (15, 14), (13, 18), (10, 14)], hexc('#d6e4fb'))
-    cv.poly([(22, 8), (26, 15), (24, 20), (20, 14)], hexc('#c2d2ee'))
-    cv.hline(3, 29, 30, hexc('#101a30'))
-    cv.line(12, 18, 15, 30, hexc('#e6f2ff'), 0.5)
-    cv.glow(22, 10, 10, hexc('#f2c14e'), 0.25, 3)
+    """青绿远山：赭石山体 + 金顶 + 朱峰，像宋人青绿山水"""
+    cv.poly([(2, 30), (11, 12), (16, 17), (21, 9), (30, 30)], hexc('#3f6a5e'))
+    cv.poly([(11, 12), (16, 17), (14, 30), (8, 30)], hexc('#28483f'))
+    cv.poly([(21, 9), (30, 30), (23, 30), (19, 16)], hexc('#5f8f76'))
+    cv.poly([(11, 12), (14, 15), (12, 19), (10, 15)], hexc('#e8d49a'))
+    cv.poly([(21, 9), (25, 15), (23, 19), (19, 14)], hexc('#d8b86a'))
+    cv.poly([(15, 18), (18, 22), (16, 26), (13, 21)], hexc('#c96b3a'), 0.85)
+    cv.hline(3, 29, 30, hexc('#7a4a2a'))
+    cv.line(19, 14, 24, 30, hexc('#8a5a2a'), 0.45)
+    cv.glow(22, 9, 10, hexc('#ffd27a'), 0.28, 3)
 
 
 def lm_pagoda(cv):
-    cv.rect(12, 14, 8, 16, hexc('#1e2a44'))
-    cv.poly([(8, 14), (16, 8), (24, 14)], hexc('#2a3a5c'))
-    cv.hline(8, 24, 14, hexc('#6c8ec4'), 0.9)
-    cv.rect(13, 18, 6, 3, hexc('#f2c14e'), 0.8)
-    cv.rect(15, 3, 2, 6, hexc('#3a4e74'))
-    cv.vline(16, 1, 9, hexc('#e8b64c'))
-    cv.hline(2, 30, 30, hexc('#101a30'))
-    cv.glow(16, 20, 10, hexc('#ffb45c'), 0.25, 3)
+    """金顶朱檐楼阁（宗门）"""
+    cv.rect(12, 15, 8, 15, hexc('#6a2f24'))
+    cv.rect(13, 16, 2, 14, hexc('#8a3f2c'), 0.9)
+    cv.poly([(7, 15), (16, 7), (25, 15)], hexc('#c9872e'))
+    cv.poly([(7, 15), (16, 7), (12, 15)], hexc('#e8b64c'), 0.9)
+    cv.hline(7, 25, 15, hexc('#f0c45a'))
+    cv.rect(13, 18, 6, 3, hexc('#f2c14e'), 0.9)
+    cv.rect(15, 3, 2, 5, hexc('#b56a22'))
+    cv.vline(16, 1, 8, hexc('#ffd66e'))
+    cv.hline(2, 30, 30, hexc('#5a3320'))
+    cv.put(16, 30, hexc('#e8b64c'))
+    cv.glow(16, 20, 11, hexc('#ffb45c'), 0.30, 3)
 
 
 def lm_furnace(cv):
-    cv.poly([(9, 14), (23, 14), (21, 27), (11, 27)], hexc('#3a2a30'))
-    cv.hline(9, 23, 14, hexc('#e8b64c'))
-    cv.poly([(11, 14), (16, 9), (21, 14)], hexc('#2e2030'))
-    cv.vline(11, 27, 30, hexc('#1e1420'))
-    cv.vline(21, 27, 30, hexc('#1e1420'))
-    cv.vline(16, 27, 30, hexc('#2e2030'))
-    cv.glow(16, 22, 10, hexc('#ff8a3c'), 0.35, 4)
+    """赤铜丹炉：赭铜炉身 + 炉火金光"""
+    cv.poly([(9, 14), (23, 14), (21, 27), (11, 27)], hexc('#8a4a2a'))
+    cv.poly([(10, 15), (16, 15), (15, 26), (11, 26)], hexc('#c47a36'), 0.7)
+    cv.hline(9, 23, 14, hexc('#f2c14e'))
+    cv.poly([(10, 14), (16, 8), (22, 14)], hexc('#5a2a1e'))
+    cv.vline(11, 27, 30, hexc('#4a2418'))
+    cv.vline(21, 27, 30, hexc('#4a2418'))
+    cv.vline(16, 27, 30, hexc('#6a3320'))
+    cv.glow(16, 22, 10, hexc('#ff8a3c'), 0.38, 4)
     for x in (13, 16, 19):
-        cv.vline(x, 20, 25, hexc('#ffb347'), 0.8)
+        cv.vline(x, 20, 25, hexc('#ffcf6a'), 0.85)
 
 
 def lm_tree(cv):
-    cv.rect(15, 16, 3, 14, hexc('#3a2a22'))
-    for (cx, cy, r) in [(16, 12, 8), (10, 15, 5), (22, 15, 6)]:
-        cv.circle(cx, cy, r, hexc('#2f5a44'))
-        cv.circle(cx - 1, cy - 1, r - 2, hexc('#4a8c5c'), 0.85)
-    cv.hline(4, 28, 30, hexc('#101a30'))
-    for i in range(6):
-        cv.put(6 + i * 4, 8 + (i % 2) * 3, hexc('#b8e6ff'), 0.7)
+    """仙桃古树：苍干 + 金绿树冠 + 灵果点点"""
+    cv.rect(15, 17, 3, 13, hexc('#5a3a22'))
+    cv.poly([(15, 24), (11, 20), (12, 22), (15, 23)], hexc('#5a3a22'))
+    for (cx, cy, r, c1, c2) in [(16, 12, 8, '#3c6b45', '#6aa35a'), (10, 15, 5, '#3c6b45', '#7ab86a'), (22, 15, 6, '#3c6b45', '#5f9552')]:
+        cv.circle(cx, cy, r, hexc(c1))
+        cv.circle(cx - 1, cy - 1, r - 2, hexc(c2), 0.85)
+    for (x, y) in [(12, 10), (18, 9), (22, 13), (15, 14), (9, 14)]:
+        cv.put(x, y, hexc('#f2c14e'))
+        cv.put(x + 1, y, hexc('#ff8a4a'), 0.7)
+    cv.hline(4, 28, 30, hexc('#6a4a2a'))
+    for i in range(4):
+        cv.put(7 + i * 5, 8 + (i % 2) * 3, hexc('#ffe6a0'), 0.65)
 
 
 def lm_bamboo(cv):
+    """翠竹"""
     for (x, h) in [(11, 26), (18, 28), (24, 24)]:
-        cv.vline(x, 30 - h, 30, hexc('#3a7a52'))
-        cv.vline(x + 1, 30 - h + 2, 30, hexc('#25543a'))
+        cv.vline(x, 30 - h, 30, hexc('#5a8a3c'))
+        cv.vline(x + 1, 30 - h + 2, 30, hexc('#3a6a2a'))
         for j in range(3):
-            cv.hline(x - 3, x + 3, 30 - h + 4 + j * 6, hexc('#7fcf8a'), 0.75)
-            cv.poly([(x + 1, 30 - h + 4 + j * 6), (x + 8, 30 - h + 1 + j * 6), (x + 3, 30 - h + 6 + j * 6)], hexc('#4a9a62'), 0.85)
-    cv.hline(4, 28, 30, hexc('#101a30'))
+            cv.hline(x - 3, x + 3, 30 - h + 4 + j * 6, hexc('#9ec96a'), 0.75)
+            cv.poly([(x + 1, 30 - h + 4 + j * 6), (x + 8, 30 - h + 1 + j * 6), (x + 3, 30 - h + 6 + j * 6)], hexc('#6aa34a'), 0.85)
+    cv.hline(4, 28, 30, hexc('#6a4a2a'))
 
 
 def lm_pond(cv):
-    cv.ellipse(16, 22, 13, 7, hexc('#173a48'))
-    cv.ellipse(16, 22, 10, 5, hexc('#2a6a78'))
-    cv.hline(10, 22, 21, hexc('#8ff0f0'), 0.6)
-    cv.hline(12, 18, 24, hexc('#c8fbff'), 0.5)
-    cv.rect(2, 28, 28, 3, hexc('#142436'))
-    cv.poly([(6, 20), (9, 14), (11, 20)], hexc('#3a6a78'))
-    cv.poly([(21, 20), (24, 13), (26, 20)], hexc('#3a6a78'))
-    cv.glow(16, 20, 12, hexc('#6fe6d6'), 0.18, 3)
+    """灵泉碧潭：青绿水面 + 金边"""
+    cv.ellipse(16, 22, 13, 7, hexc('#3a7a78'))
+    cv.ellipse(16, 22, 10, 5, hexc('#5aa89e'))
+    cv.hline(10, 22, 21, hexc('#b8f0e0'), 0.65)
+    cv.hline(12, 18, 24, hexc('#e8fff4'), 0.5)
+    cv.rect(2, 28, 28, 3, hexc('#6a5a3a'))
+    cv.poly([(6, 20), (9, 14), (11, 20)], hexc('#6a8a6a'))
+    cv.poly([(21, 20), (24, 13), (26, 20)], hexc('#c98a3a'))
+    cv.glow(16, 20, 12, hexc('#9ef0c0'), 0.20, 3)
 
 
 def lm_sword(cv):
-    cv.vline(16, 6, 28, hexc('#cfe8ff'))
-    cv.vline(17, 8, 28, hexc('#6f9fe0'))
-    cv.hline(11, 21, 20, hexc('#e8b64c'))
-    cv.vline(16, 20, 25, hexc('#b9852c'))
-    cv.poly([(14, 28), (16, 30), (18, 28), (16, 30)], hexc('#2a3a5c'))
-    cv.hline(4, 28, 30, hexc('#101a30'))
-    cv.glow(16, 14, 12, hexc('#8fe6ff'), 0.3, 4)
+    """飞剑：白金剑身 + 赤金剑格"""
+    cv.vline(16, 5, 28, hexc('#fff2d0'))
+    cv.vline(17, 7, 28, hexc('#d8a85a'))
+    cv.hline(11, 21, 20, hexc('#f2c14e'))
+    cv.hline(12, 20, 21, hexc('#b56a22'))
+    cv.vline(16, 20, 25, hexc('#c9872e'))
+    cv.poly([(14, 28), (16, 30), (18, 28), (16, 26)], hexc('#c0392b'))
+    cv.hline(4, 28, 30, hexc('#5a3320'))
+    cv.glow(16, 14, 12, hexc('#ffe0a0'), 0.30, 4)
 
 
 def lm_altar(cv):
-    cv.ellipse(16, 24, 12, 5, hexc('#1a2a48'))
-    cv.ellipse(16, 24, 8, 3, hexc('#2c4470'))
+    """法阵祭坛：赤玉台 + 金阵纹"""
+    cv.ellipse(16, 24, 12, 5, hexc('#7a4a2a'))
+    cv.ellipse(16, 24, 9, 3, hexc('#c98a3a'))
     for ang in range(0, 360, 30):
         x = 16 + int(math.cos(math.radians(ang)) * 9)
         y = 24 + int(math.sin(math.radians(ang)) * 3)
-        cv.put(x, y, hexc('#6fe6d6'), 0.85)
-    cv.rect(15, 8, 2, 14, hexc('#6fe6d6'), 0.9)
-    cv.circle(16, 7, 2, hexc('#f8fbff'))
-    cv.glow(16, 10, 12, hexc('#8fe6ff'), 0.35, 4)
+        cv.put(x, y, hexc('#ffe08a'), 0.9)
+    cv.rect(15, 8, 2, 14, hexc('#8a3f2c'), 0.95)
+    cv.circle(16, 7, 2, hexc('#ffe9a8'))
+    cv.glow(16, 10, 12, hexc('#ffd27a'), 0.36, 4)
 
 
 def lm_cave(cv):
-    cv.poly([(2, 30), (6, 12), (12, 6), (20, 8), (28, 14), (30, 30)], hexc('#2a344e'))
-    cv.poly([(11, 30), (11, 18), (16, 12), (21, 18), (21, 30)], hexc('#0a0e1a'))
-    cv.hline(11, 21, 18, hexc('#4c6088'), 0.7)
-    cv.put(13, 22, hexc('#ff5a4a'), 0.85)
-    cv.put(19, 22, hexc('#ff5a4a'), 0.85)
-    cv.hline(2, 30, 30, hexc('#101a30'))
+    """幽谷洞府：赭石山体 + 赤霞洞口"""
+    cv.poly([(2, 30), (6, 12), (12, 6), (20, 8), (28, 14), (30, 30)], hexc('#5a4a3a'))
+    cv.poly([(6, 12), (12, 6), (14, 14), (10, 30), (5, 30)], hexc('#3f3328'))
+    cv.poly([(11, 30), (11, 18), (16, 12), (21, 18), (21, 30)], hexc('#1a100a'))
+    cv.hline(11, 21, 18, hexc('#c98a3a'), 0.7)
+    cv.poly([(21, 18), (21, 30), (19, 30), (19, 19)], hexc('#c0392b'), 0.5)
+    cv.put(13, 22, hexc('#ffb347'), 0.85)
+    cv.put(19, 22, hexc('#ffb347'), 0.85)
+    cv.hline(2, 30, 30, hexc('#4a2e1a'))
+    cv.glow(16, 22, 9, hexc('#ff9a4a'), 0.25, 3)
 
 
 def lm_field(cv):
-    cv.rect(2, 22, 28, 8, hexc('#2a4a34'))
+    """灵田：金绿稻浪 + 灵穗"""
+    cv.rect(2, 22, 28, 8, hexc('#7a5a2e'))
     for i in range(5):
         x = 5 + i * 6
-        cv.vline(x, 14, 24, hexc('#6fe6a0'))
-        cv.put(x, 13, hexc('#d8fbff'))
-        cv.put(x - 1, 16, hexc('#4a9a62'))
-        cv.put(x + 1, 18, hexc('#4a9a62'))
-    cv.hline(2, 30, 30, hexc('#101a30'))
-    cv.hline(2, 30, 22, hexc('#5a8a6a'), 0.7)
+        cv.vline(x, 14, 24, hexc('#c9c95a'))
+        cv.put(x, 13, hexc('#fff0b0'))
+        cv.put(x - 1, 16, hexc('#9ab84a'), 0.9)
+        cv.put(x + 1, 18, hexc('#9ab84a'), 0.9)
+    cv.hline(2, 30, 30, hexc('#4a2e1a'))
+    cv.hline(2, 30, 22, hexc('#e8c46a'), 0.8)
 
 
 def lm_market(cv):
-    cv.rect(5, 14, 22, 14, hexc('#1e2a44'))
-    cv.poly([(2, 14), (16, 6), (30, 14)], hexc('#2a3654'))
-    cv.hline(4, 28, 12, hexc('#b85a4a'))
-    cv.hline(4, 28, 10, hexc('#e8b64c'), 0.8)
-    cv.rect(7, 18, 18, 4, hexc('#2a3550'))
-    cv.rect(8, 24, 16, 6, hexc('#16203a'))
-    cv.put(11, 16, hexc('#ffd88a'))
-    cv.put(21, 16, hexc('#ffd88a'))
-    cv.glow(16, 16, 12, hexc('#ffb45c'), 0.28, 3)
-    cv.hline(2, 30, 30, hexc('#101a30'))
+    """云集坊市：朱柱 + 金顶 + 灯笼"""
+    cv.rect(5, 14, 22, 14, hexc('#8a3f2c'))
+    cv.rect(8, 16, 16, 2, hexc('#f2e0b0'), 0.85)
+    cv.poly([(2, 14), (16, 5), (30, 14)], hexc('#c9872e'))
+    cv.hline(2, 30, 12, hexc('#f0c45a'))
+    cv.hline(4, 28, 10, hexc('#8a3f2c'), 0.7)
+    cv.rect(7, 18, 18, 5, hexc('#a34a30'))
+    cv.rect(8, 25, 16, 5, hexc('#5a2a1e'))
+    cv.rect(11, 18, 4, 4, hexc('#ffe08a'))
+    cv.rect(17, 18, 4, 4, hexc('#ffe08a'))
+    cv.put(16, 13, hexc('#c0392b'))
+    cv.put(16, 14, hexc('#ffd66e'))
+    cv.glow(16, 16, 12, hexc('#ffb45c'), 0.30, 3)
+    cv.hline(2, 30, 30, hexc('#4a2e1a'))
 
 
 def lm_waterfall(cv):
-    cv.poly([(0, 30), (4, 8), (12, 4), (22, 8), (28, 14), (32, 30)], hexc('#2a3e60'))
-    cv.poly([(12, 4), (22, 8), (18, 16), (12, 20)], hexc('#3f5a88'), 0.8)
-    cv.vline(15, 10, 29, hexc('#c8fbff'))
-    cv.vline(16, 8, 29, hexc('#6fe6d6'))
-    cv.vline(17, 12, 29, hexc('#c8fbff'), 0.8)
-    cv.ellipse(16, 28, 7, 3, hexc('#9ef0ff'), 0.65)
-    cv.hline(2, 30, 30, hexc('#101a30'))
-    cv.glow(16, 28, 10, hexc('#9ef0ff'), 0.28, 3)
+    """灵瀑：青绿山崖 + 白金飞瀑"""
+    cv.poly([(0, 30), (4, 8), (12, 4), (22, 8), (28, 14), (32, 30)], hexc('#4a7a68'))
+    cv.poly([(12, 4), (22, 8), (18, 16), (12, 20)], hexc('#6a9a7a'), 0.8)
+    cv.poly([(12, 4), (22, 8), (20, 14)], hexc('#d8c07a'), 0.7)
+    cv.vline(15, 10, 29, hexc('#fff4d8'))
+    cv.vline(16, 8, 29, hexc('#e8d49a'))
+    cv.vline(17, 12, 29, hexc('#fff4d8'), 0.85)
+    cv.ellipse(16, 28, 7, 3, hexc('#ffe9a8'), 0.55)
+    cv.hline(2, 30, 30, hexc('#4a2e1a'))
+    cv.glow(16, 28, 10, hexc('#ffe0a0'), 0.28, 3)
 
 
 def lm_peak_cloud(cv):
-    cv.poly([(4, 30), (12, 12), (18, 18), (24, 10), (30, 30)], hexc('#33486e'))
-    cv.poly([(12, 12), (18, 18), (15, 30), (8, 30)], hexc('#1f304e'))
-    cv.poly([(12, 12), (15, 16), (12, 20), (10, 16)], hexc('#e6f0ff'))
+    """云海仙峰：青绿危峰 + 金顶 + 云带"""
+    cv.poly([(4, 30), (12, 11), (18, 17), (24, 9), (30, 30)], hexc('#4f7a66'))
+    cv.poly([(12, 11), (18, 17), (15, 30), (8, 30)], hexc('#33564a'))
+    cv.poly([(12, 11), (15, 15), (12, 19), (10, 15)], hexc('#e8d49a'))
+    cv.poly([(24, 9), (28, 16), (26, 20), (22, 14)], hexc('#d8b86a'))
     for (cx, cy, w) in [(10, 26, 8), (22, 28, 10)]:
-        cv.ellipse(cx, cy, w, 3, hexc('#c9dcfa'), 0.85)
-    cv.glow(24, 14, 10, hexc('#f2c14e'), 0.25, 3)
+        cv.ellipse(cx, cy, w, 3, hexc('#fff0d0'), 0.85)
+    cv.glow(24, 14, 10, hexc('#ffd27a'), 0.28, 3)
 
 
 # ═══════════════════════════════════════════════════════════
@@ -1539,6 +1571,226 @@ def gen_fx():
 
 
 # ═══════════════════════════════════════════════════════════
+# 8b. P23 宣纸暖色地格底纹（青绿山水上的明快地块）
+# ═══════════════════════════════════════════════════════════
+
+
+def _wput(cv, x, y, c, a=1.0):
+    cv.put(x % 24, y % 24, c, a)
+
+
+def _wrect(cv, x, y, w, h, c, a=1.0):
+    for yy in range(h):
+        for xx in range(w):
+            _wput(cv, x + xx, y + yy, c, a)
+
+
+def _night_tile(name, base, seed, draw_fn):
+    cv = Canvas(24, 24, hexc(base))
+    rng = random.Random(seed)
+    draw_fn(cv, rng)
+    cv.save(name, 2)
+
+
+def _tile_wild(cv, rng):
+    """山野：暖黄坡地，碎石点缀。"""
+    for y in range(0, 24, 6):
+        for x in range(24):
+            if (x * 7 + y * 3) % 5 < 3:
+                _wput(cv, x, y + rng.randint(0, 3), hexc('#d9c79c'))
+    for _ in range(7):
+        x, y = rng.randrange(24), rng.randrange(22)
+        _wput(cv, x, y, hexc('#c4ad7e'))
+        _wput(cv, x + 1, y, hexc('#d0b98a'))
+        _wput(cv, x, y + 1, hexc('#b89f70'))
+    for _ in range(4):
+        x, y = rng.randrange(24), rng.randrange(22)
+        _wput(cv, x, y, hexc('#7f9a5a'))
+        _wput(cv, x, y - 1, hexc('#9ab46c'))
+    for _ in range(2):
+        x, y = rng.randrange(22), rng.randrange(20)
+        _wput(cv, x, y, hexc('#8f7a52'))
+        _wput(cv, x + 1, y, hexc('#8f7a52'))
+        _wput(cv, x, y + 1, hexc('#a08a60'))
+
+
+def _tile_herb(cv, rng):
+    """药圃：浅黄绿田垄，灵草成簇。"""
+    for y in range(0, 24, 5):
+        for x in range(24):
+            if (x + y) % 4 != 0:
+                _wput(cv, x, y, hexc('#cfd39a'))
+    for _ in range(7):
+        x, y = rng.randrange(23), rng.randrange(22)
+        _wput(cv, x + 1, y, hexc('#5d8a42'))
+        _wput(cv, x, y + 1, hexc('#6f9d4c'))
+        _wput(cv, x + 2, y + 1, hexc('#6f9d4c'))
+        _wput(cv, x + 1, y + 2, hexc('#4f7a38'))
+        _wput(cv, x + 1, y - 1, hexc('#a8c86a'))
+    for _ in range(4):
+        x, y = rng.randrange(24), rng.randrange(24)
+        _wput(cv, x, y, hexc('#f0e6a2'))
+
+
+def _tile_river(cv, rng):
+    """碧水：浅青绿河面，波光粼粼。"""
+    for y in range(1, 24, 4):
+        x = rng.randrange(0, 8)
+        while x < 22:
+            ln = rng.randint(4, 7)
+            for k in range(ln):
+                _wput(cv, x + k, y, hexc('#6fa9a0'))
+                if k % 2 == 0:
+                    _wput(cv, x + k, y + 1, hexc('#84bdb2'))
+            if ln >= 5:
+                _wput(cv, x + 1, y, hexc('#c9ece0'))
+                _wput(cv, x + 2, y, hexc('#e2f6ea'))
+            x += ln + rng.randint(3, 6)
+    for _ in range(3):
+        x, y = rng.randrange(24), rng.randrange(24)
+        _wput(cv, x, y, hexc('#f2fbf0'))
+
+
+def _tile_spirit(cv, rng):
+    """灵脉：浅赭地脉，金紫灵光微闪。"""
+    for _ in range(6):
+        x, y = rng.randrange(23), rng.randrange(23)
+        _wrect(cv, x, y, 2, 2, hexc('#d8c290'), 0.6)
+    for (x, y) in [(5, 5), (15, 9), (8, 17), (19, 19)]:
+        _wput(cv, x, y, hexc('#e6b04a'))
+        _wput(cv, x - 1, y, hexc('#c98f3a'))
+        _wput(cv, x + 1, y, hexc('#c98f3a'))
+        _wput(cv, x, y - 1, hexc('#c98f3a'))
+        _wput(cv, x, y + 1, hexc('#c98f3a'))
+        _wput(cv, x, y - 2, hexc('#fbe6a8'))
+    for (x, y) in [(20, 5), (4, 13), (13, 21)]:
+        _wput(cv, x, y, hexc('#a474c6'))
+        _wput(cv, x, y - 1, hexc('#cd9fe4'))
+
+
+def _tile_sect(cv, rng):
+    """宗门：浅青石铺地，金线勾栏。"""
+    for i in (0, 8, 16):
+        for k in range(24):
+            _wput(cv, k, i, hexc('#b9a37c'))
+            _wput(cv, i, k, hexc('#b9a37c'))
+    for (x, y) in [(1, 1), (9, 1), (17, 1), (1, 9), (9, 9), (17, 9), (1, 17), (9, 17), (17, 17)]:
+        _wput(cv, x, y, hexc('#f0dcae'))
+        _wput(cv, x + 1, y, hexc('#dcc79c'))
+    for (x, y) in [(6, 6), (14, 14), (22, 6), (6, 22)]:
+        _wput(cv, x, y, hexc('#e0a850'))
+        _wput(cv, x, y - 1, hexc('#f7d27a'))
+
+
+def _tile_town(cv, rng):
+    """城镇：暖瓦屋顶错落，檐下暖灯。"""
+    for row in range(0, 24, 6):
+        off = 0 if (row // 6) % 2 == 0 else 3
+        for col in range(0, 24, 6):
+            x, y = (col + off) % 24, row
+            _wrect(cv, x + 1, y + 1, 4, 4, hexc('#c8a070'))
+            _wput(cv, x + 1, y + 1, hexc('#e2bd88'))
+            _wput(cv, x + 4, y + 1, hexc('#e2bd88'))
+            _wput(cv, x + 2, y + 2, hexc('#f0c860'))
+    for _ in range(3):
+        x, y = rng.randrange(24), rng.randrange(24)
+        _wput(cv, x, y, hexc('#b8804a'))
+
+
+def _tile_village(cv, rng):
+    """村落：浅黄土地，茅檐篱笆。"""
+    for y in range(2, 24, 4):
+        for x in range(24):
+            if (x + y) % 3 != 0:
+                _wput(cv, x, y, hexc('#e0c898'))
+            if (x + y) % 6 == 0:
+                _wput(cv, x, y, hexc('#c9ae7c'))
+    for _ in range(5):
+        x, y = rng.randrange(23), rng.randrange(24)
+        _wrect(cv, x, y, 2, 1, hexc('#c9a34e'))
+    for _ in range(3):
+        x, y = rng.randrange(24), rng.randrange(23)
+        _wput(cv, x, y, hexc('#f0d27a'))
+        _wput(cv, x + 1, y, hexc('#b88e4a'))
+
+
+def _tile_secret(cv, rng):
+    """秘境：浅褐岩地，裂隙透出幽紫灵纹。"""
+    pts = [(3, 4), (7, 9), (12, 7), (16, 13), (20, 10), (5, 17), (11, 20), (18, 19)]
+    for i in range(0, len(pts) - 1, 2):
+        (x0, y0), (x1, y1) = pts[i], pts[i + 1]
+        steps = max(abs(x1 - x0), abs(y1 - y0))
+        for st in range(steps + 1):
+            x = int(x0 + (x1 - x0) * st / max(1, steps))
+            y = int(y0 + (y1 - y0) * st / max(1, steps))
+            _wput(cv, x, y, hexc('#a07aa4'))
+    for (x, y) in [(7, 9), (16, 13), (11, 20)]:
+        _wput(cv, x, y, hexc('#c88ad8'))
+        _wput(cv, x + 1, y, hexc('#9a66b0'))
+    for _ in range(5):
+        x, y = rng.randrange(24), rng.randrange(24)
+        _wput(cv, x, y, hexc('#c0a8b8'))
+
+
+def gen_night_tiles():
+    _night_tile('tile_xx_wild.png', '#e0d0a8', 11, _tile_wild)
+    _night_tile('tile_xx_herb.png', '#d8dca8', 12, _tile_herb)
+    _night_tile('tile_xx_river.png', '#8fc0b6', 13, _tile_river)
+    _night_tile('tile_xx_spirit.png', '#e4d2a6', 14, _tile_spirit)
+    _night_tile('tile_xx_sect.png', '#d2bd93', 15, _tile_sect)
+    _night_tile('tile_xx_town.png', '#dcc196', 16, _tile_town)
+    _night_tile('tile_xx_village.png', '#e3cfa0', 17, _tile_village)
+    _night_tile('tile_xx_secret.png', '#d2b9c4', 18, _tile_secret)
+
+
+def gen_ui_ornaments():
+    gold = hexc('#c9a44c')
+    gold_dim = hexc('#6a552e')
+    # 面板左上角云纹角饰 16x16 逻辑 → 32x32（其余三角由运行时翻转）
+    cv = Canvas(16, 16)
+    cv.hline(0, 11, 0, gold)
+    cv.hline(0, 9, 1, gold_dim)
+    cv.vline(0, 0, 11, gold)
+    cv.vline(1, 0, 9, gold_dim)
+    cv.hline(3, 8, 3, gold)
+    cv.vline(3, 3, 7, gold)
+    cv.hline(3, 6, 6, gold)
+    cv.put(6, 5, gold)
+    cv.put(2, 2, gold_dim)
+    cv.put(10, 2, gold, 0.8)
+    cv.put(2, 10, gold, 0.8)
+    cv.save('ui_corner_cloud.png', 2)
+
+    # 小节标记（菱形）8x8 逻辑 → 16x16
+    cv = Canvas(8, 8)
+    cv.poly([(3.5, 0), (7, 3.5), (3.5, 7), (0, 3.5)], gold)
+    cv.poly([(3.5, 2), (5.5, 3.5), (3.5, 5), (1.5, 3.5)], hexc('#3a2e18'))
+    cv.put(3, 3, gold)
+    cv.save('ui_section_mark.png', 2)
+
+    # 云纹横带 96x16 逻辑 → 192x32（面板标题下方轻云）
+    cv = Canvas(96, 16)
+    for x in range(96):
+        y = 8 + int(math.sin(x / 96.0 * math.pi * 4) * 2)
+        cv.put(x, y, hexc('#3e5278'), 0.55)
+        cv.put(x, y + 1, hexc('#2a3a58'), 0.35)
+        if x % 16 < 6:
+            cv.put(x, y - 2, hexc('#54688e'), 0.5)
+    for cx in (16, 48, 80):
+        for k in range(-3, 4):
+            cv.put(cx + k, 5 + abs(k) // 2, hexc('#c9a44c'), 0.8)
+    cv.save('ui_cloud_band.png', 2)
+
+    # 金色分隔线 96x6 逻辑 → 192x12
+    cv = Canvas(96, 6)
+    cv.hline(0, 95, 3, hexc('#8a6d34'), 0.7)
+    cv.hline(20, 75, 3, hexc('#c9a44c'), 0.9)
+    cv.poly([(48, 0), (51, 3), (48, 5), (45, 3)], gold)
+    cv.put(48, 2, hexc('#3a2e18'))
+    cv.save('ui_divider_gold.png', 2)
+
+
+# ═══════════════════════════════════════════════════════════
 # 9. 汇总
 # ═══════════════════════════════════════════════════════════
 
@@ -1585,6 +1837,8 @@ def main():
     icon('ic_scroll.png', ic_scroll)
     icon('ic_star.png', ic_star)
     gen_ui_decor()
+    gen_night_tiles()
+    gen_ui_ornaments()
     gen_fx()
     print('generated xianxia art ->', OUT)
 

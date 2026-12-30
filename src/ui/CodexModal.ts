@@ -56,7 +56,7 @@ export function openCodexModal(scene: Phaser.Scene, state: GameState, initial: C
     const pw = 680;
     const ph = 520;
 
-    const mask = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x03060e, 0.74).setInteractive();
+    const mask = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x1a1008, 0.55).setInteractive();
     mask.on('pointerdown', () => close());
     c.add(mask);
 

@@ -32,6 +32,9 @@ export const PIXEL_ASSETS: PixelAssetDef[] = [
   { key: 'px_panel_inventory', file: 'ui/panel_inventory_120x172.png' },
   // ── P21 原创修仙像素美术（gen_xianxia_art.py 生成） ──
   { key: 'xx_bg_key_visual', file: 'xianxia/bg_key_visual.png' },
+  { key: 'xx_bg_dawn_key', file: 'xianxia/bg_dawn_key.png' },
+  { key: 'xx_bg_world_map', file: 'xianxia/bg_world_map.jpg' },
+  { key: 'xx_bg_world_map_night', file: 'xianxia/bg_world_map_night.jpg' },
   { key: 'xx_bg_mountain', file: 'xianxia/bg_xian_mountain.png' },
   { key: 'xx_bg_sect', file: 'xianxia/bg_sect_gate.png' },
   { key: 'xx_bg_combat', file: 'xianxia/bg_combat_peak.png' },
@@ -80,6 +83,19 @@ export const PIXEL_ASSETS: PixelAssetDef[] = [
   { key: 'xx_ui_scroll_rod', file: 'xianxia/ui_scroll_rod.png' },
   { key: 'xx_tex_panel', file: 'xianxia/tex_panel_cloud.png' },
   { key: 'xx_tex_star', file: 'xianxia/tex_starfield.png' },
+  // ── P23 统一夜色地格底纹与面板云纹装饰 ──
+  { key: 'xx_tile_wild', file: 'xianxia/tile_xx_wild.png' },
+  { key: 'xx_tile_herb', file: 'xianxia/tile_xx_herb.png' },
+  { key: 'xx_tile_river', file: 'xianxia/tile_xx_river.png' },
+  { key: 'xx_tile_spirit', file: 'xianxia/tile_xx_spirit.png' },
+  { key: 'xx_tile_sect', file: 'xianxia/tile_xx_sect.png' },
+  { key: 'xx_tile_town', file: 'xianxia/tile_xx_town.png' },
+  { key: 'xx_tile_village', file: 'xianxia/tile_xx_village.png' },
+  { key: 'xx_tile_secret', file: 'xianxia/tile_xx_secret.png' },
+  { key: 'xx_ui_corner', file: 'xianxia/ui_corner_cloud.png' },
+  { key: 'xx_ui_section_mark', file: 'xianxia/ui_section_mark.png' },
+  { key: 'xx_ui_cloud_band', file: 'xianxia/ui_cloud_band.png' },
+  { key: 'xx_ui_divider_gold', file: 'xianxia/ui_divider_gold.png' },
   { key: 'xx_fx_sword', file: 'xianxia/fx_sword_sheet.png' },
   { key: 'xx_fx_lightning', file: 'xianxia/fx_lightning_sheet.png' },
   { key: 'xx_fx_fire', file: 'xianxia/fx_fire_sheet.png' },
@@ -134,8 +150,7 @@ export const DERIVED_TILE_KEYS = [
 export type DerivedTileKey = (typeof DERIVED_TILE_KEYS)[number];
 
 export const TILE_TINT: Record<string, number> = {
-  sect: 0x9fb0c4,
-  secret: 0x8f8fb0,
+  // P23：原创地格已自带暖色系，不再叠加冷色 tint
 };
 
 export function preloadPixelAssets(scene: Phaser.Scene): void {
@@ -233,6 +248,10 @@ export function buildPixelDerived(scene: Phaser.Scene): void {
   buildTiledTexture(scene, 'tile_herb', 'px_terrain', 4, [0, 1, 2, 0, 1], 13);
   // 石地：用 terrain 的沙土角 7-9 混 10-12
   buildTiledTexture(scene, 'tile_stone', 'px_terrain', 4, [4, 5, 6, 3, 5], 15);
+  // P23：原创夜色地格底纹（由 48x48 纹理平铺为 96x96）
+  for (const [, key] of Object.entries(XX_TILE_TEXTURE)) {
+    buildXxTile(scene, `xx_${key.replace(/^nx_/, '')}`, key);
+  }
 
   // 角色行走动画：player_hero_4dir.png 16x32 帧，4 列 4 行，行序 DOWN/RIGHT/UP/LEFT
   if (scene.textures.exists('px_hero_walk') && !scene.anims.exists('hero-walk-down')) {
@@ -269,7 +288,7 @@ export function buildPixelDerived(scene: Phaser.Scene): void {
 }
 
 
-/** 地图地格底纹映射 */
+/** 地格底纹映射 */
 export const TILE_TEXTURE: Record<string, DerivedTileKey> = {
   town: 'tile_dirt',
   village: 'tile_dirt',
@@ -280,6 +299,34 @@ export const TILE_TEXTURE: Record<string, DerivedTileKey> = {
   river: 'tile_water',
   wild: 'tile_grass',
 };
+
+/** P23：原创夜色仙侠地格底纹（96x96，与整套 UI 同色系） */
+export const XX_TILE_TEXTURE: Record<string, string> = {
+  town: 'nx_tile_town',
+  village: 'nx_tile_village',
+  sect: 'nx_tile_sect',
+  spirit: 'nx_tile_spirit',
+  herb: 'nx_tile_herb',
+  secret: 'nx_tile_secret',
+  river: 'nx_tile_river',
+  wild: 'nx_tile_wild',
+};
+
+/** 把 48x48 的原创地格纹理平铺成 96x96，保持 1:1 像素硬边 */
+function buildXxTile(scene: Phaser.Scene, srcKey: string, outKey: string): void {
+  if (scene.textures.exists(outKey) || !scene.textures.exists(srcKey)) return;
+  const src = scene.textures.get(srcKey).getSourceImage() as HTMLImageElement | HTMLCanvasElement;
+  const tex = scene.textures.createCanvas(outKey, 96, 96);
+  if (!tex) return;
+  const ctx = tex.getContext();
+  ctx.imageSmoothingEnabled = false;
+  for (let ry = 0; ry < 2; ry++) {
+    for (let rx = 0; rx < 2; rx++) {
+      ctx.drawImage(src, 0, 0, src.width, src.height, rx * 48, ry * 48, 48, 48);
+    }
+  }
+  tex.refresh();
+}
 
 /** 地格地标精灵帧：返回 [纹理key, 帧名, 显示宽, 显示高] */
 export const TILE_LANDMARK: Record<string, [string, string, number, number]> = {

@@ -14,7 +14,9 @@ import { playSfx } from './sfx';
 
 /** 绘制背景像素场景：优先用原创修仙仙山云海图 + 夜幕遮罩，缺图时回退旧村镇图/矢量夜空 */
 export function drawNightScene(scene: Phaser.Scene): void {
-  const heroBg = scene.textures.exists('xx_bg_key_visual') ? 'xx_bg_key_visual' : (scene.textures.exists('xx_bg_mountain') ? 'xx_bg_mountain' : null);
+  const heroBg = scene.textures.exists('xx_bg_dawn_key')
+    ? 'xx_bg_dawn_key'
+    : (scene.textures.exists('xx_bg_key_visual') ? 'xx_bg_key_visual' : (scene.textures.exists('xx_bg_mountain') ? 'xx_bg_mountain' : null));
   if (heroBg) {
     const bg = scene.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, heroBg).setDisplaySize(GAME_WIDTH, GAME_HEIGHT);
     bg.setOrigin(0.5);
@@ -22,13 +24,14 @@ export function drawNightScene(scene: Phaser.Scene): void {
       scene.tweens.add({ targets: bg, y: GAME_HEIGHT / 2 - 6, duration: 6000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       // 二层星穹叠影慢速横移，制造极缓的呼吸感
       if (scene.textures.exists('xx_tex_star')) {
-        const stars = scene.add.tileSprite(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 'xx_tex_star').setAlpha(0.5);
+        const stars = scene.add.tileSprite(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 'xx_tex_star').setAlpha(0.35);
         scene.tweens.add({ targets: stars, tilePositionX: 64, duration: 12000, repeat: -1, ease: 'Linear' });
       }
     }
-    scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x070b16, 0.42);
+    // 暖金仙山本就明亮，只压一层极淡的暖褐纱，让标题与按钮浮在云海之上
+    scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x1a0f06, 0.30);
     const g2 = scene.add.graphics();
-    g2.fillGradientStyle(0x070b16, 0x070b16, 0x070b16, 0x070b16, 0.85, 0.85, 0.15, 0.15);
+    g2.fillGradientStyle(0x120a04, 0x120a04, 0x120a04, 0x120a04, 0.62, 0.62, 0.30, 0.30);
     g2.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
     return;
   }
@@ -38,9 +41,9 @@ export function drawNightScene(scene: Phaser.Scene): void {
     const scale = Math.max(GAME_WIDTH / 960, GAME_HEIGHT / 960);
     bg.setScale(scale);
     // 夜幕压暗 + 顶部深色渐变，保证标题与按钮文字对比度
-    scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x070b16, 0.58);
+    scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x140d08, 0.58);
     const g2 = scene.add.graphics();
-    g2.fillGradientStyle(0x070b16, 0x070b16, 0x070b16, 0x070b16, 0.85, 0.85, 0.15, 0.15);
+    g2.fillGradientStyle(0x140d08, 0x140d08, 0x140d08, 0x140d08, 0.85, 0.85, 0.15, 0.15);
     g2.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
     return;
   }
@@ -85,7 +88,7 @@ export function drawNightScene(scene: Phaser.Scene): void {
   mountain([[520, 540], [660, 360], [780, 470], [900, 330], [1040, 480], [1180, 380], [1280, 520], [1280, 580], [520, 580]], COLORS.mountain, 0.9);
 
   // 地面
-  g.fillStyle(0x0d1526, 1);
+  g.fillStyle(0x2a1e12, 1);
   g.fillRect(0, 560, GAME_WIDTH, GAME_HEIGHT - 560);
 
   // 楼阁（中下方）
@@ -121,7 +124,7 @@ export function drawNightScene(scene: Phaser.Scene): void {
   g.fillRect(120, 490, 70, 70);
   g.fillStyle(0x2c3850, 1);
   g.fillRect(110, 480, 90, 12);
-  g.fillStyle(0x0b1020, 1);
+  g.fillStyle(0x1b130d, 1);
   g.fillRect(145, 520, 20, 40);
   g.fillStyle(COLORS.gold, 0.5);
   g.fillRect(152, 535, 6, 6);
@@ -153,10 +156,11 @@ export class TitleScene extends Phaser.Scene {
     this.add.text(GAME_WIDTH / 2, 300, '万劫问仙', {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.title,
-      color: HEX.gold,
+      color: HEX.goldBright,
       fontStyle: 'bold',
-      stroke: '#3a2a0a',
-      strokeThickness: 6,
+      stroke: '#2a1606',
+      strokeThickness: 8,
+      shadow: { offsetX: 0, offsetY: 4, color: '#000000', blur: 10, fill: true, stroke: true },
     }).setOrigin(0.5);
 
     // 朱印「道」压在标题右下角，强化卷轴感
@@ -171,7 +175,9 @@ export class TitleScene extends Phaser.Scene {
     this.add.text(GAME_WIDTH / 2, 360, '一念起，万劫生。像素修仙模拟', {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.md,
-      color: HEX.textDim,
+      color: '#f3e2bd',
+      stroke: '#241305',
+      strokeThickness: 4,
     }).setOrigin(0.5);
 
     const buttons = ['开启新的一世', '续上前尘', '天机设置', '轮回图鉴'];
@@ -180,19 +186,20 @@ export class TitleScene extends Phaser.Scene {
       const x = GAME_WIDTH / 2 + (i - 1.5) * 160;
       const y = 410;
       const disabled = i === 1 && !hasSave;
-      const bg = this.add.rectangle(x, y, 140, 44, 0x0d1526).setStrokeStyle(2, COLORS.gold);
+      const bg = this.add.rectangle(x, y, 140, 44, COLORS.panel, 0.94).setStrokeStyle(2, COLORS.gold);
       const txt = this.add.text(x, y, label, {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
-        color: HEX.gold,
+        color: HEX.text,
+        fontStyle: 'bold',
       }).setOrigin(0.5);
       if (disabled) {
         bg.setAlpha(0.4);
         txt.setAlpha(0.4);
       } else {
         bg.setInteractive({ useHandCursor: true });
-        bg.on('pointerover', () => bg.setFillStyle(0x1a2740));
-        bg.on('pointerout', () => bg.setFillStyle(0x0d1526));
+        bg.on('pointerover', () => { bg.setFillStyle(COLORS.paperHover); txt.setColor(HEX.gold); });
+        bg.on('pointerout', () => { bg.setFillStyle(COLORS.panel); txt.setColor(HEX.text); });
         bg.on('pointerdown', () => {
           playSfx('click');
           if (i === 0) {
@@ -212,7 +219,7 @@ export class TitleScene extends Phaser.Scene {
     this.add.text(GAME_WIDTH / 2, 445, '规则层确定性演算 · AI 只提案不直接改命 · 全程账本可校验', {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
-      color: HEX.textDim,
+      color: '#d8bd92',
     }).setOrigin(0.5);
 
     // P21：飘动流萤与标题光晕（纯表现，不改变任何坐标与交互）
@@ -234,10 +241,10 @@ export class TitleScene extends Phaser.Scene {
     }
 
     if (loadSettings().showSeed) {
-      this.add.text(GAME_WIDTH - 16, GAME_HEIGHT - 14, '构建 v0.22 · 万劫问仙 P22', {
+      this.add.text(GAME_WIDTH - 16, GAME_HEIGHT - 14, '构建 v0.23 · 万劫问仙 P23', {
         fontFamily: FONT_STACK,
         fontSize: FONT_SIZE.sm,
-        color: HEX.textDim,
+        color: '#cbb28a',
       }).setOrigin(1, 0.5).setAlpha(0.7);
     }
   }
@@ -261,7 +268,7 @@ export class TitleScene extends Phaser.Scene {
     this.galleryContainer?.destroy(true);
     const ctn = this.add.container(0, 0);
     this.galleryContainer = ctn;
-    ctn.add(this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x03060e, 0.72).setInteractive());
+    ctn.add(this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x1a1008, 0.55).setInteractive());
     ctn.add(drawPanel(this, 200, 90, 880, 520, { fill: COLORS.panel, alpha: 0.98 }));
     ctn.add(this.add.text(GAME_WIDTH / 2, 122, '轮 回 图 鉴', {
       fontFamily: FONT_STACK,
@@ -294,7 +301,7 @@ export class TitleScene extends Phaser.Scene {
         fontSize: FONT_SIZE.sm,
         color: active ? HEX.gold : isUnlocked ? HEX.text : HEX.textDim,
         border: active ? COLORS.gold : COLORS.border,
-        fill: active ? 0x1a2740 : 0x0d1526,
+        fill: active ? COLORS.paperActive : COLORS.panel,
       });
       ctn.add(btn);
     });

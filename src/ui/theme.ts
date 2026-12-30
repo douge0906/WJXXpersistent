@@ -1,33 +1,49 @@
-/** 视觉主题：调色板、字体、尺寸 */
+/** 视觉主题：调色板、字体、尺寸（P23 宣纸墨韵 · 青绿山水仙侠主题） */
 export const COLORS = {
-  bg: 0x0b1020,
-  bgDeep: 0x070b16,
-  panel: 0x111a2e,
-  panelLight: 0x1b2438,
-  border: 0x3a4a66,
-  mountain: 0x1a2740,
-  mountainFar: 0x142036,
-  cloud: 0x26344d,
-  gold: 0xe8b64c,
-  orange: 0xd9822b,
-  text: 0xd8d4c8,
-  textDim: 0x8a93a6,
-  danger: 0xc0392b,
-  green: 0x4a8c5c,
-  blue: 0x4a7fb5,
-  purple: 0x8a5fb5,
+  /** 画面底色：宣纸米黄 */
+  bg: 0xf2e8d0,
+  bgDeep: 0xe6d8b8,
+  /** 面板：温润宣纸 */
+  panel: 0xf7efdb,
+  panelLight: 0xfbf5e6,
+  border: 0xb69a6a,
+  mountain: 0x4a5a52,
+  mountainFar: 0x7a8a80,
+  cloud: 0xb9b3a2,
+  /** 金：深赭金，浅底可读 */
+  gold: 0xa26a1e,
+  goldBright: 0xf5d27a,
+  orange: 0xb85f1c,
+  /** 墨色文字 */
+  text: 0x2a2118,
+  textDim: 0x6b5b45,
+  textLight: 0xf7ecd2,
+  danger: 0xb03a2a,
+  green: 0x4a7a3e,
+  blue: 0x3f6f8a,
+  purple: 0x7a4f9a,
+  /** 半透明纸底 */
+  paperWash: 0x9a8a6a,
+  /** 纸卷按钮/浅色控件底 */
+  paperSoft: 0xefe0c0,
+  paperHover: 0xfbf0d6,
+  paperActive: 0xe8d4aa,
 } as const;
 
 export const HEX = {
-  bg: '#0b1020',
-  gold: '#e8b64c',
-  orange: '#d9822b',
-  text: '#d8d4c8',
-  textDim: '#8a93a6',
-  danger: '#c0392b',
-  green: '#4a8c5c',
-  blue: '#6aa6d8',
-  purple: '#b48ae0',
+  bg: '#f2e8d0',
+  gold: '#9a6218',
+  goldBright: '#f5d27a',
+  orange: '#a8541a',
+  text: '#2a2118',
+  textDim: '#6b5b45',
+  textLight: '#f7ecd2',
+  danger: '#b03a2a',
+  green: '#3f6a34',
+  blue: '#35607a',
+  purple: '#6f458f',
+  goldPale: '#f7dc9e',
+  inkNight: '#241708',
 } as const;
 
 /** 像素字体：字号只用 12 的整数倍（12 / 24 / 36 / 48 / 72）；正文字号可随设置微调 */

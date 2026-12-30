@@ -59,7 +59,7 @@ export function openSettingsModal(scene: Phaser.Scene, opts: CreateOpts): Settin
     const py = 150;
     const pw = 480;
     const ph = 400;
-    const mask = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x03060e, 0.72).setInteractive();
+    const mask = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x1a1008, 0.55).setInteractive();
     mask.on('pointerdown', () => { render(); });
     c.add(mask);
     c.add(drawPanel(scene, px, py, pw, ph, { fill: COLORS.panel, alpha: 0.98, stroke: COLORS.gold }));
@@ -154,7 +154,7 @@ export function openSettingsModal(scene: Phaser.Scene, opts: CreateOpts): Settin
     const ph = 400;
 
     // 遮罩：点击面板外关闭
-    const mask = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x03060e, 0.72).setInteractive();
+    const mask = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x1a1008, 0.55).setInteractive();
     mask.on('pointerdown', () => close());
     c.add(mask);
 
@@ -202,7 +202,7 @@ export function openSettingsModal(scene: Phaser.Scene, opts: CreateOpts): Settin
       fontSize: FONT_SIZE.sm,
       border: s.sound ? COLORS.gold : COLORS.border,
       color: s.sound ? HEX.gold : HEX.textDim,
-      fill: s.sound ? 0x1a2740 : 0x0d1526,
+      fill: s.sound ? COLORS.paperActive : COLORS.panel,
     }));
 
     // 正文字号
@@ -221,7 +221,7 @@ export function openSettingsModal(scene: Phaser.Scene, opts: CreateOpts): Settin
         fontSize: FONT_SIZE.sm,
         border: active ? COLORS.gold : COLORS.border,
         color: active ? HEX.gold : HEX.text,
-        fill: active ? 0x1a2740 : 0x0d1526,
+        fill: active ? COLORS.paperActive : COLORS.panel,
       }));
     });
 
@@ -234,7 +234,7 @@ export function openSettingsModal(scene: Phaser.Scene, opts: CreateOpts): Settin
       fontSize: FONT_SIZE.sm,
       border: s.aiProposalEnabled ? COLORS.gold : COLORS.border,
       color: s.aiProposalEnabled ? HEX.gold : HEX.textDim,
-      fill: s.aiProposalEnabled ? 0x1a2740 : 0x0d1526,
+      fill: s.aiProposalEnabled ? COLORS.paperActive : COLORS.panel,
     }));
 
     // 种子显示
@@ -246,7 +246,7 @@ export function openSettingsModal(scene: Phaser.Scene, opts: CreateOpts): Settin
       fontSize: FONT_SIZE.sm,
       border: s.showSeed ? COLORS.gold : COLORS.border,
       color: s.showSeed ? HEX.gold : HEX.textDim,
-      fill: s.showSeed ? 0x1a2740 : 0x0d1526,
+      fill: s.showSeed ? COLORS.paperActive : COLORS.panel,
     }));
 
     // P14：验证当前存档的回放账本（放在右上角，不移动既有按钮坐标）

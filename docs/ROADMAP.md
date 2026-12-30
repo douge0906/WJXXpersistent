@@ -402,3 +402,19 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] `WorldEventState.reason` 与 `AgentGoal.rationale` 入 Codex 展示
 - [x] `npx vitest run` 26 文件 / 330 项全绿；`npm run build` 成功；`e2e:all` 8/8；平衡模拟 `balanceOk=true`
 - [x] 提交并打 tag `p22`
+
+
+---
+
+## P23 · 宣纸长卷视觉重构与云海浮岛地图（已完成）
+
+**目标**：摆脱通用暗紫渐变 + 玻璃卡片的观感，把整套 UI 改成「暖金宣纸长卷 + 朱砂金线」的仙侠画面；地图重做成云海浮岛，背景并入原创山水长卷；战斗/事件/商店/行囊/宗门面板统一为宣纸风格；玩法数值与交互坐标不变。
+
+**验收（P23）**：
+- [x] 新美术资源 `bg_world_scroll.jpg`（1280×720 山水长卷）与 `bg_world_map*.jpg`，全部走 `assets.ts` 预加载
+- [x] `TitleScene` 金色月夜主视觉；`CharacterScene` 宣纸底 + 长卷背景；主面板 `drawSilk` 宣纸卷轴质感
+- [x] `GameScene` 顶栏/左右栏/事件卡/战斗面板/商店/行囊/宗门统一宣纸金线主题（`theme.ts` 新色板）
+- [x] `renderMap` 重写为云海浮岛：椭圆云台 + 金线描边 + 当前格光晕 + 相邻可达虚线 + 地标精灵微动效 + 气/危点 + 小人行走
+- [x] 事件卡主题色条 + 插画框 + 选项语义色条保留；战斗面板敌我立绘相对而立 + 血条
+- [x] `npx vitest run` 26 文件 / 330 项全绿；`npm run build` 成功；`e2e:combat` 断言通过并刷新截图
+- [x] 提交并打 tag `p23`

@@ -18,16 +18,16 @@ export interface EventCardTheme {
 }
 
 const THEME_BY_CATEGORY: Record<string, EventCardTheme> = {
-  sect: { key: 'sect', label: '宗门', accent: 0x9ecbff, accentHex: '#9ecbff', icon: 4, wash: 0x16243f, washAlpha: 0.55, texture: 'px_landmarks', textureFrame: 'lm_1', textureAlpha: 0.16 },
-  adventure: { key: 'adventure', label: '奇遇', accent: 0x7fe3d8, accentHex: '#7fe3d8', icon: 2, wash: 0x12313a, washAlpha: 0.55, texture: 'px_cave', textureFrame: 'cave_1', textureAlpha: 0.16 },
-  crisis: { key: 'crisis', label: '危机', accent: 0xe07a5f, accentHex: '#e07a5f', icon: 10, wash: 0x3a1c1c, washAlpha: 0.55, texture: 'px_weapons', textureFrame: 'weapon_0', textureAlpha: 0.14 },
-  combat: { key: 'combat', label: '争斗', accent: 0xe07a5f, accentHex: '#e07a5f', icon: 10, wash: 0x3a1c1c, washAlpha: 0.55, texture: 'px_weapons', textureFrame: 'weapon_0', textureAlpha: 0.14 },
-  tribulation: { key: 'tribulation', label: '天劫', accent: 0xf2c14e, accentHex: '#f2c14e', icon: 16, wash: 0x2e2412, washAlpha: 0.55, texture: 'px_spells', textureFrame: 'spell_4', textureAlpha: 0.14 },
-  karma: { key: 'karma', label: '因果', accent: 0xb48ce0, accentHex: '#b48ce0', icon: 11, wash: 0x261a3c, washAlpha: 0.55, texture: 'px_treasures', textureFrame: 'treasure_3', textureAlpha: 0.14 },
-  heart_demon: { key: 'heart_demon', label: '心魔', accent: 0xc86ad8, accentHex: '#c86ad8', icon: 19, wash: 0x2a1730, washAlpha: 0.6, texture: 'px_spells', textureFrame: 'spell_1', textureAlpha: 0.14 },
-  faction: { key: 'faction', label: '势力', accent: 0xd9b06a, accentHex: '#d9b06a', icon: 4, wash: 0x2c2418, washAlpha: 0.55, texture: 'px_props', textureFrame: 'prop_4', textureAlpha: 0.14 },
-  echo: { key: 'echo', label: '回响', accent: 0x8fb2ff, accentHex: '#8fb2ff', icon: 12, wash: 0x1a2240, washAlpha: 0.55, texture: 'px_icons', textureFrame: 'icon_4', textureAlpha: 0.28 },
-  daily: { key: 'daily', label: '日常', accent: 0xb9c3d6, accentHex: '#b9c3d6', icon: 0, wash: 0x1b2436, washAlpha: 0.5, texture: 'px_icons', textureFrame: 'icon_1', textureAlpha: 0.28 },
+  sect: { key: 'sect', label: '宗门', accent: 0x9ecbff, accentHex: '#9ecbff', icon: 4, wash: 0x3a2a18, washAlpha: 0.55, texture: 'px_landmarks', textureFrame: 'lm_1', textureAlpha: 0.16 },
+  adventure: { key: 'adventure', label: '奇遇', accent: 0x7fe3d8, accentHex: '#7fe3d8', icon: 2, wash: 0x2e3a2a, washAlpha: 0.55, texture: 'px_cave', textureFrame: 'cave_1', textureAlpha: 0.16 },
+  crisis: { key: 'crisis', label: '危机', accent: 0xe07a5f, accentHex: '#e07a5f', icon: 10, wash: 0x4a2418, washAlpha: 0.55, texture: 'px_weapons', textureFrame: 'weapon_0', textureAlpha: 0.14 },
+  combat: { key: 'combat', label: '争斗', accent: 0xe07a5f, accentHex: '#e07a5f', icon: 10, wash: 0x4a2418, washAlpha: 0.55, texture: 'px_weapons', textureFrame: 'weapon_0', textureAlpha: 0.14 },
+  tribulation: { key: 'tribulation', label: '天劫', accent: 0xf2c14e, accentHex: '#f2c14e', icon: 16, wash: 0x40301a, washAlpha: 0.55, texture: 'px_spells', textureFrame: 'spell_4', textureAlpha: 0.14 },
+  karma: { key: 'karma', label: '因果', accent: 0xb48ce0, accentHex: '#b48ce0', icon: 11, wash: 0x3a2a40, washAlpha: 0.55, texture: 'px_treasures', textureFrame: 'treasure_3', textureAlpha: 0.14 },
+  heart_demon: { key: 'heart_demon', label: '心魔', accent: 0xc86ad8, accentHex: '#c86ad8', icon: 19, wash: 0x3a2430, washAlpha: 0.6, texture: 'px_spells', textureFrame: 'spell_1', textureAlpha: 0.14 },
+  faction: { key: 'faction', label: '势力', accent: 0xd9b06a, accentHex: '#d9b06a', icon: 4, wash: 0x40301e, washAlpha: 0.55, texture: 'px_props', textureFrame: 'prop_4', textureAlpha: 0.14 },
+  echo: { key: 'echo', label: '回响', accent: 0x8fb2ff, accentHex: '#8fb2ff', icon: 12, wash: 0x322a3c, washAlpha: 0.55, texture: 'px_icons', textureFrame: 'icon_4', textureAlpha: 0.28 },
+  daily: { key: 'daily', label: '日常', accent: 0xb9c3d6, accentHex: '#b9c3d6', icon: 0, wash: 0x30261a, washAlpha: 0.5, texture: 'px_icons', textureFrame: 'icon_1', textureAlpha: 0.28 },
 };
 
 /** 根据模板推导事件卡主题：优先标签，其次链名/模板 id，确保每张卡都有可用像素主题 */

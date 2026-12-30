@@ -37,19 +37,24 @@ export class CharacterScene extends Phaser.Scene {
 
   create(): void {
     drawNightScene(this);
-    this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, COLORS.bgDeep, 0.55);
+    this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x120a04, 0.38);
 
     this.add.text(GAME_WIDTH / 2, 86, '命 格 初 定', {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.lg,
-      color: HEX.gold,
+      color: HEX.goldBright,
       fontStyle: 'bold',
+      stroke: '#2a1606',
+      strokeThickness: 6,
+      shadow: { offsetX: 0, offsetY: 3, color: '#000000', blur: 8, fill: true, stroke: true },
     }).setOrigin(0.5);
 
     this.add.text(GAME_WIDTH / 2, 126, '凡入仙途者，先看灵根，再看心性。', {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
-      color: HEX.textDim,
+      color: '#efdcb6',
+      stroke: '#241305',
+      strokeThickness: 3,
     }).setOrigin(0.5);
 
     drawPanel(this, 300, 156, 680, 300, { fill: COLORS.panel, alpha: 0.95 });
@@ -89,7 +94,7 @@ export class CharacterScene extends Phaser.Scene {
       wordWrap: { width: 620 },
     }).setOrigin(0.5, 0);
 
-    drawPanel(this, 300, 466, 680, 90, { fill: 0x0d1526, alpha: 0.9 });
+    drawPanel(this, 300, 466, 680, 90, { fill: COLORS.paperSoft, alpha: 0.94 });
     this.legacyText = this.add.text(320, 478, '', {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
@@ -108,13 +113,15 @@ export class CharacterScene extends Phaser.Scene {
     makeButton(this, GAME_WIDTH / 2 + 140, 630, '踏 上 仙 途', () => this.confirm(), {
       width: 180,
       height: 44,
-      fill: 0x1a2740,
+      fill: 0xc9862c,
     });
 
     this.add.text(GAME_WIDTH / 2, 690, '灵根与出身决定起点，却决定不了结局。', {
       fontFamily: FONT_STACK,
       fontSize: FONT_SIZE.sm,
-      color: HEX.textDim,
+      color: '#efdcb6',
+      stroke: '#241305',
+      strokeThickness: 3,
     }).setOrigin(0.5);
 
     this.roll();

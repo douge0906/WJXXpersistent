@@ -491,6 +491,7 @@ P0 基线+可玩核心 → P1 时间与行动力 → P2 世界地图与地点 �
 - [x] 阶段 4c · 战斗特效与环境光影（`src/render/fx.ts` + `WorldRender.spawnFx/setWeather/setTimeOfDay`）：刀光弧、命中爆散粒子、术法光柱、符阵符环、组合技符阵+冲击波、治疗/升级上升粒子、闪避尘、天气粒子（雪原落雪/沼泽落雨/林间花瓣）与昼夜光照雾色过渡；普攻/剑诀/飞剑/术法/符箓/治疗按技能触发对应特效
 - [ ] 阶段 4d · 剑修专属表现深化（剑光拖尾、飞剑实体飞行）与战斗动作镜头
 - [x] 阶段 6 · 美术素材 API 生成管线与美术工坊（`assets/prompts.json` 25 项提示词目录 + `scripts/gen_assets.mjs` 可配置图像 API 生成/占位落盘 + `public/assets/gen/manifest.json`；`src/ui/assets.ts` 美术工坊在标题页与 HUD 入口展示素材网格与占位状态）
-- [ ] 阶段 6b · 真实图像 API 出图并接入（配置 `VITE_IMAGE_API_*` 后替换占位贴图/立绘/图标，接入天空与地表材质）
+- [x] 阶段 6b · 美术素材接入（本地程序化出图替代占位：`scripts/procgen.mjs` + `scripts/procgen-sprites.mjs` 绘制 25 项天空/地表/水面法线/立绘/灵兽/图标/符纹/UI，`scripts/gen_assets.mjs` 在未配置图像服务时自动走程序化出图并写入 `source: procedural`，修正清单重读时混入 `updatedAt/style` 的缺陷；`world-render.ts` 接入天空昼夜贴图（dawn/noon/dusk/night 随 `setTimeOfDay` 切换）、按生境地表贴图（plains/forest/mountain/snow/desert/swamp）、水面法线动画；标题页背景、HUD 头像、对话立绘、敌人血条图标、炼丹/炼器/符箓/阵法/御兽卡片图标、美术工坊「程序化 · 本地绘制」状态）
+- [ ] 阶段 6c · 真实图像 API 出图验收（配置 `VITE_IMAGE_API_*` 后执行 `node scripts/gen_assets.mjs --source api` 用模型生成图替换程序化素材）
 - [ ] 阶段 7 · 系统整合（境界突破、轮回传承、图鉴、存档多档、设置/字号/音效、因果记忆与世界状态持久化）
 - [ ] 阶段 8 · 测试/模拟/E2E 全面改造与平衡验证（模拟器脱离 RNG 耦合、AI mock 回放、多玩法测试）

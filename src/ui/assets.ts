@@ -51,13 +51,16 @@ export function createAssetsModal(opts: { onClose(): void }): { root: HTMLDivEle
       const manifest = (await res.json()) as GenManifest;
       if (destroyed) return;
       body.innerHTML = '';
-      const assets = Object.values(manifest.assets ?? {});
+      const assets = Object.values(manifest.assets ?? {}).filter(
+        (a): a is GenAsset => Boolean(a && typeof a === 'object' && typeof a.key === 'string' && a.key.length > 0),
+      );
       const apiCount = assets.filter((a) => a.source === 'api').length;
-      const phCount = assets.length - apiCount;
+      const procCount = assets.filter((a) => a.source === 'procedural').length;
+      const phCount = assets.length - apiCount - procCount;
       body.appendChild(
         el('div', {
           className: 'hint',
-          text: `共 ${assets.length} 项素材：真实生成 ${apiCount} 项，占位 ${phCount} 项。生成命令：node scripts/gen_assets.mjs --kind all（需配置 VITE_IMAGE_API_BASE / VITE_IMAGE_API_KEY / VITE_IMAGE_MODEL）`,
+          text: `共 ${assets.length} 项素材：真实生成 ${apiCount} 项，程序化 ${procCount} 项，占位 ${phCount} 项。生成命令：node scripts/gen_assets.mjs --kind all（配置 VITE_IMAGE_API_* 后可加 --source api 走真实图像 API）`,
         }),
       );
       const kinds = Array.from(new Set(assets.map((a) => a.kind)));
@@ -76,12 +79,9 @@ export function createAssetsModal(opts: { onClose(): void }): { root: HTMLDivEle
           };
           card.appendChild(img);
           card.appendChild(el('div', { className: 'assets-key', text: a.key }));
-          card.appendChild(
-            el('div', {
-              className: `assets-src ${a.source === 'api' ? 'assets-src-api' : 'assets-src-ph'}`,
-              text: a.source === 'api' ? `已生成 · ${a.model}` : '占位 · 待出图',
-            }),
-          );
+          const srcClass = a.source === 'api' ? 'assets-src-api' : a.source === 'procedural' ? 'assets-src-proc' : 'assets-src-ph';
+          const srcText = a.source === 'api' ? `已生成 · ${a.model}` : a.source === 'procedural' ? '程序化 · 本地绘制' : '占位 · 待出图';
+          card.appendChild(el('div', { className: `assets-src ${srcClass}`, text: srcText }));
           grid.appendChild(card);
         }
         body.appendChild(grid);

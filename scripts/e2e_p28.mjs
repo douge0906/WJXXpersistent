@@ -234,7 +234,7 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('#assets-body .assets-card').length > 20, null, { timeout: 8000 });
   const assetsText = await page.locator('#assets-body').innerText();
   assert(assetsText.includes('地表与天空贴图'), '美术工坊应显示素材分类');
-  assert(assetsText.includes('占位'), '未配置图像 API 时应标注占位');
+  assert(assetsText.includes('程序化'), '程序化出图后应标注程序化');
   await page.screenshot({ path: resolve(outDir, '28_assets.png') });
   await page.click('#btn-assets-close');
   await page.waitForSelector('#assets-modal', { state: 'detached', timeout: 5000 });

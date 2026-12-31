@@ -14,6 +14,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { paintProcedural, hasPainter, encodePng as encodeProcPng } from './procgen.mjs';
+import { paintSprite, hasSpritePainter } from './procgen-sprites.mjs';
 
 const root = process.cwd();
 const genDir = path.join(root, 'public', 'assets', 'gen');
@@ -33,14 +35,16 @@ function loadEnvFile() {
 loadEnvFile();
 
 function parseArgs(argv) {
-  const opts = { kind: 'all', key: null, dryRun: false };
+  const opts = { kind: 'all', key: null, dryRun: false, source: 'auto' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--kind') opts.kind = argv[++i] ?? 'all';
     else if (a === '--key') opts.key = argv[++i] ?? null;
     else if (a === '--dry-run') opts.dryRun = true;
+    else if (a === '--source') opts.source = argv[++i] ?? 'auto';
+    else if (a === '--force') opts.force = true;
     else if (a === '--help' || a === '-h') {
-      console.log('用法: node scripts/gen_assets.mjs [--kind textures|portraits|beasts|items|runes|ui|all] [--key KEY] [--dry-run]');
+      console.log('用法: node scripts/gen_assets.mjs [--kind textures|portraits|beasts|items|runes|ui|all] [--key KEY] [--source auto|procedural|api] [--force] [--dry-run]');
       process.exit(0);
     }
   }
@@ -127,12 +131,33 @@ const baseUrl = process.env.VITE_IMAGE_API_BASE || '';
 const apiKey = process.env.VITE_IMAGE_API_KEY || '';
 const model = process.env.VITE_IMAGE_MODEL || '';
 const canGenerate = Boolean(baseUrl && apiKey && model);
+const wantProcedural = opts.source === 'procedural' || (opts.source === 'auto' && !canGenerate);
+
+/** 用本地程序化画家绘制一张真图（天空/地表/水面法线/立绘/灵兽/图标/符纹/UI 共 25 项） */
+function makeProceduralPng(key, width, height) {
+  if (hasSpritePainter(key)) {
+    const R = paintSprite(key, width, height);
+    return encodeProcPng(R);
+  }
+  if (hasPainter(key)) {
+    const R = paintProcedural(key, width, height);
+    return encodeProcPng(R);
+  }
+  return null;
+}
 
 fs.mkdirSync(genDir, { recursive: true });
 let manifest = {};
 if (fs.existsSync(manifestFile)) {
   try {
-    manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+    const parsed = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+    // 兼容旧版清单：只取 assets 映射，并过滤掉非对象条目（防止 updatedAt/style 等字段混入）
+    const raw = parsed && typeof parsed === 'object' && parsed.assets && typeof parsed.assets === 'object' ? parsed.assets : parsed;
+    if (raw && typeof raw === 'object') {
+      for (const [k, v] of Object.entries(raw)) {
+        if (v && typeof v === 'object' && !Array.isArray(v)) manifest[k] = v;
+      }
+    }
   } catch {
     manifest = {};
   }
@@ -156,6 +181,31 @@ for (const asset of selected) {
   const prompt = `${catalog.style}。${asset.prompt}`;
   if (opts.dryRun) {
     console.log(`[dry-run] ${asset.key} (${asset.kind}, ${asset.size}) → ${rel}`);
+    continue;
+  }
+  const procBuf = (wantProcedural && !opts.dryRun) ? makeProceduralPng(asset.key, ...asset.size.split('x').map(Number)) : null;
+  if (wantProcedural) {
+    if (fs.existsSync(file) && manifest[asset.key]?.source === 'procedural' && manifest[asset.key]?.size === asset.size && !opts.force && !process.env.FORCE_ASSETS) {
+      skipped += 1;
+      continue;
+    }
+    if (procBuf) {
+      fs.writeFileSync(file, procBuf);
+      manifest[asset.key] = {
+        key: asset.key,
+        kind: asset.kind,
+        prompt,
+        model: 'procedural',
+        size: asset.size,
+        file: rel,
+        source: 'procedural',
+        generatedAt: new Date().toISOString(),
+      };
+      generated += 1;
+      console.log(`✓ ${asset.key} → ${rel} (程序化, ${(procBuf.length / 1024).toFixed(0)} KB)`);
+    } else {
+      console.error(`✗ ${asset.key} 无程序化画家`);
+    }
     continue;
   }
   if (canGenerate) {
@@ -205,5 +255,5 @@ for (const asset of selected) {
 fs.writeFileSync(manifestFile, JSON.stringify({ updatedAt: new Date().toISOString(), style: catalog.style, assets: manifest }, null, 2) + '\n');
 console.log(`完成：${generated} 张写入，${skipped} 张已存在跳过，产出 ${manifestFile}`);
 if (!canGenerate && !opts.dryRun) {
-  console.log('提示：在 .env.local 配置 VITE_IMAGE_API_BASE / VITE_IMAGE_API_KEY / VITE_IMAGE_MODEL 后可重新运行真实出图。');
+  console.log('未配置 VITE_IMAGE_API_*：本轮已用本地程序化画家出图（source: procedural）；配置后可加 --source api 走真实图像 API。');
 }

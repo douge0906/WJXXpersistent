@@ -105,6 +105,9 @@ export interface GameApp {
   destroy(): void;
 }
 
+const ENEMY_ICONS: Partial<Record<EnemyKind, string>> = { wolf: 'beast_wolf', tiger: 'beast_tiger' };
+const enemyBeastIcon = (kind: EnemyKind): string | null => ENEMY_ICONS[kind] ?? null;
+
 const ENCOUNTER_MIN_DIST = 18;
 const ENCOUNTER_EXTRA_DIST = 12;
 const ENCOUNTER_COOLDOWN_MS = 6000;
@@ -434,6 +437,14 @@ export function createGameApp(root: HTMLElement): GameApp {
       el('div', { className: 'enemy-bar-name', text: e.name }),
       bar,
     ]);
+    const beastIcon = enemyBeastIcon(e.kind);
+    if (beastIcon) {
+      const icon = document.createElement('img');
+      icon.className = 'enemy-bar-icon';
+      icon.src = `/assets/gen/${beastIcon}.png`;
+      icon.alt = e.name;
+      wrap.insertBefore(icon, wrap.firstChild);
+    }
     enemyBarLayer.appendChild(wrap);
     enemyBars.set(e.id, { wrap, fill });
   };

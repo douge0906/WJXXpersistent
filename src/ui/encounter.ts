@@ -4,6 +4,14 @@ import type { AiError } from '../ai/types';
 import type { EncounterChoice, NpcDef } from '../ai/schemas';
 import { button, el } from './dom';
 
+/** 按 NPC 身份关键词挑选立绘（掌门/长老/宗主→宗门长老；掌柜/商人/坊→行商；其余→主角青年立绘） */
+function npcPortraitFor(npc: NpcDef): string {
+  const text = `${npc.title}${npc.name}${npc.personality}`;
+  if (/掌门|长老|宗主|宗主|护法|传功/.test(text)) return 'portrait_sect_master';
+  if (/商人|掌柜|坊|商队|摊|贩/.test(text)) return 'portrait_merchant';
+  return 'portrait_hero';
+}
+
 function backdrop(id: string, children: HTMLElement[]): HTMLDivElement {
   return el('div', { className: 'modal-backdrop' }, [el('div', { className: 'modal', attrs: { id } }, children)]);
 }
@@ -205,7 +213,11 @@ export function buildDialogueModal(opts: DialogueModalOptions): DialogueModalHan
     errorBox.textContent = message;
   }
 
+  const npcPortrait = npcPortraitFor(opts.npc);
   const root = backdrop('dialogue-modal', [
+    el('div', { className: 'dialogue-portrait' }, [
+      Object.assign(document.createElement('img'), { src: `/assets/gen/${npcPortrait}.png`, alt: opts.npc.name }),
+    ]),
     el('div', { className: 'modal-title', text: `${opts.npc.name} · ${opts.npc.title}` }),
     el('div', { className: 'modal-subtitle', text: opts.npc.personality }),
     history,

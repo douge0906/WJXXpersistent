@@ -649,3 +649,23 @@
 
 ### 下一步
 - 阶段 6b：配置真实图像 API 出图并接入天空/地表材质；阶段 4d 剑修专属表现；后续阶段按路线图推进。
+
+
+## 2026-12-31 · 会话 34（P28 阶段 6b：程序化真美术出图并接入世界/界面）
+
+### 已完成
+- 新增 `scripts/procgen.mjs`：零依赖 PNG 绘制工具（`Raster`、`fbm`/`hash2`、`encodePng`）与 11 项场景画家——天空 4（sky_dawn/noon/dusk/night）、地表 6（plains/forest/mountain/snow/desert/swamp）、水面法线 1（water_normal）。
+- 新增 `scripts/procgen-sprites.mjs`：14 项角色/灵兽/图标/符纹/UI 画家——立绘 3（hero/sect_master/merchant 512×768）、灵兽 4（wolf/tiger/tortoise/crane）、图标 3（pill/talisman/sword）、符纹 2（array/talisman）、UI 2（panel/button）。
+- `scripts/gen_assets.mjs`：新增 `--source auto|procedural|api`；未配置图像服务（或指定 `procedural`）时用本地程序化画家出真图并写 `source: procedural`；修正清单重读缺陷（原先直接 `JSON.parse` 整个 manifest，导致第二次运行把 `updatedAt/style` 两个字符串条目混进 `assets`，美术工坊显示「【undefined】3 项」），现只取 `parsed.assets` 并过滤非对象/无 key 条目。
+- `src/render/world-render.ts`：新增 `loadBackdropTextures()`、`applySkyTexture()`，`setTimeOfDay(t)` 按 `dayT` 分段切换天空贴图（dawn<0.12 或 >0.88 / noon<0.42 / dusk<0.62 / night）；`buildTerrain()` 改为按 `Biome` 分桶，每个生境一个 `MeshStandardMaterial(vertexColors, roughness 0.95, flatShading)`，UV 按格平铺；水面加载 `water_normal` 法线贴图并随时间滚动；新字段 `waterNormal/terrainMats/groundTextures/skyTextures/dayT`。
+- 界面接入：`src/ui/hud.ts` 左上角头像 `.hud-portrait`（portrait_hero.png）；`src/app.ts` 敌人血条图标（wolf→beast_wolf、tiger→beast_tiger）；`src/ui/encounter.ts` 对话立绘 `.dialogue-portrait`（按角色类型选 sect_master/merchant/hero）；`src/ui/arts.ts` 炼丹/炼器/符箓/阵法/御兽卡片图标（icon_pill/icon_sword/icon_talisman/rune_array/beast_*）；`src/ui/assets.ts` 识别 `source: procedural`，显示「程序化 · 本地绘制」与「程序化 N 项」，并加 `GenAsset` 类型守卫；`src/ui/styles.css` 标题页背景改用 `sky_dawn.png`（渐变遮罩、center 28% / cover）；标题构建标记更新为「构建 v0.29 · 万劫问仙 P28 · 半立体 3D · 真美术接入」；`package.json` 0.29.0。
+- 美术工坊 25 项全部为程序化真图（`node scripts/gen_assets.mjs --kind all --force`，异常条目 0）。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 14 个测试文件 / 96 项全绿。
+- `node scripts/vite-run.mjs build` 成功（dist/assets/index-CED4ea49.css 70.64 kB、index-DZH7Cm5F.js 700.07 kB）。
+- `node scripts/e2e_p28.mjs` 全流程通过（12 步全 ✓，AI mock 调用 10 次）。
+- 截图人工验收：`28_title.png`（天空背景标题页）、`28_assets.png`（25 项程序化素材）、`28_world.png`（生境地表/天空/住宅头像）、`28_combat.png`（战斗场景贴图）。
+
+### 下一步
+- 阶段 4d：剑修专属表现深化（剑光拖尾、飞剑实体飞行）与战斗动作镜头；阶段 7 系统整合；阶段 6c 配置真实图像密钥后出图验收。

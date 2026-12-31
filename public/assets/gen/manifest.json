@@ -1,256 +1,256 @@
 {
-  "updatedAt": "2026-12-30T15:47:30.415Z",
+  "updatedAt": "2026-12-31T03:39:48.914Z",
   "style": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材",
   "assets": {
     "sky_dawn": {
       "key": "sky_dawn",
       "kind": "textures",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。拂晓天空全景渐变，云海翻涌，淡金霞光透出，远处仙山剪影，适合作为3D世界天空球贴图",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "1024x1024",
       "file": "assets/gen/sky_dawn.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.381Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:43.380Z"
     },
     "sky_noon": {
       "key": "sky_noon",
       "kind": "textures",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。正午晴空，湛蓝通透，几缕薄云与仙鹤，适合作为3D世界天空球贴图",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "1024x1024",
       "file": "assets/gen/sky_noon.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.385Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:44.023Z"
     },
     "sky_dusk": {
       "key": "sky_dusk",
       "kind": "textures",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。黄昏天穹，橙紫渐变，流霞如火，远山层叠，适合作为3D世界天空球贴图",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "1024x1024",
       "file": "assets/gen/sky_dusk.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.386Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:45.022Z"
     },
     "sky_night": {
       "key": "sky_night",
       "kind": "textures",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。深夜星空，银河横贯，明月高悬，淡淡灵气雾霭，适合作为3D世界天空球贴图",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "1024x1024",
       "file": "assets/gen/sky_night.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.387Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:46.024Z"
     },
     "ground_plains": {
       "key": "ground_plains",
       "kind": "textures",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。可无缝平铺的灵草平原地面材质，嫩绿草地与碎花，柔和明暗切面",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "512x512",
       "file": "assets/gen/ground_plains.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.388Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:46.216Z"
     },
     "ground_forest": {
       "key": "ground_forest",
       "kind": "textures",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。可无缝平铺的幽深森林地面材质，苔藓落叶与树根阴影，墨绿层次",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "512x512",
       "file": "assets/gen/ground_forest.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.390Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:46.435Z"
     },
     "ground_mountain": {
       "key": "ground_mountain",
       "kind": "textures",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。可无缝平铺的山岩地面材质，灰褐岩面与裂隙，灵气矿脉微光",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "512x512",
       "file": "assets/gen/ground_mountain.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.391Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:46.573Z"
     },
     "ground_snow": {
       "key": "ground_snow",
       "kind": "textures",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。可无缝平铺的雪原地面材质，素白积雪与淡蓝冰晶",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "512x512",
       "file": "assets/gen/ground_snow.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.392Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:46.777Z"
     },
     "ground_desert": {
       "key": "ground_desert",
       "kind": "textures",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。可无缝平铺的荒漠地面材质，暖金沙丘波纹，风蚀纹理",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "512x512",
       "file": "assets/gen/ground_desert.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.394Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:46.957Z"
     },
     "ground_swamp": {
       "key": "ground_swamp",
       "kind": "textures",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。可无缝平铺的沼泽湿地材质，墨绿泥水与浮萍，薄雾",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "512x512",
       "file": "assets/gen/ground_swamp.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.396Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:47.159Z"
     },
     "water_normal": {
       "key": "water_normal",
       "kind": "textures",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。可平铺的水面法线贴图，柔和涟漪波纹，青蓝色调，法线信息清晰",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "512x512",
       "file": "assets/gen/water_normal.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.397Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:47.584Z"
     },
     "portrait_hero": {
       "key": "portrait_hero",
       "kind": "portraits",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。国风仙侠少年修士半身立绘，青衫束发，眉眼清朗，背景留白带云气",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "512x768",
       "file": "assets/gen/portrait_hero.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.399Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:47.834Z"
     },
     "portrait_sect_master": {
       "key": "portrait_sect_master",
       "kind": "portraits",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。宗门长老半身立绘，白须鹤发，玄色道袍，威严慈和",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "512x768",
       "file": "assets/gen/portrait_sect_master.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.400Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:48.051Z"
     },
     "portrait_merchant": {
       "key": "portrait_merchant",
       "kind": "portraits",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。坊市商人半身立绘，圆脸精明，锦袍算盘，笑里藏锋",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "512x768",
       "file": "assets/gen/portrait_merchant.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.401Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:48.239Z"
     },
     "beast_wolf": {
       "key": "beast_wolf",
       "kind": "beasts",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。青毛苍狼设定图，低多边形3D风格，四足站立，眼神锐利，单体居中纯色背景",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "512x512",
       "file": "assets/gen/beast_wolf.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.402Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:48.287Z"
     },
     "beast_tiger": {
       "key": "beast_tiger",
       "kind": "beasts",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。赤瞳灵虎设定图，低多边形3D风格，周身灵焰缠绕，单体居中纯色背景",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "512x512",
       "file": "assets/gen/beast_tiger.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.403Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:48.340Z"
     },
     "beast_tortoise": {
       "key": "beast_tortoise",
       "kind": "beasts",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。玄冥龟设定图，低多边形3D风格，甲壳如玄铁，水汽环绕，单体居中纯色背景",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "512x512",
       "file": "assets/gen/beast_tortoise.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.405Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:48.397Z"
     },
     "beast_crane": {
       "key": "beast_crane",
       "kind": "beasts",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。仙鹤设定图，低多边形3D风格，羽翼舒展，灵气流转，单体居中纯色背景",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "512x512",
       "file": "assets/gen/beast_crane.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.406Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:48.472Z"
     },
     "icon_pill": {
       "key": "icon_pill",
       "kind": "items",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。聚气丹图标，玉瓶与发光丹药，低多边形3D风格，透明背景",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "256x256",
       "file": "assets/gen/icon_pill.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.407Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:48.494Z"
     },
     "icon_talisman": {
       "key": "icon_talisman",
       "kind": "items",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。符箓图标，朱砂黄符，符纹流光，低多边形3D风格，透明背景",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "256x256",
       "file": "assets/gen/icon_talisman.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.408Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:48.515Z"
     },
     "icon_sword": {
       "key": "icon_sword",
       "kind": "items",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。飞剑图标，青锋长剑，剑光凛冽，低多边形3D风格，透明背景",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "256x256",
       "file": "assets/gen/icon_sword.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.409Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:48.529Z"
     },
     "rune_array": {
       "key": "rune_array",
       "kind": "runes",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。圆形阵法符纹，八卦与五行符号，金青双色灵光，正俯视，透明背景",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "512x512",
       "file": "assets/gen/rune_array.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.411Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:48.619Z"
     },
     "rune_talisman": {
       "key": "rune_talisman",
       "kind": "runes",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。符箓符纹，朱砂古篆，云雷纹，竖长构图，透明背景",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "256x512",
       "file": "assets/gen/rune_talisman.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.413Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:48.645Z"
     },
     "ui_panel": {
       "key": "ui_panel",
       "kind": "ui",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。国风仙侠 UI 面板底纹，墨玉质感，暗金描边云纹，无文字",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "512x512",
       "file": "assets/gen/ui_panel.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.414Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:48.902Z"
     },
     "ui_button": {
       "key": "ui_button",
       "kind": "ui",
       "prompt": "半立体 3D 低多边形国风仙侠，柔和体积光，青绿山水意境，干净几何切面，高饱和而不刺眼，无文字无边框，游戏素材。国风仙侠 UI 按钮底图，青玉材质，暗金细边，无文字",
-      "model": "placeholder",
+      "model": "procedural",
       "size": "256x128",
       "file": "assets/gen/ui_button.png",
-      "source": "placeholder",
-      "generatedAt": "2026-12-30T15:47:30.415Z"
+      "source": "procedural",
+      "generatedAt": "2026-12-31T03:39:48.914Z"
     }
   }
 }

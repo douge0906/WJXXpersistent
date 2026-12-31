@@ -9,6 +9,7 @@ import {
   biomeAt,
   heightAt,
   isWalkable,
+  type Biome,
   type Poi,
   type World,
 } from '../world/world';
@@ -97,6 +98,11 @@ export class WorldRender {
 
   private labelLayer: HTMLDivElement;
   private waterMat: THREE.MeshStandardMaterial | null = null;
+  private waterNormal: THREE.Texture | null = null;
+  private terrainMats: Partial<Record<Biome, THREE.MeshStandardMaterial>> = {};
+  private groundTextures: Partial<Record<Biome, THREE.Texture>> = {};
+  private skyTextures: Partial<Record<'dawn' | 'noon' | 'dusk' | 'night', THREE.Texture>> = {};
+  private dayT = 0.3;
   private sunLight: THREE.DirectionalLight;
   private resizeObserver: ResizeObserver | null = null;
 
@@ -164,6 +170,7 @@ export class WorldRender {
     this.scene = new THREE.Scene();
     this.scene.background = this.makeSkyTexture();
     this.scene.fog = new THREE.Fog(0xbcd4e6, 38, 82);
+    this.loadBackdropTextures();
 
     this.camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 220);
 
@@ -232,67 +239,129 @@ export class WorldRender {
     return tex;
   }
 
+  /** 异步加载程序化美术贴图：天空 4 时景、六种地表、水面法线 */
+  private loadBackdropTextures(): void {
+    const loader = new THREE.TextureLoader();
+    const skyFiles: Array<['dawn' | 'noon' | 'dusk' | 'night', string]> = [
+      ['dawn', 'sky_dawn.png'],
+      ['noon', 'sky_noon.png'],
+      ['dusk', 'sky_dusk.png'],
+      ['night', 'sky_night.png'],
+    ];
+    for (const [key, file] of skyFiles) {
+      loader.load(`/assets/gen/${file}`, (tex) => {
+        if (this.disposed) return;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        this.skyTextures[key] = tex;
+        this.applySkyTexture();
+      });
+    }
+    const groundFiles: Array<[Biome, string]> = [
+      ['plains', 'ground_plains.png'],
+      ['forest', 'ground_forest.png'],
+      ['mountain', 'ground_mountain.png'],
+      ['snow', 'ground_snow.png'],
+      ['desert', 'ground_desert.png'],
+      ['swamp', 'ground_swamp.png'],
+    ];
+    for (const [biome, file] of groundFiles) {
+      loader.load(`/assets/gen/${file}`, (tex) => {
+        if (this.disposed) return;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        this.groundTextures[biome] = tex;
+        const mat = this.terrainMats[biome];
+        if (mat) {
+          mat.map = tex;
+          mat.needsUpdate = true;
+        }
+      });
+    }
+    loader.load('/assets/gen/water_normal.png', (tex) => {
+      if (this.disposed) return;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(10, 10);
+      this.waterNormal = tex;
+      if (this.waterMat) {
+        this.waterMat.normalMap = tex;
+        this.waterMat.normalScale.set(0.35, 0.35);
+        this.waterMat.needsUpdate = true;
+      }
+    });
+  }
+
+  /** 按当前时辰（0=清晨 0.25=正午 0.5=黄昏 0.75=深夜）切换天空贴图 */
+  private applySkyTexture(): void {
+    const t = this.dayT;
+    const key: 'dawn' | 'noon' | 'dusk' | 'night' =
+      t < 0.12 || t > 0.88 ? 'dawn' : t < 0.42 ? 'noon' : t < 0.62 ? 'dusk' : 'night';
+    const tex = this.skyTextures[key];
+    if (tex) this.scene.background = tex;
+  }
+
   private buildTerrain(): THREE.Group {
     const group = new THREE.Group();
-    const terrainMat = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.95,
-      metalness: 0,
-      flatShading: true,
-    });
+    const buckets = new Map<Biome, { pos: number[]; col: number[]; uv: number[] }>();
+    const uvScale = 0.125;
     for (let cz = 0; cz < this.world.height; cz += CHUNK) {
       for (let cx = 0; cx < this.world.width; cx += CHUNK) {
         const w = Math.min(CHUNK, this.world.width - cx);
         const h = Math.min(CHUNK, this.world.height - cz);
-        const positions = new Float32Array(w * h * 6 * 3);
-        const colors = new Float32Array(w * h * 6 * 3);
-        let p = 0;
-        let c = 0;
         for (let dy = 0; dy < h; dy++) {
           for (let dx = 0; dx < w; dx++) {
             const tx = cx + dx;
             const ty = cz + dy;
             const biome = biomeAt(this.world, tx, ty);
-            const def = BIOME_DEFS[biome];
-            const base = new THREE.Color(def.color);
-            const alt = new THREE.Color(def.colorAlt);
+            let b = buckets.get(biome);
+            if (!b) {
+              b = { pos: [], col: [], uv: [] };
+              buckets.set(biome, b);
+            }
             const tone = hashTile(tx, ty, 3);
-            const col = base.clone().lerp(alt, tone);
-            const bright = 0.93 + hashTile(tx, ty, 5) * 0.14;
-            col.multiplyScalar(bright);
+            const bright = 0.84 + tone * 0.12 + hashTile(tx, ty, 5) * 0.12;
 
             const h00 = this.cornerHeight(tx, ty);
             const h10 = this.cornerHeight(tx + 1, ty);
             const h01 = this.cornerHeight(tx, ty + 1);
             const h11 = this.cornerHeight(tx + 1, ty + 1);
 
-            // 两个三角形：A(tx,ty) B(tx,ty+1) C(tx+1,ty) / C B D(tx+1,ty+1)
-            const verts: Array<[number, number, number]> = [
-              [tx, h00, ty],
-              [tx, h01, ty + 1],
-              [tx + 1, h10, ty],
-              [tx + 1, h10, ty],
-              [tx, h01, ty + 1],
-              [tx + 1, h11, ty + 1],
+            const verts: Array<[number, number, number, number, number]> = [
+              [tx, h00, ty, 0, 0],
+              [tx, h01, ty + 1, 0, 1],
+              [tx + 1, h10, ty, 1, 0],
+              [tx + 1, h10, ty, 1, 0],
+              [tx, h01, ty + 1, 0, 1],
+              [tx + 1, h11, ty + 1, 1, 1],
             ];
-            for (const [vx, vy, vz] of verts) {
-              positions[p++] = vx;
-              positions[p++] = vy;
-              positions[p++] = vz;
-              colors[c++] = col.r;
-              colors[c++] = col.g;
-              colors[c++] = col.b;
+            for (const [vx, vy, vz, uu, vv] of verts) {
+              b.pos.push(vx, vy, vz);
+              b.col.push(bright, bright, bright);
+              b.uv.push((tx + uu) * uvScale, (ty + vv) * uvScale);
             }
           }
         }
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-        geo.computeVertexNormals();
-        const mesh = new THREE.Mesh(geo, terrainMat);
-        mesh.receiveShadow = true;
-        group.add(mesh);
       }
+    }
+    for (const [biome, b] of buckets) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+      geo.computeVertexNormals();
+      const mat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.95,
+        metalness: 0,
+        flatShading: true,
+      });
+      this.terrainMats[biome] = mat;
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.receiveShadow = true;
+      const tex = this.groundTextures[biome];
+      if (tex) mat.map = tex;
+      group.add(mesh);
     }
     return group;
   }
@@ -613,6 +682,9 @@ export class WorldRender {
     if (this.waterMat) {
       this.waterMat.opacity = 0.74 + Math.sin(this.time * 0.8) * 0.04;
     }
+    if (this.waterNormal) {
+      this.waterNormal.offset.set(this.time * 0.012, this.time * 0.008);
+    }
 
     // 战斗与环境特效更新
     this.updateFx(dt);
@@ -742,6 +814,8 @@ export class WorldRender {
   /** 世界时刻对应的柔和光照（0=清晨 0.5=正午 1=夜晚），由 app 在时间推进时调用 */
   setTimeOfDay(t: number): void {
     const day = Math.max(0, Math.min(1, t));
+    this.dayT = day;
+    this.applySkyTexture();
     // 昼 -> 夜 的光照与雾色过渡
     const warmth = 1 - Math.abs(day - 0.35) * 1.2;
     const sun = this.sunLight;

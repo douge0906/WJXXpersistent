@@ -96,6 +96,10 @@ export function createHud(opts: HudOptions): Hud {
 
   // ----- 左上：角色状态 -----
   const nameEl = el('div', { className: 'hud-name', attrs: { id: 'hud-name' } });
+  const portrait = document.createElement('img');
+  portrait.className = 'hud-portrait';
+  portrait.src = '/assets/gen/portrait_hero.png';
+  portrait.alt = '主角';
   const realmEl = el('div', { className: 'hud-realm', attrs: { id: 'hud-realm' } });
   const hp = createBar('bar');
   hp.fill.classList.add('bar-fill', 'bar-hp-fill');
@@ -113,8 +117,7 @@ export function createHud(opts: HudOptions): Hud {
   const karmaEl = el('span', { attrs: { id: 'hud-karma' } });
 
   const topLeft = el('div', { className: 'hud-top-left' }, [
-    nameEl,
-    realmEl,
+    el('div', { className: 'hud-head' }, [portrait, el('div', { className: 'hud-head-text' }, [nameEl, realmEl])]),
     el('div', { className: 'bar-row' }, [el('span', { className: 'bar-label', text: '气血' }), hp.root, hpValue]),
     el('div', { className: 'bar-row' }, [el('span', { className: 'bar-label', text: '灵力' }), mp.root, mpValue]),
     el('div', { className: 'bar-row' }, [el('span', { className: 'bar-label', text: '修为' }), cult.root, cultValue]),

@@ -161,12 +161,21 @@ export function createArtsModal(opts: ArtsModalOptions): ArtsModalHandle {
   const makeHead = (text: string): HTMLElement => el('div', { className: 'arts-section-title', text });
 
   const makeCard = (active = false): HTMLDivElement => el('div', { className: `arts-card${active ? ' active' : ''}` });
+  const addIcon = (card: HTMLDivElement, file: string, alt: string): void => {
+    const img = document.createElement('img');
+    img.className = 'arts-card-icon';
+    img.src = `/assets/gen/${file}.png`;
+    img.alt = alt;
+    img.loading = 'lazy';
+    card.appendChild(img);
+  };
 
   // ---------- 炼丹 ----------
   function renderAlchemy(): void {
     bodyEl.appendChild(makeHead('丹炉 · 选丹方后落火，指针越贴近金线品质越高'));
     for (const pill of PILLS) {
       const card = makeCard(pill.id === pillSel);
+      addIcon(card, 'icon_pill', pill.name);
       card.appendChild(el('div', { className: 'arts-card-name', text: pill.name }));
       card.appendChild(el('div', { className: 'arts-card-desc', text: pill.desc }));
       card.appendChild(
@@ -204,6 +213,7 @@ export function createArtsModal(opts: ArtsModalOptions): ArtsModalHandle {
     bodyEl.appendChild(makeHead('锻台 · 选图谱后连落三锤，锤点越稳品质越高'));
     for (const w of WEAPONS) {
       const card = makeCard(w.id === forgeWeapon);
+      addIcon(card, 'icon_sword', w.name);
       card.appendChild(el('div', { className: 'arts-card-name', text: w.name }));
       card.appendChild(el('div', { className: 'arts-card-desc', text: w.desc }));
       card.appendChild(
@@ -264,6 +274,7 @@ export function createArtsModal(opts: ArtsModalOptions): ArtsModalHandle {
     for (const t of TALISMANS) {
       const count = talismanCount(state, t.id);
       const card = makeCard(t.id === taliSel);
+      addIcon(card, 'icon_talisman', t.name);
       card.appendChild(el('div', { className: 'arts-card-name', text: `${t.name}　持有 ${count}` }));
       card.appendChild(el('div', { className: 'arts-card-desc', text: t.desc }));
       card.appendChild(
@@ -320,6 +331,7 @@ export function createArtsModal(opts: ArtsModalOptions): ArtsModalHandle {
     for (const f of FORMATIONS) {
       const active = state.arts.formation === f.id;
       const card = makeCard(active);
+      addIcon(card, 'rune_array', f.name);
       card.appendChild(el('div', { className: 'arts-card-name', text: `${f.name}${active ? '（生效中）' : ''}` }));
       card.appendChild(el('div', { className: 'arts-card-desc', text: f.desc }));
       card.appendChild(el('div', { className: 'arts-card-need', text: `需：灵晶×${f.crystals}、灵石×${f.stones}` }));
@@ -349,6 +361,7 @@ export function createArtsModal(opts: ArtsModalOptions): ArtsModalHandle {
     const beast = state.arts.beast;
     if (beast) {
       const card = makeCard(true);
+      if (beast.kind === 'wolf' || beast.kind === 'tiger') addIcon(card, `beast_${beast.kind}`, beast.name);
       card.appendChild(
         el('div', { className: 'arts-card-name', text: `${beast.name} · 亲密度 ${beast.intimacy}/${BEAST_MAX_INTIMACY}` }),
       );

@@ -25,8 +25,8 @@ describe('combat · 即时动作战斗内核', () => {
   it('技能随属性与境界成长，高境界解锁飞剑', () => {
     const c = makeChar();
     const skills = playerSkills(c);
-    expect(skills.map((s) => s.id)).toEqual(['spell', 'sword', 'talisman', 'heal', 'swordIntent']);
-    expect(skills.map((s) => s.key)).toEqual(['1', '2', '3', '4', '5']);
+    expect(skills.map((s) => s.id)).toEqual(['spell', 'sword', 'talisman', 'heal', 'swordIntent', 'custom1', 'custom2']);
+    expect(skills.map((s) => s.key)).toEqual(['1', '2', '3', '4', '5', '7', '8']);
     const spell0 = skills.find((s) => s.id === 'spell')!;
     c.realmIndex = 2;
     const skills2 = playerSkills(c);

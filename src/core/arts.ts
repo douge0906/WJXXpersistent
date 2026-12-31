@@ -465,6 +465,14 @@ export interface BeastState {
   legend?: string;
 }
 
+export interface CustomSpellDef {
+  id: string;
+  name: string;
+  element: 'metal' | 'wood' | 'water' | 'fire' | 'earth';
+  form: 'bolt' | 'nova' | 'swift';
+  createdAt: number;
+}
+
 export interface ArtsState {
   weapon: WeaponState | null;
   formation: FormationId | null;
@@ -474,10 +482,12 @@ export interface ArtsState {
   candidates: BeastKind[];
   /** 已收集过的灵兽图鉴（玩家视角用） */
   tamed: BeastKind[];
+  /** 自创术法（最多 2 门，技能槽 7/8） */
+  customSpells: CustomSpellDef[];
 }
 
 export function defaultArts(): ArtsState {
-  return { weapon: null, formation: null, beast: null, stable: [], candidates: [], tamed: [] };
+  return { weapon: null, formation: null, beast: null, stable: [], candidates: [], tamed: [], customSpells: [] };
 }
 
 export function ensureArts(state: GameState): ArtsState {
@@ -485,6 +495,7 @@ export function ensureArts(state: GameState): ArtsState {
   if (!Array.isArray(state.arts.candidates)) state.arts.candidates = [];
   if (!Array.isArray(state.arts.tamed)) state.arts.tamed = [];
   if (!Array.isArray(state.arts.stable)) state.arts.stable = [];
+  if (!Array.isArray(state.arts.customSpells)) state.arts.customSpells = [];
   if (state.arts.beast === undefined) state.arts.beast = null;
   if (state.arts.weapon === undefined) state.arts.weapon = null;
   if (state.arts.formation === undefined) state.arts.formation = null;

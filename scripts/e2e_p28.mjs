@@ -1053,6 +1053,7 @@ try {
     const st = dbg.getState();
     st.character.attributes = { physique: 99, comprehension: 99, luck: 99, mind: 99 };
     dbg.setRealm(8);
+    dbg.setGoldenFinger('pig'); // 固定无灵石倍率，避免系统面板 ×1.15 让结算少 1 灵石的偶发差
   });
   const beforeGhostFight = await page.evaluate(() => {
     const st = window.__wjxxDebug.getState();
@@ -1536,6 +1537,67 @@ try {
   assert(reactionName, '术法与灵兽异种元素交替命中应触发五行反应浮字');
   await page.screenshot({ path: resolve(outDir, '29_reaction.png') });
   console.log(`✓ 五行反应：玩家${elInfo.playerEl}术法 × 灵兽${targetKind}(${BEAST_EL[targetKind]})异种命中触发「${reactionName}」`);
+
+
+  // 第 22 步：自创术法（百艺自创分页悟创 + 技能槽 7 施放）
+  await page.evaluate(() => {
+    const c = window.__wjxxDebug.getCombat();
+    if (c && c.active) c.enemies.forEach((e) => { e.hp = 0; e.alive = false; });
+  });
+  await page.waitForSelector('#outcome-modal', { timeout: 15000 }).catch(() => {});
+  if (await page.locator('#outcome-modal').isVisible().catch(() => false)) {
+    await page.click('#btn-outcome-close').catch(() => {});
+  }
+  await page.waitForFunction(() => window.__wjxxDebug.getModal() === null && !window.__wjxxDebug.getCombat()?.active, null, { timeout: 15000 });
+  await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    st.character.spiritStones = 500;
+    st.inventory = { ...(st.inventory ?? {}), herb_dew: 4 };
+    st.character.element = 'wood';
+  });
+  await page.evaluate(() => window.__wjxxDebug.openArts());
+  await page.waitForSelector('#arts-tab-custom', { timeout: 8000 });
+  await page.click('#arts-tab-custom');
+  await page.waitForSelector('#btn-custom-create', { timeout: 8000 });
+  await page.click('#btn-custom-el-wood');
+  await page.click('#btn-custom-form-bolt');
+  await page.fill('#input-custom-name', 'E2E裂空诀');
+  const stonesBefore = await page.evaluate(() => window.__wjxxDebug.getState().character.spiritStones);
+  await page.click('#btn-custom-create');
+  await page.waitForFunction((before) => {
+    const s = window.__wjxxDebug.getState();
+    return s.arts.customSpells?.length === 1 && s.character.spiritStones === before - 100;
+  }, stonesBefore, { timeout: 8000 });
+  const created = await page.evaluate(() => window.__wjxxDebug.getState().arts.customSpells[0]);
+  assert(created.name === 'E2E裂空诀' && created.element === 'wood' && created.form === 'bolt', `自创术法应写入存档（实际 ${JSON.stringify(created)}）`);
+  await page.screenshot({ path: resolve(outDir, '29_custom_spell.png') });
+  await page.click('#btn-arts-close');
+  await page.waitForFunction(() => window.__wjxxDebug.getModal() === null, null, { timeout: 8000 });
+  const slotName = await page.locator('#skill-custom1 .skill-name').innerText();
+  assert(slotName === 'E2E裂空诀', `技能槽 7 应显示自创术法名（实际 ${slotName}）`);
+  await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    st.character.mp = st.character.maxMp;
+    st.character.hp = st.character.maxHp;
+  });
+  await page.evaluate(() => window.__wjxxDebug.forceCombat(['demonLord']));
+  await page.waitForFunction(() => window.__wjxxDebug?.getCombat()?.active === true, null, { timeout: 8000 });
+  const hpBeforeCast = await page.evaluate(() => window.__wjxxDebug.getCombat().enemies[0]?.hp ?? 0);
+  await page.keyboard.press('Digit7');
+  await page.waitForTimeout(700);
+  const hpAfterCast = await page.evaluate(() => window.__wjxxDebug.getCombat().enemies[0]?.hp ?? 0);
+  assert(hpAfterCast < hpBeforeCast, `按 7 施放自创术法应造成伤害（${hpBeforeCast} → ${hpAfterCast}）`);
+  await page.screenshot({ path: resolve(outDir, '29_custom_cast.png') });
+  await page.evaluate(() => {
+    const c = window.__wjxxDebug.getCombat();
+    if (c && c.active) c.enemies.forEach((e) => { e.hp = 0; e.alive = false; });
+  });
+  await page.waitForTimeout(800);
+  if (await page.locator('#outcome-modal').isVisible().catch(() => false)) {
+    await page.click('#btn-outcome-close').catch(() => {});
+    await page.waitForTimeout(400);
+  }
+  console.log('✓ 自创术法：百艺自创分页悟创「E2E裂空诀」（木行裂空，耗灵石 100 + 凝露草×2），技能槽 7 显示并施放命中');
 
   if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));

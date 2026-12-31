@@ -114,6 +114,7 @@ import {
   recordSystemGather,
   recordSystemVisit,
 } from './core/golden';
+import { ensureCustomSpells } from './core/customSpells';
 import { demonBlocksBreakthrough, ensureCultivation, innerDemonOf, relieveDemon, seclude } from './core/cultivation';
 import { goldenFingerDef } from './core/constants';
 import { createDeathModal, createReincarnationModal } from './ui/reincarnation';
@@ -584,6 +585,13 @@ export function createGameApp(root: HTMLElement): GameApp {
       onChange: (message) => {
         if (!state) return;
         saveCurrent(state);
+        skills.length = 0;
+        skills.push(...playerSkills(state.character, state.arts));
+        const customList = ensureCustomSpells(state);
+        for (let i = 0; i < 2; i++) {
+          const nameEl = document.querySelector(`#skill-custom${i + 1} .skill-name`);
+          if (nameEl) nameEl.textContent = customList[i]?.name ?? '未创术法';
+        }
         playSfx('success');
         if (message) toast.show(message);
       },
@@ -1047,6 +1055,15 @@ export function createGameApp(root: HTMLElement): GameApp {
     if (!combat.active) {
       toast.show('附近没有敌人，无需出手');
       return;
+    }
+    if (skillId === 'custom1' || skillId === 'custom2') {
+      const customList = ensureCustomSpells(state);
+      const owned = customList[skillId === 'custom1' ? 0 : 1];
+      if (!owned) {
+        toast.show('尚未自创术法：于百艺「自创」分页悟创。');
+        playSfx('fail');
+        return;
+      }
     }
     const pos = { x: worldRender.playerX, y: worldRender.playerY };
     const target = nearestEnemy(combat, pos, 9);
@@ -1731,6 +1748,12 @@ export function createGameApp(root: HTMLElement): GameApp {
     } else if (ev.code === 'Digit6') {
       ev.preventDefault();
       castByKey('swordFly');
+    } else if (ev.code === 'Digit7') {
+      ev.preventDefault();
+      castByKey('custom1');
+    } else if (ev.code === 'Digit8') {
+      ev.preventDefault();
+      castByKey('custom2');
     } else if (ev.code === 'KeyJ') {
       ev.preventDefault();
       const target = nearestEnemy(combat, { x: worldRender.playerX, y: worldRender.playerY }, 9);
@@ -1861,7 +1884,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     world = w;
     // 进入世界先把当前状态（境界 / 背包 / 法宝）同步进图鉴
     syncMeta(st);
-    skills = playerSkills(st.character);
+    skills = playerSkills(st.character, st.arts);
     combat = createCombatState();
     rng = createRng((((st.seed ^ (Date.now() & 0x7fffffff)) >>> 0) || 1));
     distanceWalked = 0;

@@ -30,7 +30,10 @@ import {
 } from './sword';
 import { resolveAura, type AuraState } from './reactions';
 
-export type SkillId = 'spell' | 'sword' | 'talisman' | 'heal' | 'swordIntent' | 'swordFly';
+import { customSpellPlaceholder, customSpellSkillDef } from './customSpells';
+import type { CustomSpellDef } from './arts';
+
+export type SkillId = 'spell' | 'sword' | 'talisman' | 'heal' | 'swordIntent' | 'swordFly' | 'custom1' | 'custom2';
 export type EnemyKind =
   | 'bandit'
   | 'demonCultivator'
@@ -120,7 +123,7 @@ export interface SkillDef {
 }
 
 /** 当前角色的战斗技能：术法 / 基础剑诀 / 镇邪符 / 回气丹 / 剑意技 / 飞剑（随境界解锁） */
-export function playerSkills(c: Character): SkillDef[] {
+export function playerSkills(c: Character, arts?: { customSpells?: CustomSpellDef[] }): SkillDef[] {
   const a = c.attributes;
   const r = c.realmIndex;
   const spell = ELEMENT_SPELLS[c.element];
@@ -196,6 +199,11 @@ export function playerSkills(c: Character): SkillDef[] {
       sword: fly,
     });
   }
+  const customs = arts?.customSpells ?? [];
+  for (let i = 0; i < 2; i++) {
+    const sp = customs[i];
+    list.push(sp ? customSpellSkillDef(sp, i, c) : customSpellPlaceholder(i));
+  }
   return list;
 }
 
@@ -258,7 +266,7 @@ export function createCombatState(): CombatState {
   return {
     active: false,
     enemies: [],
-    cooldowns: { spell: 0, sword: 0, talisman: 0, heal: 0, swordIntent: 0, swordFly: 0 },
+    cooldowns: { spell: 0, sword: 0, talisman: 0, heal: 0, swordIntent: 0, swordFly: 0, custom1: 0, custom2: 0 },
     playerInvuln: 0,
     basicCooldown: 0,
     elapsed: 0,
@@ -628,7 +636,7 @@ export function castSkill(
   // 术法：五行相克加成 + 状态效果 + 连携
   let element: Element | undefined = skill.element;
   let combo: ComboDef | null = null;
-  if (skillId === 'spell' && skill.element) {
+  if ((skillId === 'spell' || skillId === 'custom1' || skillId === 'custom2') && skill.element) {
     combo = recordElementCast(combat.elementCasts, skill.element, combat.elapsed);
     combat.lastCombo = combo;
     if (combo) raw = Math.round(raw * combo.multiplier);
@@ -640,7 +648,7 @@ export function castSkill(
 
   const statuses: Array<{ enemyId: string; status: SpellStatus }> = [];
   let heal = 0;
-  if (skillId === 'spell' && skill.element) {
+  if ((skillId === 'spell' || skillId === 'custom1' || skillId === 'custom2') && skill.element) {
     const spell: SpellDef = ELEMENT_SPELLS[skill.element];
     if (spell.effect !== 'leech') {
       applyStatus(targets, spell.effect, totalDamage / Math.max(1, targets.length));

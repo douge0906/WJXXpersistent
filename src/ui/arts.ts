@@ -45,10 +45,23 @@ import {
   evolveBeast,
   switchBeast,
 } from '../core/beasts';
+import { ELEMENTS, type Element } from '../core/constants';
+import {
+  createCustomSpell,
+  CUSTOM_MATERIAL,
+  CUSTOM_SPELL_FORMS,
+  CUSTOM_SPELL_MATERIAL_COST,
+  CUSTOM_SPELL_STONE_COST,
+  customSpellFormDef,
+  ensureCustomSpells,
+  forgetCustomSpell,
+  MAX_CUSTOM_SPELLS,
+  type CustomSpellForm,
+} from '../core/customSpells';
 import { createRng } from '../core/rng';
 import { button, el } from './dom';
 
-type ArtsTab = 'alchemy' | 'forge' | 'talisman' | 'formation' | 'beast' | 'bag';
+type ArtsTab = 'alchemy' | 'forge' | 'talisman' | 'formation' | 'beast' | 'custom' | 'bag';
 
 const TABS: Array<{ id: ArtsTab; label: string }> = [
   { id: 'alchemy', label: '炼丹' },
@@ -56,6 +69,7 @@ const TABS: Array<{ id: ArtsTab; label: string }> = [
   { id: 'talisman', label: '符箓' },
   { id: 'formation', label: '阵法' },
   { id: 'beast', label: '御兽' },
+  { id: 'custom', label: '自创' },
   { id: 'bag', label: '背包' },
 ];
 
@@ -133,6 +147,8 @@ export function createArtsModal(opts: ArtsModalOptions): ArtsModalHandle {
   const { state } = opts;
   let activeTab: ArtsTab = 'alchemy';
   let message = '';
+  let customElement: Element = state.character.element;
+  let customForm: CustomSpellForm = 'bolt';
   let timing: TimingBar | null = null;
   let legendPending = false;
 
@@ -560,6 +576,73 @@ export function createArtsModal(opts: ArtsModalOptions): ArtsModalHandle {
     }
   }
 
+
+  // ---------- 自创术法 ----------
+  function renderCustomSpells(): void {
+    const list = ensureCustomSpells(state);
+    if (list.length > 0) {
+      const owned = el('div', { className: 'arts-list' });
+      for (const sp of list) {
+        const form = customSpellFormDef(sp.form);
+        owned.appendChild(
+          el('div', { className: 'arts-card custom-owned' }, [
+            el('div', { className: 'arts-card-title', text: `${sp.name}（槽 ${sp.id === 'custom1' ? '7' : '8'}）` }),
+            el('div', { className: 'hint', text: `${ELEMENTS[sp.element].name}行 · ${form.name}形态 · ${form.desc}` }),
+            button('忘却此门', 'btn btn-small', () => {
+              const res = forgetCustomSpell(state, sp.id);
+              message = res.msg;
+              if (res.ok) opts.onChange(res.msg);
+              render();
+            }, { id: `btn-custom-forget-${sp.id}` }),
+          ]),
+        );
+      }
+      bodyEl.appendChild(owned);
+    }
+    if (list.length >= MAX_CUSTOM_SPELLS) {
+      bodyEl.appendChild(el('div', { className: 'hint', text: `自创术法槽已满（最多 ${MAX_CUSTOM_SPELLS} 门），忘却一门后可再悟新法。` }));
+      return;
+    }
+    const formEl = el('div', { className: 'custom-form' });
+    const nameInput = el('input', {
+      className: 'arts-input',
+      attrs: { id: 'input-custom-name', maxlength: '12', placeholder: '术法名号（留空自动命名）' },
+    });
+    formEl.appendChild(el('div', { className: 'hint', text: '悟创自创术法：择五行（决定连携与元素状态）、择形态（决定伤害与耗灵），耗灵石与对应灵材。' }));
+    formEl.appendChild(el('div', { className: 'hint', text: '术法名号' }));
+    formEl.appendChild(nameInput);
+    const elRow = el('div', { className: 'custom-row' });
+    for (const elId of ['metal', 'wood', 'water', 'fire', 'earth'] as Element[]) {
+      elRow.appendChild(button(ELEMENTS[elId].name, `btn btn-small${customElement === elId ? ' btn-primary' : ''}`, () => {
+        customElement = elId;
+        render();
+      }, { id: `btn-custom-el-${elId}` }));
+    }
+    formEl.appendChild(elRow);
+    const formRow = el('div', { className: 'custom-row' });
+    for (const f of CUSTOM_SPELL_FORMS) {
+      formRow.appendChild(button(`${f.name} · ${f.desc}`, `btn btn-small${customForm === f.id ? ' btn-primary' : ''}`, () => {
+        customForm = f.id;
+        render();
+      }, { id: `btn-custom-form-${f.id}` }));
+    }
+    formEl.appendChild(formRow);
+    const materialId = CUSTOM_MATERIAL[customElement];
+    const materialName = (ITEM_DEFS as Record<string, { name: string }>)[materialId]?.name ?? materialId;
+    const ownedCount = state.inventory?.[materialId] ?? 0;
+    formEl.appendChild(el('div', {
+      className: 'hint',
+      text: `悟创需灵石 ${CUSTOM_SPELL_STONE_COST} + ${materialName}×${CUSTOM_SPELL_MATERIAL_COST}（现有 ×${ownedCount}），灵石现有 ${state.character.spiritStones}。`,
+    }));
+    formEl.appendChild(button('悟创术法', 'btn btn-primary', () => {
+      const res = createCustomSpell(state, nameInput.value, customElement, customForm);
+      message = res.msg;
+      if (res.ok) opts.onChange(res.msg);
+      render();
+    }, { id: 'btn-custom-create' }));
+    bodyEl.appendChild(formEl);
+  }
+
   function render(): void {
     teardownTiming();
     while (tabsEl.firstChild) tabsEl.removeChild(tabsEl.firstChild);
@@ -588,6 +671,9 @@ export function createArtsModal(opts: ArtsModalOptions): ArtsModalHandle {
         break;
       case 'beast':
         renderBeast();
+        break;
+      case 'custom':
+        renderCustomSpells();
         break;
       case 'bag':
         renderBag();

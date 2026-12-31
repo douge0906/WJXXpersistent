@@ -27,6 +27,7 @@ import {
   spacePlant,
   systemTasks,
 } from '../core/golden';
+import { createCustomSpell, ensureCustomSpells, MAX_CUSTOM_SPELLS } from '../core/customSpells';
 import { relieveDemon, seclude } from '../core/cultivation';
 import {
   BEAST_MAX_INTIMACY,
@@ -182,6 +183,7 @@ export interface LifeResult {
   goldenUses: number;
   /** 闭关修炼次数 */
   seclusions: number;
+  customCreated: number;
   /** 走火入魔次数 */
   devilBacklash: number;
   /** 战斗落败次数 */
@@ -245,6 +247,7 @@ export interface SimulationSummary {
     reactions: number;
     goldenUses: number;
     seclusions: number;
+  customCreated: number;
     devilBacklash: number;
     losses: number;
     legacyPoints: number;
@@ -372,6 +375,14 @@ function trySeclusion(state: GameState, rng: Rng, step: number): { seclusions: n
   return { seclusions: 1, backlash: res.backlash ? 1 : 0 };
 }
 
+function tryCreateCustom(state: GameState, rng: Rng): number {
+  if (ensureCustomSpells(state).length >= MAX_CUSTOM_SPELLS) return 0;
+  const element = rng.pick(['metal', 'wood', 'water', 'fire', 'earth'] as const);
+  const form = rng.pick(['bolt', 'nova', 'swift'] as const);
+  const res = createCustomSpell(state, '', element, form);
+  return res.ok ? 1 : 0;
+}
+
 function tryGolden(state: GameState): number {
   let uses = 0;
   const id = state.character.goldenFinger;
@@ -443,7 +454,7 @@ export function simulateCombat(state: GameState, kinds: EnemyKind[], rng: Rng): 
   combat.enemies = spawnEnemies(kinds, state.position, c.realmIndex, rng, difficultySpawnOptions(state.difficulty));
   const rewardFor = (enemies: Array<{ kind: EnemyKind; elite: boolean }>): CombatReward =>
     combatReward(enemies, state.difficulty);
-  const skills = playerSkills(c);
+  const skills = playerSkills(c, state.arts);
   const dt = 0.05;
   const maxTicks = 2400;
   let beastSkills = 0;
@@ -477,6 +488,11 @@ export function simulateCombat(state: GameState, kinds: EnemyKind[], rng: Rng): 
       castSkill(combat, c, skills, 'swordFly', state.position, aim, rng, bonus);
       const spellRes = castSkill(combat, c, skills, 'spell', state.position, aim, rng, bonus);
       if (spellRes.ok) reactions += spellRes.hits.filter((h) => h.reaction).length;
+      for (let ci = 0; ci < 2; ci++) {
+        if (!ensureCustomSpells(state)[ci]) continue;
+        const cres = castSkill(combat, c, skills, ci === 0 ? 'custom1' : 'custom2', state.position, aim, rng, bonus);
+        if (cres.ok) reactions += cres.hits.filter((h) => h.reaction).length;
+      }
       castSkill(combat, c, skills, 'sword', state.position, aim, rng, bonus);
       castSkill(combat, c, skills, 'talisman', state.position, aim, rng, bonus);
       castBasicAttack(combat, c, aim, rng, bonus);
@@ -566,7 +582,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     beastSkills: 0,
     reactions: 0,
     goldenUses: 0,
-    seclusions: 0,
+    seclusions: 0, customCreated: 0,
     devilBacklash: 0,
     losses: 0,
     legacyPoints: 0,
@@ -592,6 +608,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     totals.reactions += l.reactions;
     totals.goldenUses += l.goldenUses;
     totals.seclusions += l.seclusions;
+    totals.customCreated += l.customCreated;
     totals.devilBacklash += l.devilBacklash;
     totals.legacyPoints += l.legacy;
   }
@@ -639,7 +656,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     lives: lives.map((l) => [
       l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins, l.losses,
       l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.trades,
-      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.reactions, l.goldenUses, l.seclusions, l.devilBacklash, l.legacy,
+      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.reactions, l.goldenUses, l.seclusions, l.devilBacklash, l.customCreated, l.legacy,
     ]),
   })));
   return {
@@ -758,6 +775,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
     let beastSkills = 0;
     let reactions = 0;
     let goldenUses = 0;
+  let customCreated = 0;
     let seclusions = 0;
     let devilBacklash = 0;
     let losses = 0;
@@ -913,6 +931,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
 
       // 5f) 金手指：按自身路线主动使用（请教/签到/催熟/种植收获/领任务/藏锋切换）
       goldenUses += tryGolden(st);
+      customCreated += tryCreateCustom(st, lifeRng);
 
       // 5g) 修炼闭关：每 12 步选一档闭关（快进岁月、涨修为、淬灵根体质、积心魔）
       {
@@ -1016,7 +1035,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       reactions,
       goldenUses,
       seclusions,
-      devilBacklash,
+      customCreated, devilBacklash,
       losses,
       legacy: life.legacy,
       aiCalls: callsAfter - callsBefore,

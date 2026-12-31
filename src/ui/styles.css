@@ -2469,3 +2469,61 @@ html.font-large .poi-label {
 /* 阶段 21：魔君狂暴血条 */
 .boss-bar.enraged .boss-bar-fill { background: linear-gradient(180deg, #ff9a5c, #c22e12); animation: bossPulse 0.8s ease-in-out infinite alternate; }
 @keyframes bossPulse { from { filter: brightness(1); } to { filter: brightness(1.45); } }
+
+/* 阶段 22：洞府经营 */
+.cave-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.cave-head {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: #5a4a33;
+}
+.cave-plot {
+  border: 1px solid rgba(150, 118, 58, 0.35);
+  border-radius: 8px;
+  padding: 10px;
+  background: rgba(255, 250, 238, 0.6);
+}
+.cave-plot-name {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.cave-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cave-plot-hint {
+  font-size: 12px;
+  color: #8a7a5c;
+  margin-top: 6px;
+}
+.cave-plot-crop {
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.cave-upgrade {
+  border: 1px dashed rgba(150, 118, 58, 0.5);
+  border-radius: 8px;
+  padding: 10px;
+}
+.cave-upgrade-name {
+  font-weight: 600;
+}
+.cave-upgrade-desc {
+  font-size: 12px;
+  color: #8a7a5c;
+  margin: 4px 0 8px;
+}
+.cave-message {
+  min-height: 20px;
+}

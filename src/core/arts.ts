@@ -2,6 +2,7 @@
 // 全部为确定性纯逻辑：概率只通过传入的 Rng 产生，UI 只负责表现与小游戏输入。
 import type { Rng } from './rng';
 import type { GameState } from './types';
+import { caveAlchemyBonus } from './cave';
 import { tryBreakthrough } from './game';
 import { techniqueCultivationMult, techniqueGatherBonus } from './techniques';
 import { fingerGatherBonus } from './golden';
@@ -189,7 +190,15 @@ export function alchemyAttempt(state: GameState, pillId: PillId, timing: number)
   if (!def) return { ok: false, msg: '未知丹方' };
   if (!hasAll(state, def.need)) return { ok: false, msg: `材料不足：需 ${needText(def.need)}` };
   consumeAll(state, def.need);
-  const quality = judgeTiming(timing);
+  let quality = judgeTiming(timing);
+  const caveBonus = caveAlchemyBonus(state);
+  if (caveBonus > 0 && quality !== 'perfect') {
+    let bagN = 0;
+    for (const v of Object.values(state.inventory ?? {})) bagN += v;
+    if ((state.playTimeMs + bagN * 7) % 100 < caveBonus) {
+      quality = quality === 'low' ? 'mid' : quality === 'mid' ? 'high' : 'perfect';
+    }
+  }
   addItem(state, pillKey(def.id, quality), 1);
   return { ok: true, pill: def, quality, msg: `丹成：「${QUALITY_LABEL[quality]}${def.name}」` };
 }

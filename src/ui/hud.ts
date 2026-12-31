@@ -17,6 +17,7 @@ export interface HudHandlers {
   onBreakthrough(): void;
   onGoldenFinger(): void;
   onSeclusion(): void;
+  onCave(): void;
   onCodex(): void;
   onReincarnation(): void;
   onSettings(): void;
@@ -144,6 +145,7 @@ export function createHud(opts: HudOptions): Hud {
   const topRight = el('div', { className: 'hud-top-right' }, [
     breakthroughBtn,
     button('闭关', 'btn btn-small', () => handlers.onSeclusion(), { id: 'btn-seclusion' }),
+    button('洞府', 'btn btn-small', () => handlers.onCave(), { id: 'btn-cave' }),
     button('百艺', 'btn btn-small', () => handlers.onArts(), { id: 'btn-arts' }),
     button('金手指', 'btn btn-small', () => handlers.onGoldenFinger(), { id: 'btn-golden-finger' }),
     button('图鉴', 'btn btn-small', () => handlers.onCodex(), { id: 'btn-codex' }),

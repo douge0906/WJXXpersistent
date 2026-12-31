@@ -107,6 +107,7 @@ import { createMarketModal } from './ui/market';
 import { createSectModal } from './ui/sect';
 import { createTeleportModal } from './ui/teleport';
 import { createGoldenModal } from './ui/golden';
+import { createCaveModal, type CaveModalHandle } from './ui/cave';
 import { createSeclusionModal } from './ui/seclusion';
 import {
   GOLDEN_FINGERS,
@@ -114,6 +115,7 @@ import {
   recordSystemGather,
   recordSystemVisit,
 } from './core/golden';
+import { ensureCave } from './core/cave';
 import { ensureCustomSpells } from './core/customSpells';
 import { bossName, bossReward, rollBoss } from './core/boss';
 import { demonBlocksBreakthrough, ensureCultivation, innerDemonOf, relieveDemon, seclude } from './core/cultivation';
@@ -149,6 +151,8 @@ declare global {
       openGolden(): boolean;
       setGoldenFinger(id: string): boolean;
       openSeclusion(): boolean;
+      openCave(): boolean;
+      setCaveLevel(level: number): boolean;
       setInnerDemon(n: number): boolean;
       openCodex(): boolean;
       openReincarnation(): boolean;
@@ -233,6 +237,7 @@ export function createGameApp(root: HTMLElement): GameApp {
   let teleportWrap: HTMLDivElement | null = null;
   let goldenWrap: HTMLDivElement | null = null;
   let seclusionWrap: HTMLDivElement | null = null;
+  let caveWrap: HTMLDivElement | null = null;
   let rng = createRng(((Date.now() ^ 0x51ed270b) >>> 0) || 1);
   const actorMap = new Map<string, { handle: ActorHandle; lastX: number; lastY: number }>();
   const enemyBars = new Map<string, { wrap: HTMLDivElement; fill: HTMLDivElement }>();
@@ -730,6 +735,33 @@ export function createGameApp(root: HTMLElement): GameApp {
   };
 
   // ---------- 金手指弹窗 ----------
+  const openCave = (force = false): void => {
+    if (!state || combat.active) return;
+    if (modalOpen && !force) return;
+    if (caveWrap) return;
+    const st = state;
+    let handle: CaveModalHandle | null = null;
+    handle = createCaveModal({
+      state: st,
+      onChange: (msg) => {
+        saveCurrent(st);
+        toast.show(msg);
+        playSfx('success');
+      },
+      onClose: () => {
+        handle?.destroy();
+        caveWrap?.remove();
+        caveWrap = null;
+        closeModal();
+      },
+    });
+    modalOpen = true;
+    worldRender?.setInputEnabled(false);
+    clear(modalLayer);
+    caveWrap = handle.root;
+    modalLayer.appendChild(caveWrap);
+  };
+
   const openGolden = (force = false): void => {
     if (!state || combat.active) return;
     if (modalOpen && !force) return;
@@ -1818,6 +1850,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     sectWrap = null;
     teleportWrap = null;
     goldenWrap = null;
+    caveWrap = null;
     worldScreen?.remove();
     worldScreen = null;
     enemyBarLayer = null;
@@ -1975,6 +2008,7 @@ export function createGameApp(root: HTMLElement): GameApp {
         onBreakthrough: () => openBreakthrough(),
         onGoldenFinger: () => openGolden(),
         onSeclusion: () => openSeclusion(),
+        onCave: () => openCave(),
         onCodex: () => openCodex(),
         onReincarnation: () => openReincarnation(),
         onSettings: () => openSettings(),
@@ -1996,6 +2030,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     // 旧存档补齐百艺状态，并恢复随行灵兽
     ensureArts(st);
     ensureTechniques(st);
+    ensureCave(st);
     ensureCultivation(st);
     if (!st.character.goldenFinger || !GOLDEN_FINGERS.some((f) => f.id === st.character.goldenFinger)) {
       const fr = createRng(hashString(`${st.character.name}|${st.character.origin}`));
@@ -2100,6 +2135,21 @@ export function createGameApp(root: HTMLElement): GameApp {
       if (!state || modalOpen || combat.active || !world) return false;
       if (!world.pois.some((p) => p.id === poiId && p.kind === 'teleport')) return false;
       openTeleport(poiId);
+      return true;
+    },
+    openCave: (): boolean => {
+      if (!state) return false;
+      openCave();
+      return true;
+    },
+    setCaveLevel: (level: number): boolean => {
+      if (!state) return false;
+      const cave = ensureCave(state);
+      cave.level = Math.min(3, Math.max(0, Math.floor(level) || 0));
+      const want = [1, 2, 3, 4][cave.level];
+      while (cave.plots.length < want) cave.plots.push({ crop: null, plantedAt: 0 });
+      cave.plots.length = want;
+      saveCurrent(state);
       return true;
     },
     openGolden: (): boolean => {

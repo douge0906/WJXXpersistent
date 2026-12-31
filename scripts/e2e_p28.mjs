@@ -1720,6 +1720,41 @@ try {
   await page.click('#btn-outcome-close').catch(() => {});
   console.log('✓ 魔君狂暴：三成气血进入狂暴（血条变色脉动并改名「狂暴·魔君·罗睺」），讨伐结算含狂暴加成 ×1.5');
 
+  // 25. 洞府经营：晋升清修洞府开二畦，播种凝露草，成熟后收获
+  await page.waitForSelector('#outcome-modal', { timeout: 15000 }).catch(() => {});
+  if (await page.locator('#outcome-modal').isVisible().catch(() => false)) {
+    await page.click('#btn-outcome-close').catch(() => {});
+  }
+  await page.waitForFunction(() => window.__wjxxDebug.getModal() === null && !window.__wjxxDebug.getCombat()?.active, null, { timeout: 15000 }).catch(() => {});
+  await page.evaluate(() => {
+    const dbg = window.__wjxxDebug;
+    const st = dbg.getState();
+    dbg.setCaveLevel(0);
+    st.character.spiritStones = 500;
+    st.inventory = { ...(st.inventory ?? {}), herb_dew: 5 };
+  });
+  await page.evaluate(() => window.__wjxxDebug.openCave());
+  await page.waitForSelector('#cave-modal', { timeout: 15000 });
+  await page.waitForSelector('#btn-cave-upgrade', { timeout: 15000 });
+  await page.click('#btn-cave-upgrade');
+  await page.waitForFunction(() => window.__wjxxDebug.getState().cave?.level === 1, null, { timeout: 8000 });
+  const caveState1 = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { level: st.cave.level, plots: st.cave.plots.length, stones: st.character.spiritStones };
+  });
+  assert(caveState1.level === 1 && caveState1.plots === 2 && caveState1.stones === 350, `洞府应晋升清修洞府并开二畦、扣150灵石（实际：${JSON.stringify(caveState1)}）`);
+  await page.click('#btn-cave-plant-1-herb_dew');
+  await page.waitForFunction(() => window.__wjxxDebug.getState().cave.plots[1]?.crop === 'herb_dew', null, { timeout: 8000 });
+  await page.click('#btn-cave-harvest-1');
+  const immatureMsg = await page.locator('#cave-message').innerText();
+  assert(immatureMsg.includes('尚未成熟'), `未成熟采摘应被拒（实际：${immatureMsg}）`);
+  await page.evaluate(() => { window.__wjxxDebug.getState().playTimeMs += 120000; });
+  await page.click('#btn-cave-harvest-1');
+  await page.waitForFunction(() => window.__wjxxDebug.getState().cave.plots[1]?.crop === null && (window.__wjxxDebug.getState().inventory.herb_dew ?? 0) >= 4, null, { timeout: 8000 });
+  await page.screenshot({ path: resolve(outDir, '29_cave.png') });
+  await page.click('#btn-cave-close');
+  console.log('✓ 洞府经营：晋升「清修洞府」开二畦（灵石 500→350），播种凝露草，未熟禁采，成熟收获入囊');
+
   if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));
   }

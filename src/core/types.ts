@@ -5,6 +5,7 @@ import type { ArtsState } from './arts';
 import type { SectState } from './sect';
 import type { TechniqueState } from './techniques';
 import type { DifficultyId } from './difficulty';
+import type { CaveState } from './cave';
 import type { ConstitutionId } from './character';
 
 export type Attributes = Record<AttrKey, number>;
@@ -112,6 +113,8 @@ export interface GameState {
   sect?: SectState;
   /** 功法状态：已习得与正在运转的功法 id（见 core/techniques） */
   techniques?: TechniqueState;
+  /** 洞府状态：品阶与灵田（见 core/cave） */
+  cave?: CaveState;
   /** 战斗难度（见 core/difficulty），旧存档缺省按 normal 处理 */
   difficulty?: DifficultyId;
   /** 已探索地图掩码（每格 '0'/'1'，按行拼接），用于世界探索状态持久化 */

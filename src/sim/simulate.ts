@@ -27,6 +27,7 @@ import {
   spacePlant,
   systemTasks,
 } from '../core/golden';
+import { ensureCave, upgradeCave, cavePlant, caveHarvest, caveMatureIn, CAVE_CROPS } from '../core/cave';
 import { createCustomSpell, ensureCustomSpells, MAX_CUSTOM_SPELLS } from '../core/customSpells';
 import { relieveDemon, seclude } from '../core/cultivation';
 import {
@@ -186,6 +187,10 @@ export interface LifeResult {
   customCreated: number;
   bossKills: number;
   bossEnrages: number;
+  /** 洞府晋升次数 */
+  caveUpgrades: number;
+  /** 灵田收获次数 */
+  caveHarvests: number;
   /** 走火入魔次数 */
   devilBacklash: number;
   /** 战斗落败次数 */
@@ -252,6 +257,8 @@ export interface SimulationSummary {
   customCreated: number;
   bossKills: number;
   bossEnrages: number;
+  caveUpgrades: number;
+  caveHarvests: number;
     devilBacklash: number;
     losses: number;
     legacyPoints: number;
@@ -385,6 +392,22 @@ function tryCreateCustom(state: GameState, rng: Rng): number {
   const form = rng.pick(['bolt', 'nova', 'swift'] as const);
   const res = createCustomSpell(state, '', element, form);
   return res.ok ? 1 : 0;
+}
+
+function tryCave(state: GameState, rng: Rng): { upgrades: number; harvests: number } {
+  const cave = ensureCave(state);
+  let upgrades = 0;
+  let harvests = 0;
+  if (rng.chance(0.4) && upgradeCave(state).ok) upgrades += 1;
+  cave.plots.forEach((plot, i) => {
+    if (!plot.crop) {
+      const owned = CAVE_CROPS.filter((c) => (state.inventory[c] ?? 0) > 0);
+      if (owned.length > 0) cavePlant(state, i, rng.pick(owned));
+    } else if (caveMatureIn(state, plot) <= 0) {
+      if (caveHarvest(state, i).ok) harvests += 1;
+    }
+  });
+  return { upgrades, harvests };
 }
 
 function tryGolden(state: GameState): number {
@@ -593,7 +616,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     beastSkills: 0,
     reactions: 0,
     goldenUses: 0,
-    seclusions: 0, customCreated: 0, bossKills: 0, bossEnrages: 0,
+    seclusions: 0, customCreated: 0, bossKills: 0, bossEnrages: 0, caveUpgrades: 0, caveHarvests: 0,
     devilBacklash: 0,
     losses: 0,
     legacyPoints: 0,
@@ -622,6 +645,8 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     totals.customCreated += l.customCreated;
     totals.bossKills += l.bossKills;
     totals.bossEnrages += l.bossEnrages;
+    totals.caveUpgrades += l.caveUpgrades;
+    totals.caveHarvests += l.caveHarvests;
     totals.devilBacklash += l.devilBacklash;
     totals.legacyPoints += l.legacy;
   }
@@ -669,7 +694,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     lives: lives.map((l) => [
       l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins, l.losses,
       l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.trades,
-      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.reactions, l.goldenUses, l.seclusions, l.devilBacklash, l.customCreated, l.bossKills, l.bossEnrages, l.legacy,
+      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.reactions, l.goldenUses, l.seclusions, l.devilBacklash, l.customCreated, l.bossKills, l.bossEnrages, l.caveUpgrades, l.caveHarvests, l.legacy,
     ]),
   })));
   return {
@@ -790,6 +815,8 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
     let goldenUses = 0;
   let customCreated = 0;
   let bossKills = 0;
+  let caveUpgrades = 0;
+  let caveHarvests = 0;
   let bossEnrages = 0;
     let seclusions = 0;
     let devilBacklash = 0;
@@ -948,6 +975,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
 
       // 5f) 金手指：按自身路线主动使用（请教/签到/催熟/种植收获/领任务/藏锋切换）
       goldenUses += tryGolden(st);
+      if (step % 10 === 0) { const cr = tryCave(st, lifeRng); caveUpgrades += cr.upgrades; caveHarvests += cr.harvests; }
       customCreated += tryCreateCustom(st, lifeRng);
 
       // 5g) 修炼闭关：每 12 步选一档闭关（快进岁月、涨修为、淬灵根体质、积心魔）
@@ -1052,7 +1080,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       reactions,
       goldenUses,
       seclusions,
-      customCreated, bossKills, bossEnrages, devilBacklash,
+      customCreated, bossKills, bossEnrages, caveUpgrades, caveHarvests, devilBacklash,
       losses,
       legacy: life.legacy,
       aiCalls: callsAfter - callsBefore,

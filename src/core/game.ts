@@ -11,6 +11,7 @@ import { createCharacter } from './character';
 import { DEFAULT_DIFFICULTY, normalizeDifficulty, type DifficultyId } from './difficulty';
 import { syncTechniqueStats, techniqueCultivationMult } from './techniques';
 import { fingerCultivationMult, fingerStoneMult, recordSystemStones } from './golden';
+import { caveCultivationMult } from './cave';
 import { generateWorld, findSpawn, type World } from '../world/world';
 import type { CharacterDraft, GameState, JournalEntry } from './types';
 import type { GameEffect } from '../ai/schemas';
@@ -93,6 +94,7 @@ export function applyEffects(state: GameState, effects: GameEffect[]): string[] 
     if (e.type === 'cultivation' && amt > 0 && formation === 'ju_ling') amt = Math.round(amt * 1.25);
     if (e.type === 'cultivation' && amt > 0) amt = Math.round(amt * techniqueCultivationMult(state));
     if (e.type === 'cultivation' && amt > 0) amt = Math.round(amt * fingerCultivationMult(state));
+    if (e.type === 'cultivation' && amt > 0) amt = Math.round(amt * caveCultivationMult(state));
     if (e.type === 'spiritStones' && amt > 0) amt = Math.round(amt * fingerStoneMult(state));
     if (e.type === 'hp' && amt < 0 && formation === 'hu_shen') amt = Math.round(amt * 0.75);
     if (e.type === 'spiritStones' && amt > 0 && formation === 'ju_cai') amt = Math.round(amt * 1.25);

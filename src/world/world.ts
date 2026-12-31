@@ -322,3 +322,22 @@ export function findSpawn(world: World): { x: number; y: number } {
 export function worldSeedFromString(s: string): number {
   return hashString(s) || 1;
 }
+
+/** 把已探索掩码编码为 '0'/'1' 字符串（行优先），用于存档持久化 */
+export function encodeExplored(world: World): string {
+  let out = '';
+  for (let i = 0; i < world.explored.length; i++) out += world.explored[i] ? '1' : '0';
+  return out;
+}
+
+/** 把存档中的已探索掩码写回世界；长度不符时忽略并返回 false */
+export function decodeExplored(world: World, mask: string | undefined | null): boolean {
+  if (!mask || mask.length !== world.explored.length) return false;
+  let any = false;
+  for (let i = 0; i < mask.length; i++) {
+    const on = mask.charCodeAt(i) === 49; // '1'
+    world.explored[i] = on ? 1 : 0;
+    if (on) any = true;
+  }
+  return any;
+}

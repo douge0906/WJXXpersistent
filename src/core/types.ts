@@ -75,6 +75,8 @@ export interface GameState {
   version: number;
   seed: number;
   createdAt: number;
+  /** 最近一次写档时间（多档存档列表展示用） */
+  updatedAt?: number;
   playTimeMs: number;
   turn: number;
   character: Character;
@@ -90,6 +92,21 @@ export interface GameState {
   inventory: Record<string, number>;
   /** 百艺状态：法宝、阵法、灵兽、驯服候选与图鉴 */
   arts: ArtsState;
+  /** 已探索地图掩码（每格 '0'/'1'，按行拼接），用于世界探索状态持久化 */
+  exploredMask?: string;
+}
+
+/** 前世记录（轮回传承用） */
+export interface PastLife {
+  id: string;
+  name: string;
+  realmIndex: number;
+  age: number;
+  discoverCount: number;
+  endedAt: number;
+  cause: string;
+  /** 此世坐化后结算的传承点 */
+  legacy: number;
 }
 
 export interface MetaState {
@@ -97,4 +114,14 @@ export interface MetaState {
   runs: number;
   bestRealm: number;
   achievements: string[];
+  /** 当前可用传承点 */
+  legacyPoints: number;
+  /** 累世获得传承点 */
+  legacyTotal: number;
+  /** 已解锁的传承天赋 id（见 core/reincarnation） */
+  talents: string[];
+  /** 前世记录（最近 8 世） */
+  pastLives: PastLife[];
+  /** 全局图鉴：条目 id → 首次发现时间戳 */
+  codex: Record<string, number>;
 }

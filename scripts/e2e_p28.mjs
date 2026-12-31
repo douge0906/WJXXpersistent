@@ -227,6 +227,8 @@ try {
   assert(titleText.includes('P28'), '标题页应显示 P28 构建标记');
   const contDisabled = await page.locator('#btn-continue').isDisabled();
   assert(contDisabled, '无存档时「继续前尘」应为禁用');
+  assert((await page.locator('#title-slots .title-slot').count()) === 3, '标题页应有 3 卷存档位');
+  assert((await page.locator('#btn-slot-1-continue').isDisabled()), '空卷「续此卷」应为禁用');
   await page.screenshot({ path: resolve(outDir, '28_title.png') });
   // 美术工坊：素材清单可读、网格渲染
   await page.click('#btn-title-assets');
@@ -265,6 +267,17 @@ try {
   assert(draftCheck.appearance.hairStyle === 'long', '发型应为 long');
   assert(draftCheck.element === 'fire', '五行应为 fire');
   console.log('✓ 捏脸创角（身高/体型/脸型/发型/五行）');
+
+  // 2.5 新手指引（首次踏入此界展示一次）
+  await waitFor(page, '#guide-modal', 10000, '新手指引弹窗');
+  const guideText = await page.locator('#guide-modal').innerText();
+  assert(guideText.includes('初入仙途'), '新手指引应显示「初入仙途」');
+  assert((await page.locator('#guide-list .guide-item').count()) >= 6, '新手指引应列出操作要点');
+  assert(guideText.includes('WASD'), '新手指引应说明移动方式');
+  await page.screenshot({ path: resolve(outDir, '28_guide.png') });
+  await page.click('#btn-guide-start');
+  await page.waitForSelector('#guide-modal', { state: 'detached', timeout: 5000 });
+  console.log('✓ 新手指引：首次踏入此界展示一次并可关闭');
 
   // 3. 世界场景（Three.js 2.5D）
   await waitFor(page, 'canvas#world-canvas', 15000, '世界画布');
@@ -315,8 +328,21 @@ try {
   await waitFor(page, '#settings-modal', 8000, '天机设置弹窗');
   assert((await page.locator('#input-ai-model').inputValue()) === 'deepseek-v4.1-flash', '设置中模型应为 deepseek-v4.1-flash');
   assert((await page.locator('#input-ai-baseurl').inputValue()).includes('opencode.ai'), '设置中接口地址应可配置');
+  // 游戏设置：音效开关与字号切换（大字模式应立即生效）
+  assert((await page.locator('#check-sound').count()) === 1, '设置中应有音效开关');
+  assert((await page.locator('#select-font-scale').count()) === 1, '设置中应有字号选择');
+  await page.selectOption('#select-font-scale', 'large');
+  await page.click('#btn-settings-save');
+  await page.waitForSelector('#settings-modal', { state: 'detached', timeout: 5000 });
+  await page.waitForFunction(() => document.documentElement.classList.contains('font-large'), null, { timeout: 5000 });
+  const fontClass = await page.evaluate(() => document.documentElement.className);
+  assert(fontClass.includes('font-large'), `字号应切换为 large（实际 class：${fontClass}）`);
   await page.screenshot({ path: resolve(outDir, '28_settings.png') });
-  await page.click('#btn-settings-close');
+  // 还原默认字号
+  await page.click('#btn-settings');
+  await waitFor(page, '#settings-modal', 8000, '天机设置弹窗（还原字号）');
+  await page.selectOption('#select-font-scale', 'normal');
+  await page.click('#btn-settings-save');
   await page.waitForSelector('#settings-modal', { state: 'detached', timeout: 5000 });
 
   await page.click('#btn-logs');
@@ -496,6 +522,130 @@ try {
   assert(mockState.byKind.encounter >= 1 && mockState.byKind.outcome >= 2, '应发生多类 AI 调用');
   assert(mockState.byKind.poi >= 1 && mockState.byKind.npc >= 1 && mockState.byKind.dialogue >= 1 && mockState.byKind.combat >= 1, '各类 AI 调用应齐全');
   console.log(`✓ 存档成功；AI mock 调用 ${mockState.calls} 次：${JSON.stringify(mockState.byKind)}`);
+
+  // 11. 阶段 7 系统整合：图鉴 / 破境 / 天劫 / 一世终了 / 轮回传承
+  // 11.1 仙途图鉴（跨轮回累计，击败的敌人与到过的地标应已收录）
+  await page.click('#btn-codex');
+  await waitFor(page, '#codex-modal', 8000, '仙途图鉴弹窗');
+  const codexProgressText = await page.locator('#codex-progress').innerText();
+  const codexMatch = /已收录 (\d+) \/ (\d+)/.exec(codexProgressText);
+  assert(codexMatch && Number(codexMatch[1]) > 0, `图鉴应已收录条目（实际：${codexProgressText}）`);
+  assert((await page.locator('#codex-tabs button').count()) === 9, '图鉴应有 9 个分类');
+  await page.click('#codex-tab-enemy');
+  await page.waitForTimeout(120);
+  assert((await page.locator('#codex-grid .codex-entry.known').count()) >= 1, '击败敌人后图鉴应收录敌修');
+  await page.click('#codex-tab-poi');
+  await page.waitForTimeout(120);
+  assert((await page.locator('#codex-grid .codex-entry.known').count()) >= 1, '到访地标后图鉴应收录地标');
+  await page.screenshot({ path: resolve(outDir, '28_codex.png') });
+  await page.click('#btn-codex-close');
+  await page.waitForSelector('#codex-modal', { state: 'detached', timeout: 5000 });
+  console.log(`✓ 仙途图鉴：${codexProgressText}，敌修与地标已收录`);
+
+  // 11.2 破境（凡人 → 炼气，无需天劫）
+  await page.evaluate(() => {
+    const dbg = window.__wjxxDebug;
+    dbg.setRealm(0);
+    dbg.setCultivation(999);
+  });
+  await page.click('#btn-breakthrough');
+  await waitFor(page, '#breakthrough-modal', 8000, '破境弹窗');
+  const btText = await page.locator('#breakthrough-modal').innerText();
+  assert(btText.includes('修为已足'), `修为足够时应提示可即刻破境（实际：${btText.slice(0, 120)}）`);
+  await page.screenshot({ path: resolve(outDir, '28_breakthrough.png') });
+  await page.click('#btn-breakthrough-go');
+  await page.waitForSelector('#breakthrough-modal', { state: 'detached', timeout: 5000 });
+  const realmAfterDirect = await page.evaluate(() => window.__wjxxDebug.getState().character.realmIndex);
+  assert(realmAfterDirect === 1, `直接破境后应为炼气（realmIndex=1），实际 ${realmAfterDirect}`);
+  console.log('✓ 境界突破：凡人 → 炼气（无需天劫）');
+
+  // 11.3 天劫（结丹 → 元婴，须渡 3 道天雷）
+  await page.evaluate(() => {
+    const dbg = window.__wjxxDebug;
+    dbg.setRealm(3);
+    dbg.setCultivation(9999);
+  });
+  await page.click('#btn-breakthrough');
+  await waitFor(page, '#breakthrough-modal', 8000, '天劫弹窗');
+  const tribIntro = await page.locator('#breakthrough-modal').innerText();
+  assert(tribIntro.includes('须先渡过') && tribIntro.includes('天雷'), `金丹以上破境应须渡天劫（实际：${tribIntro.slice(0, 140)}）`);
+  await page.screenshot({ path: resolve(outDir, '28_breakthrough_tribulation.png') });
+  await page.click('#btn-tribulation-start');
+  await waitFor(page, '#tribulation-status', 5000, '天劫状态');
+  for (let i = 0; i < 3; i++) {
+    const guard = page.locator('#btn-tribulation-guard');
+    const canGuard = (await guard.count()) > 0 && !(await guard.isDisabled());
+    await page.click(canGuard ? '#btn-tribulation-guard' : '#btn-tribulation-resist');
+    await page.waitForTimeout(100);
+  }
+  await waitFor(page, '#tribulation-result', 5000, '天劫结果');
+  const tribResultText = await page.locator('#tribulation-result').innerText();
+  assert(tribResultText.includes('天劫已渡'), `应成功渡过天劫（实际：${tribResultText}）`);
+  const realmAfterTrib = await page.evaluate(() => window.__wjxxDebug.getState().character.realmIndex);
+  assert(realmAfterTrib === 4, `渡劫成功应入元婴（realmIndex=4），实际 ${realmAfterTrib}`);
+  await page.screenshot({ path: resolve(outDir, '28_tribulation_result.png') });
+  await page.click('#btn-breakthrough-close');
+  await page.waitForSelector('#breakthrough-modal', { state: 'detached', timeout: 5000 });
+  console.log('✓ 天劫：结丹 → 元婴，历 3 道天雷渡尽破境');
+
+  // 11.4 一世终了 → 轮回转世 → 传承天赋 → 新一世继承
+  const slotBeforeDeath = await page.evaluate(() => window.__wjxxDebug.getSlots()[0]);
+  assert(slotBeforeDeath.exists && slotBeforeDeath.name === '测试道友', '坐化前第 1 卷应有当前存档');
+  const metaBeforeDeath = await page.evaluate(() => window.__wjxxDebug.getMeta());
+  const deathOk = await page.evaluate(() => window.__wjxxDebug.forceDeath('寿元耗尽，坐化归道'));
+  assert(deathOk, 'forceDeath 应能触发一世终了');
+  await waitFor(page, '#death-modal', 8000, '一世终了弹窗');
+  const deathText = await page.locator('#death-modal').innerText();
+  assert(deathText.includes('一世终了') && deathText.includes('传承点'), '坐化弹窗应显示前世结算与传承点');
+  const metaAfterDeath = await page.evaluate(() => window.__wjxxDebug.getMeta());
+  assert(metaAfterDeath.runs === metaBeforeDeath.runs + 1, '前世次数应 +1');
+  assert(metaAfterDeath.legacyPoints > metaBeforeDeath.legacyPoints, '坐化后应获得传承点');
+  assert(metaAfterDeath.pastLives.length >= 1, '应记录前世');
+  await page.screenshot({ path: resolve(outDir, '28_death.png') });
+  // 轮回转世按钮 → 创角界面；再返回标题（验证传承点与多档状态）
+  await page.click('#btn-reincarnate');
+  await waitFor(page, '#btn-confirm-create', 10000, '轮回转世后的创角界面');
+  await page.click('#btn-create-back');
+  await waitFor(page, '#btn-new-game', 8000, '返回标题页');
+  const slotAfterDeath = await page.evaluate(() => window.__wjxxDebug.getSlots()[0]);
+  assert(!slotAfterDeath.exists, '一世终了后该卷存档应被移除');
+  assert((await page.locator('#title-slots .title-slot').count()) === 3, '标题页仍应显示 3 卷存档位');
+  // 在标题页解锁传承天赋「前世余财」（2 点）
+  await page.click('#btn-title-reincarnation');
+  await waitFor(page, '#reincarnation-modal', 8000, '轮回传承弹窗');
+  const reincText = await page.locator('#reincarnation-modal').innerText();
+  assert(reincText.includes('传承点') && reincText.includes('前世余财'), '轮回弹窗应显示传承点与天赋列表');
+  await page.screenshot({ path: resolve(outDir, '28_reincarnation.png') });
+  await page.click('#btn-talent-talent_stone');
+  await page.waitForTimeout(150);
+  const metaAfterUnlock = await page.evaluate(() => window.__wjxxDebug.getMeta());
+  assert(metaAfterUnlock.talents.includes('talent_stone'), '解锁后应拥有「前世余财」天赋');
+  await page.click('#btn-reincarnation-close');
+  await page.waitForSelector('#reincarnation-modal', { state: 'detached', timeout: 5000 });
+  // 新一世：创角 → 继承天赋 → 不再弹指引 → 正常触发开局遭遇
+  await page.click('#btn-new-game');
+  await waitFor(page, '#btn-confirm-create', 10000, '新一世创角界面');
+  await page.fill('#input-name', '二世道友');
+  await page.click('#btn-confirm-create');
+  await waitFor(page, 'canvas#world-canvas', 15000, '新一世世界画布');
+  const life2 = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return {
+      name: st.character.name,
+      stones: st.character.spiritStones,
+      legacy: st.flags.legacyApplied || '',
+      realm: st.character.realmIndex,
+    };
+  });
+  assert(life2.name === '二世道友', `新一世角色名应为「二世道友」，实际 ${life2.name}`);
+  assert(life2.stones >= 110, `继承「前世余财」后灵石应 ≥ 110（初始 30 + 80），实际 ${life2.stones}`);
+  assert(life2.legacy.includes('前世余财'), `应记录轮回传承生效说明（实际：${life2.legacy}）`);
+  assert((await page.locator('#guide-modal').count()) === 0, '看过新手指引后不应再次弹出');
+  await waitFor(page, '#encounter-modal', 15000, '新一世开局遭遇弹窗');
+  await page.click('#choice-a');
+  await waitFor(page, '#outcome-modal', 15000, '新一世结果弹窗');
+  await page.click('#btn-outcome-close');
+  console.log(`✓ 一世终了与轮回传承：传承点 +${metaAfterDeath.legacyPoints - metaBeforeDeath.legacyPoints}，新一世继承「前世余财」（灵石 ${life2.stones}）`);
 
   if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));

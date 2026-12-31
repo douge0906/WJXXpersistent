@@ -68,7 +68,17 @@ describe('save · 本地存档', () => {
 
   it('meta 默认值与读写', () => {
     expect(loadMeta()).toEqual(defaultMeta());
-    saveMeta({ version: 1, runs: 3, bestRealm: 2, achievements: ['a', 'b'] });
+    saveMeta({
+      version: 1,
+      runs: 3,
+      bestRealm: 2,
+      achievements: ['a', 'b'],
+      legacyPoints: 1,
+      legacyTotal: 2,
+      talents: ['talent_stone'],
+      pastLives: [],
+      codex: {},
+    });
     const m = loadMeta();
     expect(m.runs).toBe(3);
     expect(m.bestRealm).toBe(2);

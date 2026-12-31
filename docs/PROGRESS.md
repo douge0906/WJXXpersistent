@@ -690,3 +690,35 @@
 
 ### 下一步
 - 阶段 7 · 系统整合（境界突破、轮回传承、图鉴、存档多档、设置/字号/音效、因果记忆与世界状态持久化）；阶段 8 · 测试/模拟/E2E 全面改造与平衡验证。
+
+
+## 2026-12-31 · 会话 36（P28 阶段 7：系统整合——境界突破/天劫、轮回传承、图鉴、多档存档、指引与音效）
+
+### 已完成
+- **境界突破与天劫**（新增 `src/core/breakthrough.ts`、`src/ui/breakthrough.ts`）：
+  - `breakthroughStatus(state)` 返回 `{ready, has, need, realmIndex, nextRealm, needsTribulation, maxed}`；`TRIBULATION_FROM_REALM = 3`（结丹及以上破境需渡天劫）。
+  - `tribulationWaves(realmIndex) = 3 + max(0, floor((realmIndex - 3) / 2))`（结丹 3 波、化神 4 波、大乘 5 波）；`tribulationWaveDamage(state, waveIndex) = round((14 + realmIndex * 4 + waveIndex * 3) * (1 - min(0.35, physique * 0.003)))`。
+  - `createTribulation(state)` / `takeTribulationWave(state, trib, 'guard' | 'resist', { talentReduce })`：守御耗 `TRIBULATION_GUARD_MP = 12` 灵力伤害减半，护身阵再 ×0.75，天赋「雷劫不侵」再减 20%；气血归零则渡劫失败（气血置 1，扣当前境界所需修为 30%，写日志「天劫失败」）；波数渡尽成功写「渡过天劫」。`completeTribulation(state, trib)` 调 `forceBreakthrough` 并清零修为。
+  - `src/core/game.ts`：新增 `forceBreakthrough(state)`（直接破境、重算气血灵力上限并回满）；`tryBreakthrough(state)` 在 `realmIndex >= TRIBULATION_FROM_REALM` 时返回 `null`，要求玩家自行渡劫。
+  - UI：`createBreakthroughModal`（`#breakthrough-modal`，可破境时 `#btn-breakthrough-go`，需渡劫时 `#btn-tribulation-start` 后续 `#btn-tribulation-guard` / `#btn-tribulation-resist`，日志 `#tribulation-log`，结果 `#tribulation-result`）。
+- **轮回传承**（新增 `src/core/reincarnation.ts`、`src/ui/reincarnation.ts`）：
+  - 6 项 `LEGACY_TALENTS`：前世余财（2 点，+80 灵石）、不灭真身（3 点，气血灵力上限 +15%）、宿慧通明（2 点，悟性 +4）、雷劫不侵（3 点，天劫伤害 -20%）、灵植圣手（2 点，采药多一株）、剑骨天成（2 点，体魄 +3）。
+  - `legacyForRun(state) = max(1, 1 + realmIndex * 2 + floor(discovered / 3) + floor(codexCount / 10))`；`recordPastLife(state, meta, cause)` 累加转世次数、传承点、前世记录（保留最近 8 条）；`unlockTalent` / `applyLegacyToState` 在新一世开局生效并写日志「轮回传承」。
+  - 寿元：`src/core/game.ts` 新增 `advanceAge(state, dtMs)`（`AGE_MS_PER_YEAR = 120000` 毫秒 = 1 岁，`flags.ageMs` 累计），`isLifeEnded(state)` 判断 `age >= lifespanFor(realmIndex)`；寿尽触发 `triggerDeath`，显示「一世终了」死亡弹窗（`#death-modal`），可「轮回转世」或「回到标题」。
+- **图鉴**（新增 `src/core/codex.ts`、`src/ui/codex.ts`）：
+  - 9 类 52 项：灵材 9、丹药 4、法宝 3、符箓 3、阵法 3、灵兽 4、敌修/妖兽 6、地标 11、境界 10；提示词无关，纯数据。
+  - `recordCodexEntry` / `codexProgress` / `syncCodexFromState` / `codexIdForInventoryKey`；图鉴记录存于 `MetaState.codex`，跨轮回累计；`src/ui/codex.ts` 显示「已收录 X / Y」、分类页签、未收录显示「？？？」。
+- **多档存档**（重写 `src/core/save.ts`）：三卷存档（`SAVE_SLOT_PREFIX = 'wjxx.save.v3.slot'`、`SAVE_SLOT_COUNT = 3`、`ACTIVE_SLOT_KEY = 'wjxx.save.active'`）；`listSaveSlots` / `loadGameFromSlot` / `saveGameToSlot` / `deleteSaveSlot` / `latestSlot` / `findFreeSlot`；旧单档 `wjxx.save.v3` 自动迁移到第 1 卷；标题页显示三卷存档（继续/新开/删除）。`GameState` 新增 `updatedAt`、`exploredMask`（`encodeExplored` / `decodeExplored` 持久化探索迷雾，恢复后世界状态一致）。
+- **因果记忆与世界状态持久化**：记忆列表（`state.memories`）继续通过 `src/ai/prompts.ts` 的 `memoryLines` 注入 AI 上下文；探索进度用 `exploredMask` 持久化；因果值、灵兽图鉴等随存档与 `MetaState` 保留。
+- **新手指引与音效**：新增 `src/ui/guide.ts`（首次开局显示一次，`GUIDE_SEEN_KEY = 'wjxx.guide.seen'`，关闭后才触发开场遭遇）；`src/ui/sfx.ts` 接入全部交互（按钮、采集、战斗、胜负、突破、升级、存档等）并在首次交互 `unlockAudio()`。
+- **界面**：`src/ui/title.ts` 重写（三卷存档、轮回、图鉴入口；`BUILD_LABEL = '构建 v0.31 · 万劫问仙 P28 · 半立体 3D · 系统整合'`）；`src/ui/hud.ts` 新增 `#btn-breakthrough`（修为圆满高亮）、`#btn-codex`、`#btn-reincarnation`；`src/ui/styles.css` 追加阶段 7 全套样式并把 `.toast-layer` 层级降到 25；`package.json` 0.31.0。
+- **测试**：新增 `tests/phase7.test.ts` 19 项（多档存档、旧档迁移、图鉴、突破/天劫、轮回传承、寿元、探索掩码往返）；更新 `tests/save.test.ts`。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 15 个测试文件 / 117 项全绿。
+- `node scripts/vite-run.mjs build` 成功（dist/assets/index-B8dACKm0.css 75.17 kB、index-D13DFiOw.js 734.19 kB）。
+- `node scripts/e2e_p28.mjs` 19 步全 ✓：新手指引、设置字号切换并还原、图鉴 9/52、凡人 → 炼气（无需天劫）、结丹 → 元婴（3 道天雷渡尽破境）、一世终了传承点 +11、领悟「前世余财」后新一世灵石 110、三卷存档与删除；AI mock 调用 10 次。
+- 截图人工验收：`28_guide.png`、`28_codex.png`、`28_breakthrough.png`、`28_breakthrough_tribulation.png`、`28_tribulation_result.png`、`28_death.png`、`28_reincarnation.png`。
+
+### 下一步
+- 阶段 8 · 测试/模拟/E2E 全面改造与平衡验证（模拟器脱离 RNG 耦合、AI mock 回放、多玩法测试）；阶段 6c 待配置真实图像 API 密钥。

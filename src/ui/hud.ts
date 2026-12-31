@@ -1,5 +1,6 @@
 // 万劫问仙 · 游戏内 HUD（气血/灵力/修为、技能栏、见闻录、小地图、提示）
 import { ELEMENTS, REALMS, lifespanFor, realmName } from '../core/constants';
+import { breakthroughStatus } from '../core/breakthrough';
 import type { GameState } from '../core/types';
 import type { CombatState, SkillDef, SkillId } from '../core/combat';
 import { BIOME_DEFS, POI_DEFS, biomeAt, biomeName, type World } from '../world/world';
@@ -11,6 +12,9 @@ export interface HudHandlers {
   onDodge(): void;
   onOpenMap(): void;
   onArts(): void;
+  onBreakthrough(): void;
+  onCodex(): void;
+  onReincarnation(): void;
   onSettings(): void;
   onLogs(): void;
   onAssets(): void;
@@ -130,8 +134,12 @@ export function createHud(opts: HudOptions): Hud {
   errorBanner.style.display = 'none';
 
   // ----- 右上：功能按钮 -----
+  const breakthroughBtn = button('破境', 'btn btn-small', () => handlers.onBreakthrough(), { id: 'btn-breakthrough' });
   const topRight = el('div', { className: 'hud-top-right' }, [
+    breakthroughBtn,
     button('百艺', 'btn btn-small', () => handlers.onArts(), { id: 'btn-arts' }),
+    button('图鉴', 'btn btn-small', () => handlers.onCodex(), { id: 'btn-codex' }),
+    button('轮回', 'btn btn-small', () => handlers.onReincarnation(), { id: 'btn-reincarnation' }),
     button('世界地图', 'btn btn-small', () => handlers.onOpenMap(), { id: 'btn-world-map' }),
     button('天机设置', 'btn btn-small', () => handlers.onSettings(), { id: 'btn-settings' }),
     button('AI 日志', 'btn btn-small', () => handlers.onLogs(), { id: 'btn-logs' }),
@@ -222,7 +230,11 @@ export function createHud(opts: HudOptions): Hud {
   function update(state: GameState, info: HudInfo): void {
     const c = state.character;
     nameEl.textContent = c.name;
-    realmEl.textContent = `${realmName(c.realmIndex)} · ${c.age} 岁 · 寿元 ${lifespanFor(c.realmIndex)} · ${ELEMENTS[c.element].name}行 · ${c.spiritRoot}`;
+    const bt = breakthroughStatus(state);
+    realmEl.textContent = `${realmName(c.realmIndex)} · ${c.age} 岁 · 寿元 ${lifespanFor(c.realmIndex)} · ${ELEMENTS[c.element].name}行 · ${c.spiritRoot}${bt.ready ? ' · 修为圆满' : ''}`;
+    breakthroughBtn.classList.toggle('btn-primary', bt.ready);
+    breakthroughBtn.classList.toggle('breakthrough-ready', bt.ready);
+    breakthroughBtn.textContent = bt.ready ? (bt.needsTribulation ? '渡劫' : '破境') : '破境';
     setBar(hp.fill, c.hp, c.maxHp);
     hpValue.textContent = `${c.hp}/${c.maxHp}`;
     setBar(mp.fill, c.mp, c.maxMp);

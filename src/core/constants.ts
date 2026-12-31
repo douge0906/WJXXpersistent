@@ -83,10 +83,18 @@ export const SURNAMES = ['林', '苏', '顾', '沈', '陆', '叶', '江', '楚',
 export const GIVEN_NAMES = ['青玄', '长夜', '听雪', '归尘', '无咎', '云舟', '知微', '景行', '若水', '怀瑾', '一朝', '拾月', '苍梧', '明远', '鹤鸣', '惊蛰'];
 
 export const SAVE_KEY = 'wjxx.save.v3';
+export const SAVE_SLOT_PREFIX = 'wjxx.save.v3.slot';
+export const SAVE_SLOT_COUNT = 3;
+export const ACTIVE_SLOT_KEY = 'wjxx.save.active';
 export const META_KEY = 'wjxx.meta.v3';
 export const SAVE_VERSION = 1;
 export const SETTINGS_KEY = 'wjxx.settings.v2';
 export const AI_CONFIG_KEY = 'wjxx.ai.config.v3';
+export const GUIDE_SEEN_KEY = 'wjxx.guide.seen';
+/** 从该境界起，突破到下一境界须渡天劫（即踏入元婴及以上） */
+export const TRIBULATION_FROM_REALM = 3;
+/** 每多少毫秒现实游玩时间增长一岁 */
+export const AGE_MS_PER_YEAR = 120000;
 
 /** 境界对应的寿元上限 */
 export function lifespanFor(realmIndex: number): number {

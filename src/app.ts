@@ -31,17 +31,34 @@ import {
 import {
   addJournal,
   addMemory,
+  advanceAge,
   applyEffects,
   createNewGame,
   hourOfDay,
   timeOfDayLabel,
   tryBreakthrough,
 } from './core/game';
-import { generateWorld } from './world/world';
+import { generateWorld, encodeExplored, decodeExplored } from './world/world';
+import { deriveMaxHp, deriveMaxMp } from './core/character';
 import { createRng } from './core/rng';
-import { loadGame, saveGame } from './core/save';
+import {
+  deleteSaveSlot,
+  findFreeSlot,
+  getActiveSlot,
+  latestSlot,
+  listSaveSlots,
+  loadGameFromSlot,
+  loadMeta,
+  saveGame,
+  saveMeta,
+  setActiveSlot,
+  type SaveSlotSummary,
+} from './core/save';
+import { breakthroughStatus } from './core/breakthrough';
+import { codexIdForInventoryKey, recordCodexEntry, syncCodexFromState } from './core/codex';
+import { applyLegacyToState, hasTalent, isLifeEnded, recordPastLife } from './core/reincarnation';
 import { loadSettings } from './core/settings';
-import type { GameState } from './core/types';
+import type { GameState, MetaState } from './core/types';
 import {
   TALI_FIRE_BONUS,
   beastAttackBonus,
@@ -72,10 +89,15 @@ import {
   type DialogueModalHandle,
 } from './ui/encounter';
 import { createArtsModal } from './ui/arts';
+import { createBreakthroughModal } from './ui/breakthrough';
+import { createCodexModal } from './ui/codex';
+import { createGuideModal, guideSeen } from './ui/guide';
 import { createHud, type Hud } from './ui/hud';
 import { createMapModal } from './ui/map';
+import { createDeathModal, createReincarnationModal } from './ui/reincarnation';
 import { createLogModal, createSettingsModal } from './ui/settings';
 import { createAssetsModal } from './ui/assets';
+import { playSfx, unlockAudio } from './ui/sfx';
 import { ToastLayer } from './ui/toast';
 import { createTitleScreen } from './ui/title';
 import { POI_DEFS, biomeAt, biomeName, isWalkable, type Poi, type World } from './world/world';
@@ -95,12 +117,21 @@ declare global {
       forceCombat(kinds?: EnemyKind[]): void;
       teleportToPoi(id: string): boolean;
       openArts(): boolean;
+      openBreakthrough(): boolean;
+      openCodex(): boolean;
+      openReincarnation(): boolean;
       gatherNearby(): boolean;
       grantItem(id: string, count?: number): boolean;
       getFxCount(): number;
       spawnFx(kind: string, x: number, y: number, target?: { x: number; y: number }): boolean;
       setWeather(kind: string): boolean;
       punchCamera(power?: number): boolean;
+      getMeta(): MetaState;
+      getSlots(): SaveSlotSummary[];
+      setCultivation(value: number): boolean;
+      setRealm(realmIndex: number): boolean;
+      setAge(years: number): boolean;
+      forceDeath(cause?: string): boolean;
     };
   }
 }
@@ -145,6 +176,13 @@ export function createGameApp(root: HTMLElement): GameApp {
   let settingsWrap: HTMLDivElement | null = null;
   let logsWrap: HTMLDivElement | null = null;
   let assetsWrap: HTMLDivElement | null = null;
+  let codexWrap: HTMLDivElement | null = null;
+  let reincarnationWrap: HTMLDivElement | null = null;
+  let breakthroughWrap: HTMLDivElement | null = null;
+  let guideWrap: HTMLDivElement | null = null;
+  let pendingCreateSlot: number | null = null;
+  let pendingEncounterAfterGuide = false;
+  let deathPending = false;
   let combat: CombatState = createCombatState();
   let skills: SkillDef[] = [];
   let beastActor: ActorHandle | null = null;
@@ -202,6 +240,177 @@ export function createGameApp(root: HTMLElement): GameApp {
     worldRender?.setInputEnabled(true);
   };
 
+  /** 同步图鉴（跨轮回元数据），返回新收录条目 id */
+  const syncMeta = (st: GameState): string[] => {
+    const meta = loadMeta();
+    const newly = syncCodexFromState(meta, st);
+    saveMeta(meta);
+    return newly;
+  };
+
+  /** 存档前同步已探索掩码与图鉴 */
+  const saveCurrent = (st: GameState): boolean => {
+    if (world && world.seed === st.world.seed) st.exploredMask = encodeExplored(world);
+    const ok = saveGame(st);
+    syncMeta(st);
+    return ok;
+  };
+
+  /** 一世终了：结算前世、发放传承点、移除已结束的存档卷 */
+  const triggerDeath = (cause: string): void => {
+    if (!state || deathPending) return;
+    deathPending = true;
+    modalOpen = true;
+    worldRender?.setInputEnabled(false);
+    playSfx('death');
+    const st = state;
+    const meta = loadMeta();
+    syncCodexFromState(meta, st);
+    meta.bestRealm = Math.max(meta.bestRealm ?? 0, st.character.realmIndex);
+    const life = recordPastLife(st, meta, cause);
+    addJournal(
+      st,
+      '一世终了',
+      `「${st.character.name}」于 ${st.character.age} 岁坐化（${cause}），结算传承点 +${life.legacy}。`,
+      'system',
+    );
+    st.flags.lifeEnded = true;
+    const slot = getActiveSlot();
+    deleteSaveSlot(slot);
+
+    let handle: { root: HTMLDivElement; destroy(): void } | null = null;
+    handle = createDeathModal({
+      life,
+      meta,
+      onReincarnate: () => {
+        handle?.destroy();
+        deathPending = false;
+        clearScreens();
+        pendingCreateSlot = slot;
+        showCreate();
+      },
+      onTitle: () => {
+        handle?.destroy();
+        deathPending = false;
+        showTitle();
+      },
+    });
+    clear(modalLayer);
+    modalLayer.appendChild(handle.root);
+  };
+
+  /** 破境 / 天劫弹窗（仅游戏内） */
+  const openBreakthrough = (): void => {
+    if (!state || modalOpen || combat.active || breakthroughWrap) return;
+    modalOpen = true;
+    worldRender?.setInputEnabled(false);
+    clear(modalLayer);
+    const meta = loadMeta();
+    let handle: { root: HTMLDivElement; destroy(): void } | null = null;
+    handle = createBreakthroughModal({
+      state,
+      talentReduce: hasTalent(meta, 'talent_tribulation') ? 0.2 : 0,
+      onChanged: (message, kind) => {
+        if (!state) return;
+        saveCurrent(state);
+        if (kind === 'breakthrough') playSfx('breakthrough');
+        else if (kind === 'fail') playSfx('fail');
+        if (message) toast.show(message);
+      },
+      onClose: () => {
+        handle?.destroy();
+        breakthroughWrap = null;
+        closeModal();
+      },
+    });
+    breakthroughWrap = handle.root;
+    modalLayer.appendChild(handle.root);
+  };
+
+  /** 仙途图鉴弹窗（标题与游戏内均可开） */
+  const openCodex = (): void => {
+    if (codexWrap) return;
+    if (state && (modalOpen || combat.active)) return;
+    const inGame = !!state;
+    if (inGame) {
+      modalOpen = true;
+      worldRender?.setInputEnabled(false);
+    }
+    const meta = loadMeta();
+    let handle: { root: HTMLDivElement; destroy(): void } | null = null;
+    handle = createCodexModal({
+      meta,
+      onClose: () => {
+        handle?.destroy();
+        codexWrap?.remove();
+        codexWrap = null;
+        if (inGame) {
+          modalOpen = false;
+          worldRender?.setInputEnabled(true);
+        }
+      },
+    });
+    codexWrap = el('div', { className: 'overlay-top' }, [handle.root]);
+    appRoot.appendChild(codexWrap);
+  };
+
+  /** 轮回传承弹窗（标题与游戏内均可开） */
+  const openReincarnation = (): void => {
+    if (reincarnationWrap) return;
+    if (state && (modalOpen || combat.active)) return;
+    const inGame = !!state;
+    if (inGame) {
+      modalOpen = true;
+      worldRender?.setInputEnabled(false);
+    }
+    const meta = loadMeta();
+    let handle: { root: HTMLDivElement; destroy(): void } | null = null;
+    handle = createReincarnationModal({
+      meta,
+      onChanged: (message) => {
+        if (message) toast.show(message);
+        playSfx('success');
+      },
+      onClose: () => {
+        handle?.destroy();
+        reincarnationWrap?.remove();
+        reincarnationWrap = null;
+        if (inGame) {
+          modalOpen = false;
+          worldRender?.setInputEnabled(true);
+        }
+      },
+    });
+    reincarnationWrap = el('div', { className: 'overlay-top' }, [handle.root]);
+    appRoot.appendChild(reincarnationWrap);
+  };
+
+  /** 新手指引（首次踏入此界时展示一次，关闭后触发开局遭遇） */
+  const openGuide = (): void => {
+    if (guideWrap) return;
+    modalOpen = true;
+    worldRender?.setInputEnabled(false);
+    clear(modalLayer);
+    let handle: { root: HTMLDivElement; destroy(): void } | null = null;
+    handle = createGuideModal({
+      onClose: () => {
+        handle?.destroy();
+        guideWrap = null;
+        closeModal();
+        if (pendingEncounterAfterGuide) {
+          pendingEncounterAfterGuide = false;
+          window.setTimeout(() => {
+            if (state && !destroyed) {
+              void triggerEncounter('你刚踏入此界，四周灵气浮动，前方似有异象。');
+            }
+          }, 300);
+        }
+      },
+    });
+    guideWrap = handle.root;
+    modalLayer.appendChild(handle.root);
+  };
+
   const showAiError = (err: unknown, retry: () => void): void => {
     const e =
       err instanceof AiError
@@ -225,6 +434,7 @@ export function createGameApp(root: HTMLElement): GameApp {
   const showOutcome = (outcome: EncounterOutcome, title: string, lines: string[]): void => {
     modalOpen = true;
     worldRender?.setInputEnabled(false);
+    playSfx(title.includes('胜') ? 'success' : 'fail');
     clear(modalLayer);
     modalLayer.appendChild(
       buildOutcomeModal({
@@ -239,14 +449,27 @@ export function createGameApp(root: HTMLElement): GameApp {
   const applyOutcomeEffects = (outcome: EncounterOutcome, title: string): string[] => {
     const st = state!;
     const lines = applyEffects(st, outcome.effects);
-    const realm = tryBreakthrough(st);
-    if (realm) {
-      lines.push(`境界突破 → ${realm}`);
-      addJournal(st, '境界突破', `你破开瓶颈，踏入「${realm}」境。`, 'story');
+    const bt = breakthroughStatus(st);
+    if (bt.ready && bt.needsTribulation) {
+      // 踏入元婴及以上须渡天劫：不自动突破，提示玩家自行引雷
+      lines.push(`修为已足，须渡天劫方可破境 → ${bt.nextRealm}`);
+      addJournal(
+        st,
+        '修为圆满',
+        `修为已足，欲入「${bt.nextRealm}」须渡天劫（按 T 或点击「渡劫」）。`,
+        'system',
+      );
+    } else {
+      const realm = tryBreakthrough(st);
+      if (realm) {
+        lines.push(`境界突破 → ${realm}`);
+        addJournal(st, '境界突破', `你破开瓶颈，踏入「${realm}」境。`, 'story');
+        playSfx('breakthrough');
+      }
     }
     if (outcome.memory) addMemory(st, outcome.memory);
     addJournal(st, title, outcome.outcome, 'event');
-    saveGame(st);
+    saveCurrent(st);
     return lines;
   };
 
@@ -314,7 +537,8 @@ export function createGameApp(root: HTMLElement): GameApp {
       state,
       onChange: (message) => {
         if (!state) return;
-        saveGame(state);
+        saveCurrent(state);
+        playSfx('success');
         if (message) toast.show(message);
       },
       onClose: () => {
@@ -351,9 +575,15 @@ export function createGameApp(root: HTMLElement): GameApp {
       return;
     }
     toast.show(res.msg);
+    playSfx('coin');
+    for (const it of res.items) {
+      const meta = loadMeta();
+      const cid = codexIdForInventoryKey(it.id);
+      if (cid && recordCodexEntry(meta, cid)) saveMeta(meta);
+    }
     addJournal(state, `采集 ${poi.name}`, res.msg, 'explore');
     addMemory(state, `曾在${poi.name}采得 ${res.msg}`);
-    saveGame(state);
+    saveCurrent(state);
   };
 
   // ---------- 灵兽随行 ----------
@@ -506,7 +736,8 @@ export function createGameApp(root: HTMLElement): GameApp {
       addEnemyBar(e);
     }
     addJournal(state, '遭遇强敌', introText, 'combat');
-    saveGame(state);
+    playSfx('combat');
+    saveCurrent(state);
     refreshAiBanner();
   };
 
@@ -650,9 +881,26 @@ export function createGameApp(root: HTMLElement): GameApp {
       // 击杀妖兽：记录可驯候选，并掉落兽骨 / 妖丹
       const kinds = combat.enemies.map((e) => e.kind);
       for (const k of kinds) recordBeastCandidate(state, k);
+      // 图鉴：收录击败的敌人 / 灵兽
+      const meta = loadMeta();
+      let codexChanged = false;
+      for (const k of kinds) {
+        if (recordCodexEntry(meta, `enemy:${k}`)) codexChanged = true;
+        if (k === 'wolf' || k === 'tiger' || k === 'serpent') {
+          if (recordCodexEntry(meta, `beast:${k}`)) codexChanged = true;
+        }
+      }
+      if (codexChanged) saveMeta(meta);
       const drops = beastDrops(kinds, rng);
       if (drops.length > 0) {
         for (const d of drops) addItem(state, d.id, d.count);
+        const metaDrop = loadMeta();
+        let dropCodex = false;
+        for (const d of drops) {
+          const cid = codexIdForInventoryKey(d.id);
+          if (cid && recordCodexEntry(metaDrop, cid)) dropCodex = true;
+        }
+        if (dropCodex) saveMeta(metaDrop);
         dropText = `　掉落：${drops.map((d) => `${inventoryLabel(d.id)}×${d.count}`).join('、')}。`;
       }
     }
@@ -741,7 +989,7 @@ export function createGameApp(root: HTMLElement): GameApp {
       if (!state.discoveredPoiIds.includes(poi.id)) state.discoveredPoiIds.push(poi.id);
       if (!state.visitedPoiIds.includes(poi.id)) state.visitedPoiIds.push(poi.id);
       addJournal(state, `到访 ${poi.name}`, intro.description, 'explore');
-      saveGame(state);
+      saveCurrent(state);
       showPoiStory(poi, intro);
     } catch (err) {
       actionLock = false;
@@ -805,7 +1053,7 @@ export function createGameApp(root: HTMLElement): GameApp {
         history.push({ speaker: 'player', text }, { speaker: 'npc', text: reply.reply });
         if (reply.memory) addMemory(state, reply.memory);
         addJournal(state, `与${npc.name}交谈`, reply.reply, 'story');
-        saveGame(state);
+        saveCurrent(state);
         return { reply: reply.reply, memory: reply.memory };
       },
       onClose: () => closeModal(),
@@ -917,6 +1165,12 @@ export function createGameApp(root: HTMLElement): GameApp {
     st.playTimeMs += dt * 1000;
     st.position.x = px;
     st.position.y = py;
+    // 寿元随游玩时间流逝；寿元耗尽则坐化转世
+    const lifeEnded = advanceAge(st, dt * 1000);
+    if ((lifeEnded || isLifeEnded(st)) && !modalOpen && !combat.active && !deathPending) {
+      triggerDeath('寿元耗尽，坐化归道');
+      return;
+    }
 
     // 时辰与天气（每 2 秒更新一次）
     if (now - lastWeatherAt > 2000) {
@@ -933,6 +1187,10 @@ export function createGameApp(root: HTMLElement): GameApp {
         if (Math.hypot(poi.x + 0.5 - px, poi.y + 0.5 - py) <= DISCOVER_RADIUS) {
           st.discoveredPoiIds.push(poi.id);
           toast.show(`发现地标：${poi.name}（${POI_DEFS[poi.kind].label}）`);
+          playSfx('success');
+          // 地标分类录入图鉴
+          const meta = loadMeta();
+          if (recordCodexEntry(meta, `poi:${poi.kind}`)) saveMeta(meta);
         }
       }
     }
@@ -1053,7 +1311,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     // 自动存档
     if (now - lastSaveAt > SAVE_INTERVAL_MS) {
       lastSaveAt = now;
-      saveGame(st);
+      saveCurrent(st);
     }
   };
 
@@ -1071,6 +1329,7 @@ export function createGameApp(root: HTMLElement): GameApp {
   // ---------- 输入 ----------
   const onCanvasMouseDown = (ev: MouseEvent): void => {
     if (!state || !worldRender || modalOpen) return;
+    unlockAudio();
     if (ev.button !== 0) return;
     const aim = worldRender.screenToGround(ev.clientX, ev.clientY);
     if (aim) castBasicAt(aim);
@@ -1082,6 +1341,7 @@ export function createGameApp(root: HTMLElement): GameApp {
 
   const onGameKeyDown = (ev: KeyboardEvent): void => {
     if (!state || !worldRender) return;
+    unlockAudio();
     const tag = (document.activeElement?.tagName ?? '').toUpperCase();
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (ev.code === 'KeyE' || ev.code === 'KeyF') {
@@ -1103,6 +1363,18 @@ export function createGameApp(root: HTMLElement): GameApp {
       if (modalOpen || actionLock || combat.active) return;
       ev.preventDefault();
       openArts();
+      return;
+    }
+    if (ev.code === 'KeyT') {
+      if (modalOpen || actionLock) return;
+      ev.preventDefault();
+      openBreakthrough();
+      return;
+    }
+    if (ev.code === 'KeyC') {
+      if (modalOpen || actionLock) return;
+      ev.preventDefault();
+      openCodex();
       return;
     }
     if (modalOpen || actionLock) return;
@@ -1179,16 +1451,33 @@ export function createGameApp(root: HTMLElement): GameApp {
   const showTitle = (): void => {
     clearScreens();
     titleEl = createTitleScreen({
-      save: loadGame(),
-      onNew: () => showCreate(),
-      onContinue: () => {
-        const saved = loadGame();
-        if (saved) startWorld(saved, false);
-        else toast.show('尚无前尘可续');
+      slots: listSaveSlots(),
+      activeSlot: getActiveSlot(),
+      meta: loadMeta(),
+      onNew: (slot) => {
+        pendingCreateSlot = slot ?? findFreeSlot();
+        showCreate();
+      },
+      onContinue: (slot) => {
+        const target = slot ?? latestSlot() ?? getActiveSlot();
+        const saved = loadGameFromSlot(target);
+        if (saved) {
+          setActiveSlot(target);
+          startWorld(saved, false);
+        } else {
+          toast.show('尚无前尘可续');
+        }
+      },
+      onDelete: (slot) => {
+        deleteSaveSlot(slot);
+        toast.show(`已抹去存档 ${slot}`);
+        showTitle();
       },
       onSettings: () => openSettings(),
       onLogs: () => openLogs(),
       onAssets: () => openAssets(),
+      onReincarnation: () => openReincarnation(),
+      onCodex: () => openCodex(),
     });
     appRoot.appendChild(titleEl);
   };
@@ -1198,8 +1487,17 @@ export function createGameApp(root: HTMLElement): GameApp {
     createHandle = createCreateScreen({
       onBack: () => showTitle(),
       onConfirm: (draft) => {
+        const slot = pendingCreateSlot ?? findFreeSlot();
+        pendingCreateSlot = null;
+        setActiveSlot(slot);
         const created = createNewGame(draft);
+        // 继承前世已领悟的传承天赋
+        const notes = applyLegacyToState(created.state, loadMeta());
         startWorld(created.state, true);
+        if (notes.length > 0) {
+          toast.show(`轮回传承：${notes.join('；')}`, 4600);
+          playSfx('levelup');
+        }
       },
       onSettings: () => openSettings(),
     });
@@ -1207,7 +1505,7 @@ export function createGameApp(root: HTMLElement): GameApp {
   };
 
   const persistNow = (): void => {
-    if (state) saveGame(state);
+    if (state) saveCurrent(state);
   };
 
   const onBeforeUnload = (): void => {
@@ -1218,7 +1516,11 @@ export function createGameApp(root: HTMLElement): GameApp {
     clearScreens();
     state = st;
     const w: World = generateWorld(st.world.seed, st.world.width, st.world.height);
+    // 恢复已探索区域（世界探索状态持久化）
+    if (st.exploredMask) decodeExplored(w, st.exploredMask);
     world = w;
+    // 进入世界先把当前状态（境界 / 背包 / 法宝）同步进图鉴
+    syncMeta(st);
     skills = playerSkills(st.character);
     combat = createCombatState();
     rng = createRng((((st.seed ^ (Date.now() & 0x7fffffff)) >>> 0) || 1));
@@ -1273,11 +1575,17 @@ export function createGameApp(root: HTMLElement): GameApp {
         },
         onOpenMap: () => openMap(),
         onArts: () => openArts(),
+        onBreakthrough: () => openBreakthrough(),
+        onCodex: () => openCodex(),
+        onReincarnation: () => openReincarnation(),
         onSettings: () => openSettings(),
         onLogs: () => openLogs(),
         onAssets: () => openAssets(),
         onSave: () => {
-          if (state && saveGame(state)) toast.show('已存档');
+          if (state && saveCurrent(state)) {
+            playSfx('click');
+            toast.show('已存档');
+          }
         },
       },
     });
@@ -1311,13 +1619,19 @@ export function createGameApp(root: HTMLElement): GameApp {
         `「${st.character.name}」踏入这片未经定稿的修真大陆，前路皆由己择。`,
         'story',
       );
-      saveGame(st);
-      toast.show('WASD 移动 · Q/R 旋转视角 · E 互动 · G 采集 · B 百艺 · 左键/J 普攻 · 1–4 技能', 5200);
-      window.setTimeout(() => {
-        if (state === st && !destroyed) {
-          void triggerEncounter('你刚踏入此界，四周灵气浮动，前方似有异象。');
-        }
-      }, 600);
+      saveCurrent(st);
+      toast.show('WASD 移动 · Q/R 旋转视角 · E 互动 · G 采集 · B 百艺 · T 破境 · 左键/J 普攻 · 1–4 技能', 5200);
+      if (!guideSeen()) {
+        // 首次踏入此界：先展示新手指引，关闭后再触发开局遭遇
+        pendingEncounterAfterGuide = true;
+        openGuide();
+      } else {
+        window.setTimeout(() => {
+          if (state === st && !destroyed) {
+            void triggerEncounter('你刚踏入此界，四周灵气浮动，前方似有异象。');
+          }
+        }, 600);
+      }
     } else {
       addJournal(st, '重返此界', `你继续「${st.character.name}」的修行旅程。`, 'system');
       toast.show('已继续前尘 · 按 E 与附近地标互动');
@@ -1363,6 +1677,50 @@ export function createGameApp(root: HTMLElement): GameApp {
       openArts();
       return true;
     },
+    openBreakthrough: (): boolean => {
+      if (!state || modalOpen) return false;
+      openBreakthrough();
+      return true;
+    },
+    openCodex: (): boolean => {
+      if (modalOpen) return false;
+      openCodex();
+      return true;
+    },
+    openReincarnation: (): boolean => {
+      if (modalOpen) return false;
+      openReincarnation();
+      return true;
+    },
+    getMeta: (): MetaState => loadMeta(),
+    getSlots: (): SaveSlotSummary[] => listSaveSlots(),
+    setCultivation: (value: number): boolean => {
+      if (!state) return false;
+      state.character.cultivation = Math.max(0, value);
+      syncMeta(state);
+      return true;
+    },
+    setRealm: (realmIndex: number): boolean => {
+      if (!state) return false;
+      const idx = Math.max(0, Math.min(9, Math.floor(realmIndex)));
+      state.character.realmIndex = idx;
+      state.character.maxHp = deriveMaxHp(state.character.attributes, idx);
+      state.character.maxMp = deriveMaxMp(state.character.attributes, idx);
+      state.character.hp = state.character.maxHp;
+      state.character.mp = state.character.maxMp;
+      syncMeta(state);
+      return true;
+    },
+    setAge: (years: number): boolean => {
+      if (!state) return false;
+      state.character.age = Math.max(0, Math.floor(years));
+      return true;
+    },
+    forceDeath: (cause?: string): boolean => {
+      if (!state || deathPending) return false;
+      triggerDeath(cause ?? '寿元耗尽，坐化归道');
+      return true;
+    },
     gatherNearby: (): boolean => {
       if (!state || modalOpen || combat.active) return false;
       gatherNearby();
@@ -1371,7 +1729,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     grantItem: (id: string, count = 1): boolean => {
       if (!state) return false;
       addItem(state, id as ItemId, count);
-      saveGame(state);
+      saveCurrent(state);
       return true;
     },
     getFxCount: (): number => (worldRender ? worldRender.getFxCount() : 0),
@@ -1395,6 +1753,12 @@ export function createGameApp(root: HTMLElement): GameApp {
 
   // ---------- 启动 ----------
   applyFontScale(loadSettings().fontScale);
+  // 首次点击解锁音频并播放 UI 点击音（音效开关在设置中控制）
+  const onRootClick = (): void => {
+    unlockAudio();
+    playSfx('click');
+  };
+  appRoot.addEventListener('click', onRootClick);
   showTitle();
 
   return {
@@ -1403,6 +1767,7 @@ export function createGameApp(root: HTMLElement): GameApp {
       stopLoop();
       window.removeEventListener('keydown', onGameKeyDown);
       window.removeEventListener('beforeunload', onBeforeUnload);
+      appRoot.removeEventListener('click', onRootClick);
       clearScreens();
       toast.destroy();
       if (window.__wjxxDebug === debugApi) delete window.__wjxxDebug;

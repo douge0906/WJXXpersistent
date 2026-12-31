@@ -1,5 +1,12 @@
 // 万劫问仙 · 游戏状态与规则层（新局、日志、记忆、效果结算、突破）
-import { REALMS, SAVE_VERSION, realmName } from './constants';
+import {
+  AGE_MS_PER_YEAR,
+  REALMS,
+  SAVE_VERSION,
+  TRIBULATION_FROM_REALM,
+  lifespanFor,
+  realmName,
+} from './constants';
 import { createCharacter, deriveMaxHp, deriveMaxMp } from './character';
 import { generateWorld, findSpawn, type World } from '../world/world';
 import type { CharacterDraft, GameState, JournalEntry } from './types';
@@ -117,19 +124,47 @@ export function applyEffects(state: GameState, effects: GameEffect[]): string[] 
   return lines;
 }
 
-/** 检查是否可突破境界；突破成功返回新境界名 */
-export function tryBreakthrough(state: GameState): string | null {
+/** 直接踏入下一境界（不校验修为，天劫通过后由 breakthrough.completeTribulation 调用） */
+export function forceBreakthrough(state: GameState): string | null {
   const c = state.character;
   if (c.realmIndex >= REALMS.length - 1) return null;
-  const need = REALMS[c.realmIndex].cultivationNeeded;
-  if (c.cultivation < need) return null;
-  c.cultivation -= need;
   c.realmIndex += 1;
   c.maxHp = deriveMaxHp(c.attributes, c.realmIndex);
   c.maxMp = deriveMaxMp(c.attributes, c.realmIndex);
   c.hp = c.maxHp;
   c.mp = c.maxMp;
   return realmName(c.realmIndex);
+}
+
+/**
+ * 检查是否可自动突破境界；突破成功返回新境界名。
+ * 踏入元婴（TRIBULATION_FROM_REALM）及以上须渡天劫，这里不自动突破，由 core/breakthrough 的渡劫流程处理。
+ */
+export function tryBreakthrough(state: GameState): string | null {
+  const c = state.character;
+  if (c.realmIndex >= REALMS.length - 1) return null;
+  if (c.realmIndex >= TRIBULATION_FROM_REALM) return null;
+  const need = REALMS[c.realmIndex].cultivationNeeded;
+  if (c.cultivation < need) return null;
+  c.cultivation -= need;
+  return forceBreakthrough(state);
+}
+
+/**
+ * 按游玩时间推进寿元（1 岁 = AGE_MS_PER_YEAR 毫秒），返回是否寿元已尽。
+ * 累计毫秒保存在 state.flags.ageMs，跨存档可恢复。
+ */
+export function advanceAge(state: GameState, dtMs: number): boolean {
+  const c = state.character;
+  if (dtMs <= 0) return c.age >= lifespanFor(c.realmIndex);
+  const acc = (typeof state.flags.ageMs === 'number' ? state.flags.ageMs : 0) + dtMs;
+  const years = Math.floor(acc / AGE_MS_PER_YEAR);
+  state.flags.ageMs = acc - years * AGE_MS_PER_YEAR;
+  if (years > 0) {
+    c.age += years;
+    c.ageMonths = (c.ageMonths + 0) % 12;
+  }
+  return c.age >= lifespanFor(c.realmIndex);
 }
 
 /** 游戏内时辰（0–23），每 10 分钟现实游玩时间循环一日 */

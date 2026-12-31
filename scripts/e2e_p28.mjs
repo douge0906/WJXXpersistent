@@ -1599,6 +1599,63 @@ try {
   }
   console.log('✓ 自创术法：百艺自创分页悟创「E2E裂空诀」（木行裂空，耗灵石 100 + 凝露草×2），技能槽 7 显示并施放命中');
 
+  // 23. 魔君讨伐：debug.spawnBoss 降临、Boss 血条显示、讨伐结算（含破境丹）
+  await page.evaluate(() => {
+    const dbg = window.__wjxxDebug;
+    const st = dbg.getState();
+    st.character.attributes = { physique: 99, comprehension: 99, luck: 99, mind: 99 };
+    dbg.setRealm(8);
+    st.character.hp = 99999;
+    st.character.maxHp = 99999;
+    st.character.mp = 99999;
+    st.character.maxMp = 99999;
+    st.inventory = { ...(st.inventory ?? {}), pill_heal: 3 };
+  });
+  const pillBreakBefore = await page.evaluate(() => window.__wjxxDebug.getState().inventory?.pill_break ?? 0);
+  await page.evaluate(() => window.__wjxxDebug.spawnBoss());
+  await page.waitForFunction(() => window.__wjxxDebug?.getCombat()?.active === true, null, { timeout: 8000 });
+  try {
+    await page.waitForFunction(() => {
+      const bar = document.querySelector('#boss-bar');
+      const name = document.querySelector('#boss-bar-name');
+      return !!bar && getComputedStyle(bar).display !== 'none' && !!name && name.textContent.includes('魔君');
+    }, null, { timeout: 15000 });
+  } catch {
+    const diag = await page.evaluate(() => {
+      const c = window.__wjxxDebug.getCombat();
+      const bar = document.querySelector('#boss-bar');
+      return {
+        active: c?.active ?? null,
+        enemies: (c?.enemies ?? []).map((e) => ({ name: e.name, boss: e.boss ?? null, alive: e.alive, hp: e.hp })),
+        barDisplay: bar ? getComputedStyle(bar).display : null,
+        barInline: bar ? bar.style.display : null,
+        barName: document.querySelector('#boss-bar-name')?.textContent ?? null,
+        hudRealm: document.querySelector('#hud-realm')?.textContent ?? null,
+      };
+    });
+    throw new Error('Boss 血条未显示，诊断：' + JSON.stringify(diag));
+  }
+  const bossNameText = await page.textContent('#boss-bar-name');
+  assert(bossNameText.includes('罗睺'), `Boss 血条应显示「魔君·罗睺」（实际 ${bossNameText}）`);
+  await page.screenshot({ path: resolve(outDir, '29_boss.png') });
+  let outcomeShown = false;
+  for (let i = 0; i < 800; i++) {
+    if (await page.locator('#outcome-modal').isVisible().catch(() => false)) { outcomeShown = true; break; }
+    await page.keyboard.press(i % 3 === 2 ? 'Digit7' : 'KeyJ');
+    if (i % 25 === 24) await page.keyboard.press('Digit4');
+    await page.waitForTimeout(120);
+  }
+  assert(outcomeShown, '魔君讨伐应在限定步数内分出胜负');
+  await waitFor(page, '#outcome-modal', 30000, '魔君讨伐结果弹窗');
+  const bossEffects = await page.locator('#outcome-effects').innerText();
+  assert(bossEffects.includes('魔君讨伐：灵石'), `讨伐结算应含灵石行（实际：${bossEffects}）`);
+  assert(bossEffects.includes('破境丹'), `讨伐结算应含破境丹（实际：${bossEffects}）`);
+  const pillBreakAfter = await page.evaluate(() => window.__wjxxDebug.getState().inventory?.pill_break ?? 0);
+  assert(pillBreakAfter === pillBreakBefore + 1, `讨伐成功应得破境丹×1（${pillBreakBefore} → ${pillBreakAfter}）`);
+  await page.screenshot({ path: resolve(outDir, '29_boss_result.png') });
+  await page.click('#btn-outcome-close').catch(() => {});
+  console.log(`✓ 魔君讨伐：Boss 血条「${bossNameText}」降临，讨伐结算含灵石/修为/妖丹/破境丹`);
+
   if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));
   }

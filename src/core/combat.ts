@@ -11,6 +11,15 @@ import {
   type DifficultyId,
 } from './difficulty';
 import {
+  BOSS_AOE_COOLDOWN,
+  BOSS_AOE_DAMAGE_MULT,
+  BOSS_AOE_RADIUS,
+  BOSS_DAMAGE_MULT,
+  BOSS_HP_MULT,
+  BOSS_SUMMON_KINDS,
+  bossName,
+} from './boss';
+import {
   ELEMENT_SPELLS,
   ENEMY_ELEMENT,
   SWORD_INTENT_MAX,
@@ -239,6 +248,12 @@ export interface EnemyState {
   burnDps: number;
   /** 精英敌人：气血与伤害更高、名字带前缀、战利品更丰 */
   elite: boolean;
+  /** 魔君（Boss）：气血伤害大幅强化，带周期范围技与半血召唤 */
+  boss?: boolean;
+  /** 魔君范围技冷却计时 */
+  skillTimer?: number;
+  /** 魔君是否已在半血时召唤魔仆 */
+  summoned?: boolean;
   /** 五行反应残留光环：最近一次元素命中留下的元素，4 秒内有效 */
   aura?: AuraState;
 }
@@ -289,6 +304,8 @@ export interface EnemySpawnOptions {
   damageMult?: number;
   /** 强制精英（undefined 则由 spawnEnemies 按概率决定） */
   elite?: boolean;
+  /** 魔君（Boss） */
+  boss?: boolean;
 }
 
 export function createEnemy(
@@ -302,13 +319,14 @@ export function createEnemy(
 ): EnemyState {
   const base = ENEMY_BASE[kind];
   const elite = opts?.elite === true;
-  const hpMult = (opts?.hpMult ?? 1) * (elite ? ELITE_HP_MULT : 1);
-  const dmgMult = (opts?.damageMult ?? 1) * (elite ? ELITE_DAMAGE_MULT : 1);
+  const boss = opts?.boss === true;
+  const hpMult = (opts?.hpMult ?? 1) * (elite ? ELITE_HP_MULT : 1) * (boss ? BOSS_HP_MULT : 1);
+  const dmgMult = (opts?.damageMult ?? 1) * (elite ? ELITE_DAMAGE_MULT : 1) * (boss ? BOSS_DAMAGE_MULT : 1);
   const hp = Math.max(1, Math.round(base.hp * (1 + realmIndex * 0.35) * hpMult));
   return {
     id: id ?? `e_${++enemySeq}_${Math.floor(rng.next() * 1e6).toString(36)}`,
     kind,
-    name: elite ? `精英·${ENEMY_NAMES[kind]}` : ENEMY_NAMES[kind],
+    name: boss ? bossName(kind) : elite ? `精英·${ENEMY_NAMES[kind]}` : ENEMY_NAMES[kind],
     x,
     y,
     facing: 0,
@@ -330,6 +348,8 @@ export function createEnemy(
     freeze: 0,
     burnDps: 0,
     elite,
+    boss,
+    skillTimer: boss ? BOSS_AOE_COOLDOWN : undefined,
   };
 }
 
@@ -339,16 +359,18 @@ export function spawnEnemies(
   around: { x: number; y: number },
   realmIndex: number,
   rng: Rng,
-  opts?: { hpMult?: number; damageMult?: number; eliteChance?: number },
+  opts?: { hpMult?: number; damageMult?: number; eliteChance?: number; boss?: boolean },
 ): EnemyState[] {
   return kinds.map((kind, i) => {
     const ang = (i / Math.max(1, kinds.length)) * Math.PI * 2 + rng.range(0, Math.PI * 2);
     const radius = 2.8 + rng.range(0, 2.0);
     const elite = (opts?.eliteChance ?? 0) > 0 && rng.chance(opts!.eliteChance!);
+    const boss = i === 0 && opts?.boss === true;
     return createEnemy(kind, around.x + Math.sin(ang) * radius, around.y + Math.cos(ang) * radius, realmIndex, rng, undefined, {
       hpMult: opts?.hpMult,
       damageMult: opts?.damageMult,
-      elite,
+      elite: boss ? false : elite,
+      boss,
     });
   });
 }
@@ -377,6 +399,10 @@ export function combatReward(
 
 export interface CombatTickResult {
   damageToPlayer: number;
+  /** 魔君范围技爆发的中心点（供上层放特效） */
+  aoeBursts: Array<{ x: number; y: number }>;
+  /** 本帧新召唤的魔仆（已加入 enemies，上层需补模型与血条） */
+  summons: EnemyState[];
   hits: Array<{ enemyId: string; damage: number }>;
   /** 状态伤害（灼烧）与自然回复等视觉提示用 */
   statusDamage: Array<{ enemyId: string; damage: number }>;
@@ -390,7 +416,7 @@ export function tickCombat(
   dt: number,
   rng: Rng,
 ): CombatTickResult {
-  const result: CombatTickResult = { damageToPlayer: 0, hits: [], statusDamage: [] };
+  const result: CombatTickResult = { damageToPlayer: 0, hits: [], statusDamage: [], aoeBursts: [], summons: [] };
   if (!combat.active) return result;
 
   combat.elapsed += dt;
@@ -434,6 +460,31 @@ export function tickCombat(
     if (e.stun > 0) {
       e.facing = Math.atan2(dx, dy);
       continue;
+    }
+    // 魔君：半血召唤魔仆 + 周期范围技
+    if (e.boss) {
+      if (!e.summoned && e.hp <= e.maxHp / 2) {
+        e.summoned = true;
+        const minions = spawnEnemies(BOSS_SUMMON_KINDS, { x: e.x, y: e.y }, character.realmIndex, rng, {});
+        for (const m of minions) {
+          combat.enemies.push(m);
+          result.summons.push(m);
+        }
+      }
+      e.skillTimer = (e.skillTimer ?? BOSS_AOE_COOLDOWN) - dt;
+      if (e.skillTimer <= 0) {
+        e.skillTimer = BOSS_AOE_COOLDOWN;
+        result.aoeBursts.push({ x: e.x, y: e.y });
+        if (dist <= BOSS_AOE_RADIUS && combat.playerInvuln <= 0) {
+          const raw = e.damage * BOSS_AOE_DAMAGE_MULT * (0.85 + rng.next() * 0.3);
+          const mitigation = 1 - Math.min(0.5, character.attributes.physique * 0.004);
+          const aoeDmg = Math.max(1, Math.round(raw * mitigation));
+          combat.playerInvuln = 0.5;
+          combat.damageTaken += aoeDmg;
+          result.damageToPlayer += aoeDmg;
+          result.hits.push({ enemyId: e.id, damage: aoeDmg });
+        }
+      }
     }
     const slow = e.freeze > 0 ? 0.4 : 1;
     if (dist > e.attackRange) {

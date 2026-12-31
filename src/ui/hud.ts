@@ -160,6 +160,13 @@ export function createHud(opts: HudOptions): Hud {
   interactEl.style.display = 'none';
   const combatBanner = el('div', { className: 'combat-banner', attrs: { id: 'combat-banner' } });
   combatBanner.style.display = 'none';
+  const bossBarEl = el('div', { className: 'boss-bar', attrs: { id: 'boss-bar' } }, [
+    el('div', { className: 'boss-bar-name', attrs: { id: 'boss-bar-name' } }),
+    el('div', { className: 'boss-bar-track' }, [el('div', { className: 'boss-bar-fill', attrs: { id: 'boss-bar-fill' } })]),
+  ]);
+  bossBarEl.style.display = 'none';
+  const bossBarNameEl = bossBarEl.querySelector('#boss-bar-name') as HTMLElement;
+  const bossBarFillEl = bossBarEl.querySelector('#boss-bar-fill') as HTMLElement;
 
   // ----- 技能栏 -----
   const skillButtons = new Map<string, { btn: HTMLButtonElement; cd: HTMLDivElement }>();
@@ -229,6 +236,7 @@ export function createHud(opts: HudOptions): Hud {
     journal,
     minimapWrap,
   ]);
+  root.appendChild(bossBarEl);
   opts.root.appendChild(root);
 
   let lastMinimapAt = 0;
@@ -286,6 +294,15 @@ export function createHud(opts: HudOptions): Hud {
       let empty = !!def && c.mp < def.mpCost && cd <= 0.05;
       if (id === 'swordIntent' && combat.sword.intent < 100) empty = true;
       slot.btn.classList.toggle('empty', empty);
+    }
+    // 魔君血条
+    const bossEnemy = info.combat.enemies.find((e) => e.boss && e.alive);
+    if (bossEnemy) {
+      bossBarEl.style.display = '';
+      bossBarNameEl.textContent = bossEnemy.name;
+      bossBarFillEl.style.width = `${Math.max(0, Math.min(100, (bossEnemy.hp / Math.max(1, bossEnemy.maxHp)) * 100))}%`;
+    } else {
+      bossBarEl.style.display = 'none';
     }
     // 剑意条
     const intentPct = Math.max(0, Math.min(100, combat.sword.intent));

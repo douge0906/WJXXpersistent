@@ -115,6 +115,7 @@ import {
   recordSystemVisit,
 } from './core/golden';
 import { ensureCustomSpells } from './core/customSpells';
+import { bossName, bossReward, rollBoss } from './core/boss';
 import { demonBlocksBreakthrough, ensureCultivation, innerDemonOf, relieveDemon, seclude } from './core/cultivation';
 import { goldenFingerDef } from './core/constants';
 import { createDeathModal, createReincarnationModal } from './ui/reincarnation';
@@ -138,6 +139,7 @@ declare global {
       forceEncounter(trigger?: string): Promise<void>;
       forcePoi(id: string): Promise<void>;
       forceCombat(kinds?: EnemyKind[]): void;
+      spawnBoss(): void;
       teleportToPoi(id: string): boolean;
       openArts(): boolean;
       openMarket(): boolean;
@@ -952,7 +954,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     return { x: cx, y: cy };
   };
 
-  const startCombat = (kinds: EnemyKind[], introText: string): void => {
+  const startCombat = (kinds: EnemyKind[], introText: string, opts?: { boss?: boolean }): void => {
     if (!state || !worldRender || !world) return;
     combat = createCombatState();
     combat.active = true;
@@ -962,7 +964,7 @@ export function createGameApp(root: HTMLElement): GameApp {
       around,
       state.character.realmIndex,
       rng,
-      difficultySpawnOptions(state.difficulty),
+      { ...difficultySpawnOptions(state.difficulty), boss: opts?.boss === true },
     );
     for (const e of combat.enemies) {
       const pos = findWalkableNear(e.x, e.y);
@@ -1181,6 +1183,15 @@ export function createGameApp(root: HTMLElement): GameApp {
         // 战利品单独成行展示，避免只存在于给 AI 的叙述里
         lines.push(`战利品：灵石 +${reward.stones}`, `战利品：修为 +${reward.cultivation}`);
       }
+      if (victory && combat.enemies.some((e) => e.boss)) {
+        const br = bossReward(state);
+        state.character.spiritStones += br.stones;
+        state.character.cultivation += br.cultivation;
+        state.inventory = state.inventory ?? {};
+        state.inventory.core = (state.inventory.core ?? 0) + 2;
+        state.inventory.pill_break = (state.inventory.pill_break ?? 0) + 1;
+        lines.push(`魔君讨伐：灵石 +${br.stones}`, `魔君讨伐：修为 +${br.cultivation}`, '魔君讨伐：妖丹 ×2、破境丹 ×1');
+      }
       cleanupCombat();
       combatEnding = false;
       showOutcome(outcome, title, lines);
@@ -1367,8 +1378,10 @@ export function createGameApp(root: HTMLElement): GameApp {
   async function beginCombat(poi: Poi): Promise<void> {
     if (!state) return;
     actionLock = true;
-    const kinds = enemyKindsForPoi(poi.kind, rng, state.character.realmIndex);
-    const names = kinds.map((k) => ENEMY_NAMES[k]).join('、');
+    const kinds0 = enemyKindsForPoi(poi.kind, rng, state.character.realmIndex);
+    const bossRoll = rollBoss(state, poi.kind, rng);
+    const kinds = bossRoll.boss ? [bossRoll.kind] : kinds0;
+    const names = bossRoll.boss ? bossName(bossRoll.kind) : kinds.map((k) => ENEMY_NAMES[k]).join('、');
     showLoading('杀气逼近……');
     try {
       const intro = await generateCombatIntro(runtime, state, currentScene(), names);
@@ -1388,7 +1401,7 @@ export function createGameApp(root: HTMLElement): GameApp {
               className: 'btn btn-small btn-primary',
               onClick: () => {
                 closeModal();
-                startCombat(kinds, intro.text);
+                startCombat(kinds, intro.text, { boss: bossRoll.boss });
               },
             },
             {
@@ -1501,6 +1514,21 @@ export function createGameApp(root: HTMLElement): GameApp {
     // 战斗推进（弹窗打开时暂停）
     if (combat.active && !modalOpen) {
       const tick = tickCombat(combat, { x: px, y: py }, st.character, dt, rng);
+      for (const aoe of tick.aoeBursts) {
+        worldRender?.spawnFx('fire', aoe.x, aoe.y);
+        spawnFloatText('魔君范围技！', aoe.x, r.getGroundHeight(aoe.x, aoe.y) + 2.6, aoe.y, 'float-info');
+      }
+      for (const m of tick.summons) {
+        if (!worldRender) break;
+        const mpos = findWalkableNear(m.x, m.y);
+        m.x = mpos.x;
+        m.y = mpos.y;
+        const mrig = createEnemyModel(m.kind);
+        const mhandle = worldRender.addActor(mrig, m.x, m.y, 0);
+        actorMap.set(m.id, { handle: mhandle, lastX: m.x, lastY: m.y });
+        addEnemyBar(m);
+        spawnFloatText(`${m.name}现身助战！`, m.x, r.getGroundHeight(m.x, m.y) + 2.8, m.y, 'float-info');
+      }
       if (tick.damageToPlayer > 0) {
         // 护身符：持有即减免 15% 伤害，每受到一次伤害消耗一张
         let dmg = tick.damageToPlayer;
@@ -2036,6 +2064,9 @@ export function createGameApp(root: HTMLElement): GameApp {
     forceCombat: (kinds?: EnemyKind[]): void => {
       if (modalOpen || combat.active) return;
       startCombat(kinds && kinds.length > 0 ? kinds : ['bandit'], '一道杀气逼近，战斗一触即发。');
+    },
+    spawnBoss: (): void => {
+      startCombat(['demonLord'], '虚空裂隙大开，魔君罗睺降临此地！', { boss: true });
     },
     teleportToPoi: (id: string): boolean => {
       if (!world || !worldRender) return false;

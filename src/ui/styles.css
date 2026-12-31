@@ -2346,3 +2346,21 @@ html.font-large .poi-label {
   font-size: 12px;
   line-height: 1.6;
 }
+
+/* 阶段 16：金手指 */
+.golden-modal { max-height: 88vh; display: flex; flex-direction: column; }
+.golden-body { flex: 1; overflow-y: auto; padding-right: 4px; }
+.golden-head { display: flex; align-items: baseline; gap: 10px; margin: 6px 0 2px; }
+.golden-name { font-size: 20px; font-weight: 700; color: #8a5a12; letter-spacing: 2px; }
+.golden-desc { color: #5a4632; margin: 4px 0; }
+.golden-passive { margin: 2px 0 8px; }
+.golden-hint { color: #8a7a5f; font-size: 12px; margin: 4px 0 10px; }
+.golden-plot { border: 1px solid #d8c9a8; background: rgba(255,250,238,.6); border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
+.golden-plot-title { font-weight: 700; color: #6b4e1e; }
+.golden-plot-hint { color: #8a7a5f; font-size: 12px; margin: 2px 0 8px; }
+.golden-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.golden-message { min-height: 20px; color: #8a5a12; margin: 8px 0 0; }
+.golden-empty { color: #8a7a5f; padding: 12px 0; }
+.system-task-label { font-weight: 700; color: #6b4e1e; }
+.system-task-progress { color: #8a5a12; }
+.system-task-text { color: #8a7a5f; font-size: 12px; }

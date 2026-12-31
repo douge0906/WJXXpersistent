@@ -296,7 +296,7 @@ try {
   await page.waitForTimeout(1800);
   const render0 = await page.evaluate(() => window.__wjxxDebug?.getRender());
   assert(render0 && render0.renderer === 'three', '渲染器应为 Three.js');
-  assert(render0.world && render0.world.width === 80 && render0.world.height === 80, '世界尺寸应为 80x80');
+  assert(render0.world && render0.world.width === 160 && render0.world.height === 160, '世界尺寸应为 160x160');
   assert(render0.world.pois > 20, `地标数量应 > 20，实际 ${render0.world?.pois}`);
   assert(render0.triangles > 1000, `渲染三角形数应 > 1000，实际 ${render0.triangles}`);
   assert(render0.player && typeof render0.player.ground === 'number', '应返回玩家地面高度');
@@ -313,6 +313,7 @@ try {
   await page.screenshot({ path: resolve(outDir, '28_encounter.png') });
   const beforeCult = await page.evaluate(() => window.__wjxxDebug.getState().character.cultivation);
   const beforeStones = await page.evaluate(() => window.__wjxxDebug.getState().character.spiritStones);
+  await page.evaluate(() => window.__wjxxDebug.setGoldenFinger('pig'));
   await page.click('#choice-a');
   await waitFor(page, '#outcome-modal', 15000, '结果弹窗');
   const outcomeText = await page.locator('#outcome-text').innerText();
@@ -1401,6 +1402,52 @@ try {
   await page.click('#btn-arts-close');
   await page.waitForFunction(() => window.__wjxxDebug.getModal() === null, null, { timeout: 8000 });
   console.log('✓ 御兽系统：喂食亲密度 1→2，AI 赐名「霜月」并写传说，进化「霜月狼王」耗 60 灵石+寒铁×2+妖丹×1，兽栏切换正常');
+
+  // 第 19 步：金手指系统（老爷爷请教 + 扮猪吃虎藏锋）与大世界远景
+  const finger0 = await page.evaluate(() => window.__wjxxDebug.getState().character.goldenFinger);
+  assert(['elder', 'signin', 'bottle', 'space', 'system', 'pig'].includes(finger0), `角色应有金手指（实际 ${finger0}）`);
+  await page.evaluate(() => window.__wjxxDebug.setGoldenFinger('elder'));
+  await page.evaluate(() => window.__wjxxDebug.setCultivation(0));
+  const cultBeforeConsult = await page.evaluate(() => window.__wjxxDebug.getState().character.cultivation);
+  const opened1 = await page.evaluate(() => window.__wjxxDebug.openGolden());
+  assert(opened1 === true, 'debug.openGolden 应返回 true');
+  await page.waitForSelector('#golden-modal', { timeout: 5000 });
+  const fingerName = await page.textContent('#finger-name');
+  assert(fingerName && fingerName.includes('老爷爷'), `金手指面板应显示戒指老爷爷（实际 ${fingerName}）`);
+  await page.screenshot({ path: resolve(outDir, '29_golden_elder.png') });
+  const clickedConsult = await page.evaluate(() => {
+    const btns = [...document.querySelectorAll('#golden-modal button')];
+    const b = btns.find((x) => x.textContent.includes('请教'));
+    if (b) { b.click(); return true; }
+    return false;
+  });
+  assert(clickedConsult, '金手指面板应有「请教」按钮');
+  await page.waitForTimeout(300);
+  const cultAfterConsult = await page.evaluate(() => window.__wjxxDebug.getState().character.cultivation);
+  assert(cultAfterConsult > cultBeforeConsult, `请教老爷爷应得修为（${cultBeforeConsult} → ${cultAfterConsult}）`);
+  await page.click('#btn-golden-close');
+  await page.waitForFunction(() => window.__wjxxDebug.getModal() === null, null, { timeout: 8000 });
+  await page.evaluate(() => window.__wjxxDebug.setGoldenFinger('pig'));
+  await page.evaluate(() => window.__wjxxDebug.openGolden());
+  await page.waitForSelector('#golden-modal', { timeout: 5000 });
+  const clickedPig = await page.evaluate(() => {
+    const btns = [...document.querySelectorAll('#golden-modal button')];
+    const b = btns.find((x) => x.textContent.includes('藏锋') || x.textContent.includes('显露'));
+    if (b) { b.click(); return true; }
+    return false;
+  });
+  assert(clickedPig, '扮猪吃虎面板应有藏锋切换按钮');
+  await page.waitForTimeout(300);
+  const pigHidden = await page.evaluate(() => window.__wjxxDebug.getState().flags?.pigHidden);
+  assert(pigHidden === 1 || pigHidden === true, `藏锋后 flags.pigHidden 应为真（实际 ${JSON.stringify(pigHidden)}）`);
+  await page.screenshot({ path: resolve(outDir, '29_golden_pig.png') });
+  await page.click('#btn-golden-close');
+  await page.waitForFunction(() => window.__wjxxDebug.getModal() === null, null, { timeout: 8000 });
+  await page.waitForTimeout(600);
+  const realmText = await page.textContent('#hud-realm');
+  assert(realmText && realmText.includes('藏锋'), `HUD 境界行应显示藏锋（实际 ${realmText}）`);
+  await page.screenshot({ path: resolve(outDir, '29_vista.png') });
+  console.log(`✓ 金手指系统：老爷爷请教得修为（${cultBeforeConsult} → ${cultAfterConsult}），扮猪吃虎藏锋生效且 HUD 显示藏锋，大世界远景已截图`);
 
   if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));

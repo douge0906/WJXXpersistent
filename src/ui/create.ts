@@ -8,7 +8,9 @@ import {
   ATTR_DESC,
   ELEMENTS,
   ELEMENT_ORDER,
+  GOLDEN_FINGERS,
   SPIRIT_ROOTS,
+  goldenFingerDef,
   type Element,
 } from '../core/constants';
 import {
@@ -248,6 +250,41 @@ export function createCreateScreen(handlers: CreateHandlers): { root: HTMLDivEle
     const rootDef = SPIRIT_ROOTS.find((r) => r.name === draft.spiritRoot) ?? SPIRIT_ROOTS[SPIRIT_ROOTS.length - 1];
     formContainer.appendChild(
       el('p', { className: 'origin-desc', text: `${rootDef.desc}（悟性加成 +${Math.round(rootDef.bonus * 100)}%）` }),
+    );
+
+    // 金手指（开局随机一门，路线迥异；可另抽或直选）
+    if (!GOLDEN_FINGERS.some((f) => f.id === draft.goldenFinger)) {
+      draft.goldenFinger = GOLDEN_FINGERS[Math.floor(Math.random() * GOLDEN_FINGERS.length)].id;
+    }
+    formContainer.appendChild(el('div', { className: 'section-title', text: '天赋金手指（开局随机）' }));
+    formContainer.appendChild(
+      chipRow<string>(
+        '金手指',
+        GOLDEN_FINGERS.map((f) => ({ value: f.id, label: f.name })),
+        () => draft.goldenFinger ?? '',
+        (v) => {
+          draft.goldenFinger = v;
+        },
+        'chips-finger',
+      ),
+    );
+    const fingerDef = goldenFingerDef(draft.goldenFinger);
+    formContainer.appendChild(
+      el('div', { className: 'finger-card', attrs: { id: 'finger-card' } }, [
+        el('div', { className: 'finger-name', attrs: { id: 'finger-name' }, text: fingerDef ? fingerDef.name : '尚无金手指' }),
+        el('p', { className: 'origin-desc finger-desc', attrs: { id: 'finger-desc' }, text: fingerDef ? fingerDef.desc : '' }),
+        el('p', { className: 'origin-desc finger-passive', attrs: { id: 'finger-passive' }, text: fingerDef ? `被动：${fingerDef.passive}` : '' }),
+      ]),
+    );
+    formContainer.appendChild(
+      el('div', { className: 'modal-actions' }, [
+        button('重开天机 · 另抽金手指', 'btn btn-small', () => {
+          const pool = GOLDEN_FINGERS.filter((f) => f.id !== draft.goldenFinger);
+          draft.goldenFinger = pool[Math.floor(Math.random() * pool.length)].id;
+          renderForm();
+          refreshPreview();
+        }, { id: 'btn-reroll-finger' }),
+      ]),
     );
 
     formContainer.appendChild(

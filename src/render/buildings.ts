@@ -112,6 +112,23 @@ function house(parent: THREE.Object3D, x: number, z: number, w: number, h: numbe
   addBox(parent, w * 0.2, h * 0.22, 0.06, 0xe8c86a, x + w * 0.28, h * 0.58, z + d / 2 + 0.02);
 }
 
+/** 独立民居（建筑群环路用）：双坡屋顶 + 门窗 */
+export function createHouse(w: number, h: number, d: number, wall: number, roof: number): THREE.Group {
+  const g = new THREE.Group();
+  house(g, 0, 0, w, h, d, wall, roof);
+  return g;
+}
+
+/** 石灯笼（聚落照明与氛围） */
+export function createLanternPost(glow: THREE.ColorRepresentation = 0xe8c86a): THREE.Group {
+  const g = new THREE.Group();
+  addCyl(g, 0.05, 0.07, 1.15, 6, 0x6a6258, 0, 0.58, 0);
+  addBox(g, 0.3, 0.08, 0.3, 0x5a5348, 0, 1.2, 0);
+  addBox(g, 0.24, 0.26, 0.24, glow, 0, 1.38, 0, { emissive: glow });
+  addRoof(g, 0.44, 0.44, 0.2, 0x4a4238, 0, 1.62, 0);
+  return g;
+}
+
 export function createBuilding(kind: PoiKind, color: number): THREE.Group {
   const g = new THREE.Group();
   switch (kind) {

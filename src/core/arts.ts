@@ -4,6 +4,7 @@ import type { Rng } from './rng';
 import type { GameState } from './types';
 import { tryBreakthrough } from './game';
 import { techniqueCultivationMult, techniqueGatherBonus } from './techniques';
+import { fingerGatherBonus } from './golden';
 
 export type ItemId =
   | 'herb_dew'
@@ -614,10 +615,15 @@ export function gatherAtPoi(
   if (!canGather(state, poi.id)) return null;
   const res = gatherFromPoi(poi.kind, rng);
   if (res.items.length === 0) return res;
-  const bonus = techniqueGatherBonus(state);
-  if (bonus > 0) {
-    res.items[0].count += bonus;
-    res.msg = `采得：${res.items.map((it) => `${ITEM_DEFS[it.id].name}×${it.count}`).join('、')}（百草歌诀 +${bonus}）`;
+  const techBonus = techniqueGatherBonus(state);
+  const fingerBonus = fingerGatherBonus(state);
+  if (techBonus > 0) {
+    res.items[0].count += techBonus;
+    res.msg = `采得：${res.items.map((it) => `${ITEM_DEFS[it.id].name}×${it.count}`).join('、')}（百草歌诀 +${techBonus}）`;
+  }
+  if (fingerBonus > 0) {
+    res.items[0].count += fingerBonus;
+    res.msg = `采得：${res.items.map((it) => `${ITEM_DEFS[it.id].name}×${it.count}`).join('、')}（金手指 +${fingerBonus}）`;
   }
   for (const it of res.items) addItem(state, it.id, it.count);
   state.flags[`gather:${poi.id}`] = state.playTimeMs;

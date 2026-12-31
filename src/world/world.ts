@@ -206,7 +206,11 @@ function poiName(kind: PoiKind, used: Set<string>, seed: number): string {
   return `${def.first[0]}${def.second[0]}${used.size}`;
 }
 
-export function generateWorld(seed: number, width = 80, height = 80): World {
+/** 默认世界尺寸（阶段16 大世界重构：160×160，旧存档按存档内尺寸重建） */
+export const WORLD_W = 160;
+export const WORLD_H = 160;
+
+export function generateWorld(seed: number, width = WORLD_W, height = WORLD_H): World {
   const biomes = new Uint8Array(width * height);
   const heights = new Float32Array(width * height);
   const explored = new Uint8Array(width * height);

@@ -2,6 +2,7 @@
 import { ELEMENTS, REALMS, lifespanFor, realmName } from '../core/constants';
 import { breakthroughStatus } from '../core/breakthrough';
 import { difficultyLabel } from '../core/difficulty';
+import { isPigHidden } from '../core/golden';
 import type { GameState } from '../core/types';
 import type { CombatState, SkillDef, SkillId } from '../core/combat';
 import { BIOME_DEFS, POI_DEFS, biomeAt, biomeName, type World } from '../world/world';
@@ -14,6 +15,7 @@ export interface HudHandlers {
   onOpenMap(): void;
   onArts(): void;
   onBreakthrough(): void;
+  onGoldenFinger(): void;
   onCodex(): void;
   onReincarnation(): void;
   onSettings(): void;
@@ -141,6 +143,7 @@ export function createHud(opts: HudOptions): Hud {
   const topRight = el('div', { className: 'hud-top-right' }, [
     breakthroughBtn,
     button('百艺', 'btn btn-small', () => handlers.onArts(), { id: 'btn-arts' }),
+    button('金手指', 'btn btn-small', () => handlers.onGoldenFinger(), { id: 'btn-golden-finger' }),
     button('图鉴', 'btn btn-small', () => handlers.onCodex(), { id: 'btn-codex' }),
     button('轮回', 'btn btn-small', () => handlers.onReincarnation(), { id: 'btn-reincarnation' }),
     button('世界地图', 'btn btn-small', () => handlers.onOpenMap(), { id: 'btn-world-map' }),
@@ -233,7 +236,7 @@ export function createHud(opts: HudOptions): Hud {
     const c = state.character;
     nameEl.textContent = c.name;
     const bt = breakthroughStatus(state);
-    realmEl.textContent = `${realmName(c.realmIndex)} · ${c.age} 岁 · 寿元 ${lifespanFor(c.realmIndex)} · ${ELEMENTS[c.element].name}行 · ${c.spiritRoot} · ${difficultyLabel(state.difficulty)}${bt.ready ? ' · 修为圆满' : ''}`;
+    realmEl.textContent = `${realmName(c.realmIndex)} · ${c.age} 岁 · 寿元 ${lifespanFor(c.realmIndex)} · ${ELEMENTS[c.element].name}行 · ${c.spiritRoot} · ${difficultyLabel(state.difficulty)}${isPigHidden(state) ? ' · 藏锋' : ''}${bt.ready ? ' · 修为圆满' : ''}`;
     breakthroughBtn.classList.toggle('btn-primary', bt.ready);
     breakthroughBtn.classList.toggle('breakthrough-ready', bt.ready);
     breakthroughBtn.textContent = bt.ready ? (bt.needsTribulation ? '渡劫' : '破境') : '破境';

@@ -2,7 +2,7 @@
 // 弟子以宗门贡献在藏经阁修习功法；最多同时运转 MAX_ACTIVE_TECHNIQUES 门。
 // 全部为确定性纯函数：不依赖 DOM，不改动 AI；所有校验在改动状态前完成。
 import type { GameState } from './types';
-import { deriveMaxHp, deriveMaxMp } from './character';
+import { constitutionDef, deriveMaxHp, deriveMaxMp } from './character';
 import { SECT_RANKS, ensureSect, sectDef, sectRankOf } from './sect';
 
 export type TechniqueEffectKind = 'attack' | 'hpMax' | 'mpMax' | 'cultivation' | 'gather';
@@ -399,7 +399,7 @@ function legacyStatMult(state: GameState): number {
 }
 
 /**
- * 按「基础值 × 前世传承 × 功法加成」重算气血 / 灵力上限。
+ * 按「基础值 × 前世传承 × 功法加成 × 体质加成」重算气血 / 灵力上限。
  * 上限增加时当前值同步增加差值（满血者保持满血）；上限减少时当前值被压到新上限。
  * 幂等：连续调用不会反复加血。
  */
@@ -407,8 +407,15 @@ export function syncTechniqueStats(state: GameState): void {
   const c = state.character;
   const b = techniqueBonuses(state);
   const legacy = legacyStatMult(state);
-  const newMaxHp = Math.max(1, Math.round(deriveMaxHp(c.attributes, c.realmIndex) * legacy * (1 + b.hpMaxPct)));
-  const newMaxMp = Math.max(0, Math.round(deriveMaxMp(c.attributes, c.realmIndex) * legacy * (1 + b.mpMaxPct)));
+  const constitution = constitutionDef(c.constitution);
+  const newMaxHp = Math.max(
+    1,
+    Math.round(deriveMaxHp(c.attributes, c.realmIndex) * legacy * (1 + b.hpMaxPct) * (1 + constitution.hpBonus)),
+  );
+  const newMaxMp = Math.max(
+    0,
+    Math.round(deriveMaxMp(c.attributes, c.realmIndex) * legacy * (1 + b.mpMaxPct) * (1 + constitution.mpBonus)),
+  );
   const oldHp = c.maxHp;
   const oldMp = c.maxMp;
   c.maxHp = newMaxHp;

@@ -48,7 +48,7 @@ import {
 } from './core/game';
 import { generateWorld, encodeExplored, decodeExplored } from './world/world';
 import { ensureTechniques, syncTechniqueStats, techniqueAttackBonus } from './core/techniques';
-import { createRng } from './core/rng';
+import { createRng, hashString } from './core/rng';
 import {
   deleteSaveSlot,
   findFreeSlot,
@@ -105,6 +105,14 @@ import { createMapModal } from './ui/map';
 import { createMarketModal } from './ui/market';
 import { createSectModal } from './ui/sect';
 import { createTeleportModal } from './ui/teleport';
+import { createGoldenModal } from './ui/golden';
+import {
+  GOLDEN_FINGERS,
+  pigDamageMult,
+  recordSystemGather,
+  recordSystemVisit,
+} from './core/golden';
+import { goldenFingerDef } from './core/constants';
 import { createDeathModal, createReincarnationModal } from './ui/reincarnation';
 import { createLogModal, createSettingsModal } from './ui/settings';
 import { createAssetsModal } from './ui/assets';
@@ -132,6 +140,8 @@ declare global {
       openSect(): boolean;
       openTeleport(poiId: string): boolean;
       openBreakthrough(): boolean;
+      openGolden(): boolean;
+      setGoldenFinger(id: string): boolean;
       openCodex(): boolean;
       openReincarnation(): boolean;
       gatherNearby(): boolean;
@@ -213,6 +223,7 @@ export function createGameApp(root: HTMLElement): GameApp {
   let marketWrap: HTMLDivElement | null = null;
   let sectWrap: HTMLDivElement | null = null;
   let teleportWrap: HTMLDivElement | null = null;
+  let goldenWrap: HTMLDivElement | null = null;
   let rng = createRng(((Date.now() ^ 0x51ed270b) >>> 0) || 1);
   const actorMap = new Map<string, { handle: ActorHandle; lastX: number; lastY: number }>();
   const enemyBars = new Map<string, { wrap: HTMLDivElement; fill: HTMLDivElement }>();
@@ -700,6 +711,34 @@ export function createGameApp(root: HTMLElement): GameApp {
     modalLayer.appendChild(teleportWrap);
   };
 
+  // ---------- 金手指弹窗 ----------
+  const openGolden = (force = false): void => {
+    if (!state || combat.active) return;
+    if (modalOpen && !force) return;
+    if (goldenWrap) return;
+    let handle: { root: HTMLDivElement; destroy(): void } | null = null;
+    handle = createGoldenModal({
+      state,
+      onChanged: (message) => {
+        if (!state) return;
+        saveCurrent(state);
+        playSfx('success');
+        if (message) toast.show(message);
+      },
+      onClose: () => {
+        handle?.destroy();
+        goldenWrap?.remove();
+        goldenWrap = null;
+        closeModal();
+      },
+    });
+    modalOpen = true;
+    worldRender?.setInputEnabled(false);
+    clear(modalLayer);
+    goldenWrap = handle.root;
+    modalLayer.appendChild(goldenWrap);
+  };
+
   // ---------- 采集（灵田 / 矿脉 / 妖穴） ----------
   const gatherNearby = (): void => {
     if (!state || !worldRender || !world) return;
@@ -719,6 +758,7 @@ export function createGameApp(root: HTMLElement): GameApp {
       return;
     }
     toast.show(res.msg);
+    recordSystemGather(state, res.items.length);
     playSfx('coin');
     for (const it of res.items) {
       const meta = loadMeta();
@@ -949,7 +989,7 @@ export function createGameApp(root: HTMLElement): GameApp {
 
   const castBasicAt = (aim: { x: number; y: number }): void => {
     if (!state) return;
-    const res = castBasicAttack(combat, state.character, aim, rng, weaponAttackBonus(state) + techniqueAttackBonus(state));
+    const res = castBasicAttack(combat, state.character, aim, rng, Math.round((weaponAttackBonus(state) + techniqueAttackBonus(state)) * pigDamageMult(state)));
     if (res.ok && worldRender && state) {
       const px = worldRender.playerX;
       const py = worldRender.playerY;
@@ -969,7 +1009,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     const pos = { x: worldRender.playerX, y: worldRender.playerY };
     const target = nearestEnemy(combat, pos, 9);
     const aim = target ? { x: target.x, y: target.y } : pos;
-    let bonus = weaponAttackBonus(state) + techniqueAttackBonus(state);
+    let bonus = Math.round((weaponAttackBonus(state) + techniqueAttackBonus(state)) * pigDamageMult(state));
     if (skillId === 'talisman') {
       // 离火符：施放镇邪符时自动燃用一张，本次伤害大增
       if (consumeTalisman(state, 'tali_fire')) {
@@ -1151,7 +1191,9 @@ export function createGameApp(root: HTMLElement): GameApp {
       const intro = await generatePoiIntro(runtime, state, currentScene(), poi.name, POI_DEFS[poi.kind].label);
       actionLock = false;
       if (!state.discoveredPoiIds.includes(poi.id)) state.discoveredPoiIds.push(poi.id);
-      if (!state.visitedPoiIds.includes(poi.id)) state.visitedPoiIds.push(poi.id);
+      const firstVisit = !state.visitedPoiIds.includes(poi.id);
+      if (firstVisit) state.visitedPoiIds.push(poi.id);
+      if (firstVisit) recordSystemVisit(state);
       addJournal(state, `到访 ${poi.name}`, intro.description, 'explore');
       saveCurrent(state);
       showPoiStory(poi, intro);
@@ -1669,6 +1711,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     marketWrap = null;
     sectWrap = null;
     teleportWrap = null;
+    goldenWrap = null;
     worldScreen?.remove();
     worldScreen = null;
     enemyBarLayer = null;
@@ -1824,6 +1867,7 @@ export function createGameApp(root: HTMLElement): GameApp {
         onOpenMap: () => openMap(),
         onArts: () => openArts(),
         onBreakthrough: () => openBreakthrough(),
+        onGoldenFinger: () => openGolden(),
         onCodex: () => openCodex(),
         onReincarnation: () => openReincarnation(),
         onSettings: () => openSettings(),
@@ -1845,6 +1889,11 @@ export function createGameApp(root: HTMLElement): GameApp {
     // 旧存档补齐百艺状态，并恢复随行灵兽
     ensureArts(st);
     ensureTechniques(st);
+    if (!st.character.goldenFinger || !GOLDEN_FINGERS.some((f) => f.id === st.character.goldenFinger)) {
+      const fr = createRng(hashString(`${st.character.name}|${st.character.origin}`));
+      st.character.goldenFinger = fr.pick(GOLDEN_FINGERS).id;
+      addJournal(st, '天赋金手指', `你觉醒了金手指：${goldenFingerDef(st.character.goldenFinger)?.name ?? ''}。`, 'story');
+    }
     if (!st.inventory) st.inventory = {};
     syncBeastActor();
 
@@ -1940,6 +1989,20 @@ export function createGameApp(root: HTMLElement): GameApp {
       if (!state || modalOpen || combat.active || !world) return false;
       if (!world.pois.some((p) => p.id === poiId && p.kind === 'teleport')) return false;
       openTeleport(poiId);
+      return true;
+    },
+    openGolden: (): boolean => {
+      if (!state || modalOpen || combat.active) return false;
+      openGolden(true);
+      return true;
+    },
+    setGoldenFinger: (id: string): boolean => {
+      if (!state) return false;
+      const def = goldenFingerDef(id);
+      if (!def) return false;
+      state.character.goldenFinger = def.id;
+      saveCurrent(state);
+      toast.show(`金手指切换为：${def.name}`);
       return true;
     },
     openBreakthrough: (): boolean => {

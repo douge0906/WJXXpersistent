@@ -18,6 +18,16 @@ import type { AiProvider } from '../ai/types';
 import { DEFAULT_AI_CONFIG } from '../ai/config';
 import { AGE_MS_PER_YEAR, REALMS, lifespanFor, realmName } from '../core/constants';
 import {
+  bottleRipen,
+  claimSystemTask,
+  elderConsult,
+  pigToggle,
+  signIn,
+  spaceHarvest,
+  spacePlant,
+  systemTasks,
+} from '../core/golden';
+import {
   BEAST_MAX_INTIMACY,
   PILLS,
   TALISMANS,
@@ -164,6 +174,8 @@ export interface LifeResult {
   techniquesLearned: number;
   /** 灵兽在战斗中施展兽技的次数 */
   beastSkills: number;
+  /** 金手指主动使用/领奖次数 */
+  goldenUses: number;
   /** 战斗落败次数 */
   losses: number;
   legacy: number;
@@ -222,6 +234,7 @@ export interface SimulationSummary {
     tournamentWins: number;
     techniquesLearned: number;
     beastSkills: number;
+    goldenUses: number;
     losses: number;
     legacyPoints: number;
   };
@@ -340,6 +353,28 @@ function tryTame(state: GameState, meta: MetaState, rng: Rng): boolean {
 }
 
 /** 在坊市做一笔买卖：灵石充裕时先换法宝，再买丹药；灵材富余时卖掉一件 */
+function tryGolden(state: GameState): number {
+  let uses = 0;
+  const id = state.character.goldenFinger;
+  if (id === 'elder') {
+    if (elderConsult(state).ok) uses += 1;
+  } else if (id === 'signin') {
+    if (signIn(state).ok) uses += 1;
+  } else if (id === 'bottle') {
+    if (bottleRipen(state).ok) uses += 1;
+  } else if (id === 'space') {
+    if (itemCount(state, 'herb_dew') > 0 && spacePlant(state, 0, 'herb_dew').ok) uses += 1;
+    if (spaceHarvest(state, 0).ok) uses += 1;
+  } else if (id === 'system') {
+    for (const t of systemTasks(state)) {
+      if (t.claimable && claimSystemTask(state, t.id).ok) uses += 1;
+    }
+  } else if (id === 'pig') {
+    if (pigToggle(state).ok) uses += 1;
+  }
+  return uses;
+}
+
 function tryMarket(state: GameState, rng: Rng): number {
   let trades = 0;
   const stones = (): number => state.character.spiritStones;
@@ -510,6 +545,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     tournamentWins: 0,
     techniquesLearned: 0,
     beastSkills: 0,
+    goldenUses: 0,
     losses: 0,
     legacyPoints: 0,
   };
@@ -531,6 +567,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     totals.tournamentWins += l.tournamentWins;
     totals.techniquesLearned += l.techniquesLearned;
     totals.beastSkills += l.beastSkills;
+    totals.goldenUses += l.goldenUses;
     totals.legacyPoints += l.legacy;
   }
   const avg = (arr: number[]): number =>
@@ -577,7 +614,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     lives: lives.map((l) => [
       l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins, l.losses,
       l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.trades,
-      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.legacy,
+      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.goldenUses, l.legacy,
     ]),
   })));
   return {
@@ -694,6 +731,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
     let tournamentWins = 0;
     let techniquesLearned = 0;
     let beastSkills = 0;
+    let goldenUses = 0;
     let losses = 0;
     let steps = 0;
     let ended = false;
@@ -843,6 +881,9 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
         }
       }
 
+      // 5f) 金手指：按自身路线主动使用（请教/签到/催熟/种植收获/领任务/藏锋切换）
+      goldenUses += tryGolden(st);
+
       // 5e) 传送阵：停留于传送阵时，若另有已激活传送阵且灵石足够，则付路费传送
       if (poi.kind === 'teleport' && step % 5 === 0) {
         const target = teleportPois(world).find(
@@ -935,6 +976,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       tournamentWins,
       techniquesLearned,
       beastSkills,
+      goldenUses,
       losses,
       legacy: life.legacy,
       aiCalls: callsAfter - callsBefore,

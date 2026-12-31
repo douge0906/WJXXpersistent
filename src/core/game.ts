@@ -10,11 +10,12 @@ import {
 import { createCharacter } from './character';
 import { DEFAULT_DIFFICULTY, normalizeDifficulty, type DifficultyId } from './difficulty';
 import { syncTechniqueStats, techniqueCultivationMult } from './techniques';
+import { fingerCultivationMult, fingerStoneMult, recordSystemStones } from './golden';
 import { generateWorld, findSpawn, type World } from '../world/world';
 import type { CharacterDraft, GameState, JournalEntry } from './types';
 import type { GameEffect } from '../ai/schemas';
 
-export const WORLD_SIZE = 80;
+export const WORLD_SIZE = 160;
 const JOURNAL_CAP = 80;
 const MEMORY_CAP = 40;
 
@@ -43,7 +44,7 @@ export function createNewGame(
     memories: [],
     aiLog: [],
     flags: {},
-    inventory: {},
+    inventory: character.goldenFinger === 'bottle' ? { herb_sun: 1 } : {},
     arts: { weapon: null, formation: null, beast: null, stable: [], candidates: [], tamed: [] },
     sect: { id: null, contribution: 0, questsDone: 0, tournaments: 0, tournamentWins: 0, joinedAt: 0 },
     techniques: { learned: [], equipped: [] },
@@ -91,6 +92,8 @@ export function applyEffects(state: GameState, effects: GameEffect[]): string[] 
     if (!Number.isFinite(amt) || amt === 0) continue;
     if (e.type === 'cultivation' && amt > 0 && formation === 'ju_ling') amt = Math.round(amt * 1.25);
     if (e.type === 'cultivation' && amt > 0) amt = Math.round(amt * techniqueCultivationMult(state));
+    if (e.type === 'cultivation' && amt > 0) amt = Math.round(amt * fingerCultivationMult(state));
+    if (e.type === 'spiritStones' && amt > 0) amt = Math.round(amt * fingerStoneMult(state));
     if (e.type === 'hp' && amt < 0 && formation === 'hu_shen') amt = Math.round(amt * 0.75);
     if (e.type === 'spiritStones' && amt > 0 && formation === 'ju_cai') amt = Math.round(amt * 1.25);
     switch (e.type) {
@@ -119,6 +122,7 @@ export function applyEffects(state: GameState, effects: GameEffect[]): string[] 
         const before = c.spiritStones;
         c.spiritStones = Math.max(0, c.spiritStones + amt);
         const diff = c.spiritStones - before;
+        if (diff > 0) recordSystemStones(state, diff);
         if (diff !== 0) lines.push(`灵石 ${diff > 0 ? '+' : ''}${diff}`);
         break;
       }

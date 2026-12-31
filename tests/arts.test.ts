@@ -34,7 +34,9 @@ import type { GameState } from '../src/core/types';
 function makeState(): GameState {
   const d = rollCharacter(99);
   d.name = '百艺试炼者';
-  return createNewGame(d, 42).state;
+  const st = createNewGame(d, 42).state;
+  st.character.goldenFinger = 'pig';
+  return st;
 }
 
 describe('arts · 百艺系统规则层', () => {

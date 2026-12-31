@@ -13,7 +13,7 @@ import {
   type Poi,
   type World,
 } from '../world/world';
-import { createBuilding } from './buildings';
+import { createBuilding, createHouse, createLanternPost } from './buildings';
 import { createCharacterModel, type ModelRig } from './models';
 import {
   createComboFx,
@@ -27,11 +27,11 @@ import {
 
 export const TILE = 1;
 export const HEIGHT_SCALE = 3.2;
-const PLAYER_SPEED = 4.6;
+const PLAYER_SPEED = 5.2;
 const CHUNK = 16;
-const CAMERA_PITCH = 0.95;
-const CAMERA_MIN_DIST = 14;
-const CAMERA_MAX_DIST = 40;
+const CAMERA_PITCH = 0.8;
+const CAMERA_MIN_DIST = 8;
+const CAMERA_MAX_DIST = 120;
 const DODGE_COOLDOWN = 1.1;
 const DODGE_DURATION = 0.18;
 
@@ -96,7 +96,13 @@ export class WorldRender {
   private inputEnabled = true;
 
   private yaw = Math.PI * 0.25;
-  private distance = 24;
+  private distance = 36;
+  /** 自由视角俯仰角（弧度）：0.22 平视远景，1.35 垂直俯瞰；右键拖拽调节 */
+  private pitch = CAMERA_PITCH;
+  private camDragging = false;
+  private camLastX = 0;
+  private camLastY = 0;
+  private clouds: THREE.Sprite[] = [];
   private camTarget = new THREE.Vector3();
   private camInitialized = false;
 
@@ -185,10 +191,10 @@ export class WorldRender {
 
     this.scene = new THREE.Scene();
     this.scene.background = this.makeSkyTexture();
-    this.scene.fog = new THREE.Fog(0xbcd4e6, 38, 82);
+    this.scene.fog = new THREE.Fog(0xbdd3e4, 60, 300);
     this.loadBackdropTextures();
 
-    this.camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 220);
+    this.camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 800);
 
     // 光照
     const hemi = new THREE.HemisphereLight(0xdfefff, 0x6a6a4a, 1.15);
@@ -197,12 +203,12 @@ export class WorldRender {
     this.sunLight = new THREE.DirectionalLight(0xfff2dc, 2.0);
     this.sunLight.position.set(-18, 34, 16);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.mapSize.set(2048, 2048);
     const shadowCam = this.sunLight.shadow.camera as THREE.OrthographicCamera;
-    shadowCam.left = -24;
-    shadowCam.right = 24;
-    shadowCam.top = 24;
-    shadowCam.bottom = -24;
+    shadowCam.left = -42;
+    shadowCam.right = 42;
+    shadowCam.top = 42;
+    shadowCam.bottom = -42;
     shadowCam.near = 1;
     shadowCam.far = 90;
     this.sunLight.shadow.bias = -0.0005;
@@ -213,6 +219,7 @@ export class WorldRender {
     this.scene.add(this.buildTerrain());
     this.buildWater();
     this.scene.add(this.buildVegetation());
+    this.scene.add(this.buildVista());
 
     // 玩家
     this.playerRig = createCharacterModel(opts.appearance, { sword: true });
@@ -229,6 +236,10 @@ export class WorldRender {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     this.canvas.addEventListener('wheel', this.onWheel, { passive: false });
+    this.canvas.addEventListener('pointerdown', this.onCamPointerDown);
+    this.canvas.addEventListener('pointermove', this.onCamPointerMove);
+    this.canvas.addEventListener('pointerup', this.onCamPointerUp);
+    this.canvas.addEventListener('contextmenu', this.onCtxMenu);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.canvas);
     this.resize();
@@ -290,6 +301,7 @@ export class WorldRender {
         const mat = this.terrainMats[biome];
         if (mat) {
           mat.map = tex;
+          mat.color.set(0xffffff);
           mat.needsUpdate = true;
         }
       });
@@ -367,6 +379,7 @@ export class WorldRender {
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
       geo.computeVertexNormals();
       const mat = new THREE.MeshStandardMaterial({
+        color: BIOME_DEFS[biome].color,
         vertexColors: true,
         roughness: 0.95,
         metalness: 0,
@@ -375,9 +388,122 @@ export class WorldRender {
       this.terrainMats[biome] = mat;
       const mesh = new THREE.Mesh(geo, mat);
       mesh.receiveShadow = true;
-      const tex = this.groundTextures[biome];
-      if (tex) mat.map = tex;
+      mat.map = this.groundTextures[biome] ?? this.makePixelGroundTexture(biome);
       group.add(mesh);
+    }
+    return group;
+  }
+
+  /** 像素风地表纹理（程序化）：8px 色块 + 斑点，NearestFilter 保持锐利像素感 */
+  private makePixelGroundTexture(biome: Biome): THREE.Texture {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    const def = BIOME_DEFS[biome];
+    const base = new THREE.Color(def.color);
+    const alt = new THREE.Color(def.colorAlt);
+    if (ctx) {
+      const cell = 8;
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          const r = hashTile(x * 3 + y * 17, y * 5 - x, biome.length * 31 + 7);
+          const col = base.clone().lerp(alt, r);
+          const mul = 0.86 + hashTile(x, y, biome.length * 13 + 3) * 0.28;
+          col.multiplyScalar(mul);
+          ctx.fillStyle = `#${col.getHexString()}`;
+          ctx.fillRect(x * cell, y * cell, cell, cell);
+          if (r > 0.9) {
+            ctx.fillStyle = 'rgba(0,0,0,0.16)';
+            ctx.fillRect(x * cell + 2, y * cell + 3, 3, 2);
+          }
+        }
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.magFilter = THREE.NearestFilter;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  private makeCloudTexture(): THREE.Texture {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      for (let i = 0; i < 22; i++) {
+        const x = 30 + hashTile(i, 3, 131) * 196;
+        const y = 44 + hashTile(i, 7, 137) * 44;
+        const r = 18 + hashTile(i, 11, 139) * 30;
+        const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+        grad.addColorStop(0, 'rgba(255,255,255,0.55)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  /** 远景层：世界外雾色裙边 + 双层远山剪影 + 流云，营造大世界纵深 */
+  private buildVista(): THREE.Group {
+    const group = new THREE.Group();
+    const cx = this.world.width / 2;
+    const cz = this.world.height / 2;
+    const span = Math.max(this.world.width, this.world.height);
+    const skirt = new THREE.Mesh(
+      new THREE.CircleGeometry(span * 2.1, 40),
+      new THREE.MeshBasicMaterial({ color: 0x93ac9d, fog: true }),
+    );
+    skirt.rotation.x = -Math.PI / 2;
+    skirt.position.set(cx, -0.5, cz);
+    group.add(skirt);
+
+    const rings = [
+      { r: 1.02, h: 20, v: 16, c: 0x84a2c2, rad: 0.15 },
+      { r: 1.5, h: 34, v: 24, c: 0x6483ab, rad: 0.22 },
+    ];
+    rings.forEach((ring, ri) => {
+      const mat = new THREE.MeshBasicMaterial({ color: ring.c, fog: true, transparent: true, opacity: 0.96 });
+      const n = 30;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + hashTile(i * 7, ri * 13, 91) * 0.12;
+        const rr = span * ring.r * (0.92 + hashTile(i, ri, 93) * 0.18);
+        const hgt = ring.h + hashTile(i, ri, 97) * ring.v;
+        const rad = span * ring.rad * (0.7 + hashTile(i, ri, 99) * 0.6);
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(rad, hgt, 5), mat);
+        cone.position.set(cx + Math.cos(a) * rr, hgt / 2 - 2, cz + Math.sin(a) * rr);
+        cone.rotation.y = hashTile(i, ri, 101) * Math.PI;
+        group.add(cone);
+      }
+    });
+
+    const ctex = this.makeCloudTexture();
+    for (let i = 0; i < 26; i++) {
+      const sm = new THREE.SpriteMaterial({
+        map: ctex,
+        transparent: true,
+        opacity: 0.45 + hashTile(i, 7, 103) * 0.3,
+        depthWrite: false,
+        fog: true,
+      });
+      const sp = new THREE.Sprite(sm);
+      sp.position.set(
+        hashTile(i, 11, 109) * this.world.width * 1.5 - this.world.width * 0.25,
+        42 + hashTile(i, 3, 107) * 18,
+        hashTile(i, 13, 113) * this.world.height * 1.5 - this.world.height * 0.25,
+      );
+      const sc = 26 + hashTile(i, 17, 127) * 32;
+      sp.scale.set(sc, sc * 0.36, 1);
+      this.clouds.push(sp);
+      group.add(sp);
     }
     return group;
   }
@@ -404,6 +530,7 @@ export class WorldRender {
     const treeSpots: Array<{ x: number; y: number; z: number; scale: number; color: THREE.Color }> = [];
     const rockSpots: Array<{ x: number; y: number; z: number; scale: number; color: THREE.Color }> = [];
     const flowerSpots: Array<{ x: number; y: number; z: number; color: THREE.Color }> = [];
+    const grassSpots: Array<{ x: number; y: number; z: number; scale: number; color: THREE.Color }> = [];
 
     for (let ty = 0; ty < this.world.height; ty++) {
       for (let tx = 0; tx < this.world.width; tx++) {
@@ -438,6 +565,9 @@ export class WorldRender {
         } else if (biome === 'forest' && r1 < 0.2) {
           flowerSpots.push({ x: gx, y: gy, z: gz, color: new THREE.Color(0xe0e0c0) });
         }
+        if ((biome === 'plains' || biome === 'forest') && r2 > 0.8) {
+          grassSpots.push({ x: gx, y: gy, z: gz, scale: 0.7 + r3 * 0.7, color: new THREE.Color(0x5f8f3e).lerp(new THREE.Color(0x9ac46a), r3) });
+        }
         if (biome === 'plains' && r1 > 0.995) {
           rockSpots.push({ x: gx, y: gy, z: gz, scale: 0.4 + r2 * 0.4, color: new THREE.Color(0x9a9a94) });
         }
@@ -462,10 +592,20 @@ export class WorldRender {
         foliages.setMatrixAt(i, m);
         foliages.setColorAt(i, t.color);
       });
+      const topGeo = new THREE.ConeGeometry(0.34, 0.85, 6);
+      const tops = new THREE.InstancedMesh(topGeo, foliageMat, treeSpots.length);
+      tops.castShadow = true;
+      treeSpots.forEach((t, i) => {
+        m.makeScale(t.scale, t.scale, t.scale).setPosition(t.x, t.y + 1.78 * t.scale, t.z);
+        tops.setMatrixAt(i, m);
+        tops.setColorAt(i, t.color.clone().multiplyScalar(0.82));
+      });
+      tops.instanceMatrix.needsUpdate = true;
+      if (tops.instanceColor) tops.instanceColor.needsUpdate = true;
       trunks.instanceMatrix.needsUpdate = true;
       foliages.instanceMatrix.needsUpdate = true;
       if (foliages.instanceColor) foliages.instanceColor.needsUpdate = true;
-      group.add(trunks, foliages);
+      group.add(trunks, foliages, tops);
     }
 
     // 岩石
@@ -502,6 +642,22 @@ export class WorldRender {
       group.add(flowers);
     }
 
+    // 草丛
+    if (grassSpots.length) {
+      const grassGeo = new THREE.ConeGeometry(0.1, 0.3, 5);
+      const grassMat = new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true });
+      const grasses = new THREE.InstancedMesh(grassGeo, grassMat, grassSpots.length);
+      const m2 = new THREE.Matrix4();
+      grassSpots.forEach((g2, i) => {
+        m2.makeScale(g2.scale, g2.scale, g2.scale).setPosition(g2.x, g2.y + 0.15 * g2.scale, g2.z);
+        grasses.setMatrixAt(i, m2);
+        grasses.setColorAt(i, g2.color);
+      });
+      grasses.instanceMatrix.needsUpdate = true;
+      if (grasses.instanceColor) grasses.instanceColor.needsUpdate = true;
+      group.add(grasses);
+    }
+
     return group;
   }
 
@@ -512,19 +668,55 @@ export class WorldRender {
       const gy = this.groundHeightAt(gx, gz);
       const def = POI_DEFS[poi.kind];
 
-      // 地基
+      // 建筑群：中央主建筑 + 环路民居 + 石灯笼（远景小镇感，弃单体近景积木）
+      const settlement = poi.kind === 'village' || poi.kind === 'town' || poi.kind === 'market' || poi.kind === 'sect';
+      const plazaR = settlement ? (poi.kind === 'village' ? 3.4 : 5.2) : 2.6;
       const plaza = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.15, 1.25, 0.08, 16),
+        new THREE.CylinderGeometry(plazaR, plazaR + 0.3, 0.1, 24),
         new THREE.MeshStandardMaterial({ color: 0x9a9488, roughness: 0.95, flatShading: true }),
       );
-      plaza.position.set(gx, gy + 0.04, gz);
+      plaza.position.set(gx, gy + 0.03, gz);
       plaza.receiveShadow = true;
       this.scene.add(plaza);
 
       const building = createBuilding(poi.kind, def.color);
-      building.position.set(gx, gy + 0.06, gz);
+      building.position.set(gx, gy + 0.08, gz);
       building.rotation.y = Math.floor(hashTile(poi.x, poi.y, 51) * 4) * (Math.PI / 2);
+      building.scale.setScalar(poi.kind === 'sect' ? 1.5 : poi.kind === 'town' ? 1.3 : 1);
       this.scene.add(building);
+
+      const houseCount =
+        poi.kind === 'village' ? 6 : poi.kind === 'town' ? 8 : poi.kind === 'sect' ? 5 : poi.kind === 'market' ? 4 : poi.kind === 'herb' ? 2 : 0;
+      const wallPalette = [def.color, 0xcdb48a, 0xa89880, 0x8a6a52];
+      const roofPalette = [0x5a3a2a, 0x3f4a5a, 0x6a4230];
+      for (let i = 0; i < houseCount; i++) {
+        const a = (i / Math.max(1, houseCount)) * Math.PI * 2 + hashTile(poi.x + i, poi.y, 61) * 0.5;
+        const rr = plazaR + 1.6 + hashTile(poi.x, poi.y + i, 67) * 2.4;
+        const hx = gx + Math.cos(a) * rr;
+        const hz = gz + Math.sin(a) * rr;
+        const hxTile = Math.floor(hx);
+        const hzTile = Math.floor(hz);
+        if (hxTile < 1 || hzTile < 1 || hxTile >= this.world.width - 1 || hzTile >= this.world.height - 1) continue;
+        if (biomeAt(this.world, hxTile, hzTile) === 'water') continue;
+        const hw = 1.1 + hashTile(poi.x + i * 3, poi.y, 71) * 0.7;
+        const hh = 0.85 + hashTile(poi.x, poi.y + i * 3, 73) * 0.55;
+        const hd = 1.0 + hashTile(poi.x + i * 5, poi.y, 79) * 0.6;
+        const house = createHouse(hw, hh, hd, wallPalette[i % wallPalette.length], roofPalette[i % roofPalette.length]);
+        house.position.set(hx, this.groundHeightAt(hx, hz) - 0.04, hz);
+        house.rotation.y = Math.atan2(gx - hx, gz - hz);
+        house.scale.setScalar(poi.kind === 'sect' ? 1.2 : 1);
+        this.scene.add(house);
+      }
+      if (settlement) {
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2 + 0.4;
+          const lx = gx + Math.cos(a) * plazaR * 0.85;
+          const lz = gz + Math.sin(a) * plazaR * 0.85;
+          const lamp = createLanternPost();
+          lamp.position.set(lx, this.groundHeightAt(lx, lz), lz);
+          this.scene.add(lamp);
+        }
+      }
 
       // 地标旁的 NPC
       let npcRig: ModelRig | null = null;
@@ -569,6 +761,32 @@ export class WorldRender {
     if (!this.inputEnabled) return;
     e.preventDefault();
     this.distance = Math.max(CAMERA_MIN_DIST, Math.min(CAMERA_MAX_DIST, this.distance + e.deltaY * 0.02));
+  };
+
+  /** 右键/中键拖拽：自由视角旋转（方位 + 俯仰） */
+  private onCamPointerDown = (e: PointerEvent): void => {
+    if (e.button !== 2 && e.button !== 1) return;
+    this.camDragging = true;
+    this.camLastX = e.clientX;
+    this.camLastY = e.clientY;
+  };
+
+  private onCamPointerMove = (e: PointerEvent): void => {
+    if (!this.camDragging) return;
+    const dx = e.clientX - this.camLastX;
+    const dy = e.clientY - this.camLastY;
+    this.camLastX = e.clientX;
+    this.camLastY = e.clientY;
+    this.yaw -= dx * 0.006;
+    this.pitch = Math.max(0.22, Math.min(1.35, this.pitch + dy * 0.004));
+  };
+
+  private onCamPointerUp = (): void => {
+    this.camDragging = false;
+  };
+
+  private onCtxMenu = (e: Event): void => {
+    e.preventDefault();
   };
 
   private rotateCamera(dir: number): void {
@@ -711,6 +929,12 @@ export class WorldRender {
     }
     if (this.waterNormal) {
       this.waterNormal.offset.set(this.time * 0.012, this.time * 0.008);
+    }
+
+    // 云层缓漂
+    for (const c of this.clouds) {
+      c.position.x += dt * 1.1;
+      if (c.position.x > this.world.width * 1.3) c.position.x = -this.world.width * 0.3;
     }
 
     // 战斗与环境特效更新
@@ -896,8 +1120,8 @@ export class WorldRender {
       const zk = this.camZoomTimer / this.camZoomDur;
       dist = this.distance * (1 - this.camZoomPunch * zk);
     }
-    const horiz = dist * Math.cos(CAMERA_PITCH);
-    const vert = dist * Math.sin(CAMERA_PITCH);
+    const horiz = dist * Math.cos(this.pitch);
+    const vert = dist * Math.sin(this.pitch);
     this.camera.position.set(
       this.camTarget.x + Math.sin(this.yaw) * horiz,
       this.camTarget.y + vert,
@@ -926,12 +1150,12 @@ export class WorldRender {
     const rect = this.canvas.getBoundingClientRect();
     for (const p of this.pois) {
       const dist = Math.hypot(p.poi.x - this.playerX, p.poi.y - this.playerY);
-      if (dist > 30) {
+      if (dist > 90) {
         p.label.style.display = 'none';
         continue;
       }
       const gy = this.groundHeightAt(p.poi.x + 0.5, p.poi.y + 0.5);
-      this.tmpVec.set(p.poi.x + 0.5, gy + 2.6, p.poi.y + 0.5);
+      this.tmpVec.set(p.poi.x + 0.5, gy + 3.8, p.poi.y + 0.5);
       this.tmpVec.project(this.camera);
       if (this.tmpVec.z > 1 || this.tmpVec.z < -1) {
         p.label.style.display = 'none';
@@ -941,7 +1165,7 @@ export class WorldRender {
       const sy = (-this.tmpVec.y * 0.5 + 0.5) * rect.height;
       p.label.style.display = 'block';
       p.label.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
-      p.label.style.opacity = dist < 26 ? '1' : String(Math.max(0.25, 1 - (dist - 26) / 6));
+      p.label.style.opacity = dist < 55 ? '1' : String(Math.max(0.3, 1 - (dist - 55) / 35));
     }
   }
 

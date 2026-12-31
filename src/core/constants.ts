@@ -72,6 +72,28 @@ export const ATTR_DESC: Record<AttrKey, string> = {
   mind: '灵力上限与心魔抗性。',
 };
 
+/** 开局随机金手指（阶段16 大世界重构）：每种开启完全不同的玩法路线 */
+export interface GoldenFingerDef {
+  id: string;
+  name: string;
+  desc: string;
+  /** 被动效果说明（规则层结算见 core/golden） */
+  passive: string;
+}
+
+export const GOLDEN_FINGERS: GoldenFingerDef[] = [
+  { id: 'elder', name: '戒指老爷爷', desc: '开局随机得一枚古朴戒指，戒中残魂『墨尘子』时时指点迷津。', passive: '修为获取 +15%；可随时「请教」获得修为与点拨。' },
+  { id: 'signin', name: '签到系统', desc: '脑海中一块仅你可见的面板，每日签到便有资源入手。', passive: '每日可签到一次，连签奖励递增，第七日有大奖。' },
+  { id: 'bottle', name: '小绿瓶', desc: '袖中一只不起眼的小绿瓶，瓶中灵液能让灵草疯长。', passive: '采集 +1 株；可「催熟」得珍稀灵草；开局自带阳炎草 ×1。' },
+  { id: 'space', name: '随身空间', desc: '一方三畦灵田的随身小世界，时间流速与外界不同。', passive: '可在空间内播种灵草，过时三倍收获；采集 +1 株。' },
+  { id: 'system', name: '系统面板', desc: '叮——系统任务面板浮现，完成任务即得系统奖励。', passive: '采集 / 探索 / 赚取灵石积累任务进度，达标领取奖励。' },
+  { id: 'pig', name: '扮猪吃虎', desc: '天生收敛气息之法，人前示弱人后雷霆一击。', passive: '可藏锋示弱：战斗伤害 +30%，敌人看不出你的底细。' },
+];
+
+export function goldenFingerDef(id?: string): GoldenFingerDef | undefined {
+  return GOLDEN_FINGERS.find((f) => f.id === id);
+}
+
 export const ATTR_RANGES: Record<AttrKey, [number, number]> = {
   physique: [20, 80],
   comprehension: [20, 80],

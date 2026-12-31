@@ -5,10 +5,13 @@ import type { ArtsState } from './arts';
 import type { SectState } from './sect';
 import type { TechniqueState } from './techniques';
 import type { DifficultyId } from './difficulty';
+import type { ConstitutionId } from './character';
 
 export type Attributes = Record<AttrKey, number>;
 
 export interface CharacterDraft {
+  /** 开局随机金手指 id（见 core/constants.GOLDEN_FINGERS） */
+  goldenFinger?: string;
   name: string;
   gender: 'male' | 'female';
   origin: string;
@@ -37,6 +40,16 @@ export interface Character {
   spiritStones: number;
   karma: number;
   attributes: Attributes;
+  /** 开局随机金手指 id（见 core/constants.GOLDEN_FINGERS） */
+  goldenFinger?: string;
+  /** 心魔值（0–100，闭关与渡心魔劫累积，见 core/cultivation） */
+  innerDemon?: number;
+  /** 体质（凡体 / 灵体 / 玉体 / 道体，见 core/character.CONSTITUTIONS） */
+  constitution?: ConstitutionId;
+  /** 灵根淬炼进度（0–100，圆满则灵根升阶） */
+  rootProgress?: number;
+  /** 体质淬炼进度（0–100，圆满则体质蜕变） */
+  constitutionProgress?: number;
 }
 
 export interface Position {

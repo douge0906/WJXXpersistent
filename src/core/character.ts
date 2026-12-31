@@ -1,7 +1,7 @@
 // 万劫问仙 · 角色创建与成长数值
-import { ATTR_KEYS, ATTR_RANGES, ELEMENTS, GIVEN_NAMES, REALMS, SPIRIT_ROOTS, SURNAMES } from './constants';
+import { ATTR_KEYS, ATTR_RANGES, ELEMENTS, GIVEN_NAMES, GOLDEN_FINGERS, REALMS, SPIRIT_ROOTS, SURNAMES } from './constants';
 import type { AttrKey, Element } from './constants';
-import { createRng } from './rng';
+import { createRng, hashString } from './rng';
 import { normalizeAppearance, randomAppearance } from './appearance';
 import type { Attributes, Character, CharacterDraft } from './types';
 
@@ -23,6 +23,48 @@ export const ORIGINS: OriginDef[] = [
 
 export function originById(id: string): OriginDef {
   return ORIGINS.find((o) => o.id === id) ?? ORIGINS[0];
+}
+
+/** 体质（阶段15 修炼系统）：闭关淬炼可逐阶提升，提升后气血 / 灵力上限加成 */
+export type ConstitutionId = 'mortal' | 'spirit' | 'jade' | 'dao';
+
+export interface ConstitutionDef {
+  id: ConstitutionId;
+  name: string;
+  desc: string;
+  /** 气血上限加成（0.08 = +8%） */
+  hpBonus: number;
+  /** 灵力上限加成（0.08 = +8%） */
+  mpBonus: number;
+  /** 心魔增长减免（0.1 = -10%） */
+  demonResist: number;
+  /** 闭关所得修为加成（0.05 = +5%） */
+  cultivationBonus: number;
+}
+
+/** 体质由低到高：凡体 → 灵体 → 玉体 → 道体 */
+export const CONSTITUTIONS: ConstitutionDef[] = [
+  { id: 'mortal', name: '凡体', desc: '血肉凡胎，尚无灵性。', hpBonus: 0, mpBonus: 0, demonResist: 0, cultivationBonus: 0 },
+  { id: 'spirit', name: '灵体', desc: '灵气入体如归，经脉渐通。', hpBonus: 0.08, mpBonus: 0.08, demonResist: 0.1, cultivationBonus: 0.05 },
+  { id: 'jade', name: '玉体', desc: '骨如玉琢，灵力自生。', hpBonus: 0.16, mpBonus: 0.16, demonResist: 0.2, cultivationBonus: 0.1 },
+  { id: 'dao', name: '道体', desc: '身合大道，万法不侵。', hpBonus: 0.25, mpBonus: 0.25, demonResist: 0.35, cultivationBonus: 0.2 },
+];
+
+export function normalizeConstitutionId(id: unknown): ConstitutionId {
+  return CONSTITUTIONS.find((x) => x.id === id)?.id ?? 'mortal';
+}
+
+export function constitutionDef(id?: string): ConstitutionDef {
+  return CONSTITUTIONS.find((x) => x.id === id) ?? CONSTITUTIONS[0];
+}
+
+export function constitutionIndex(id?: string): number {
+  return CONSTITUTIONS.findIndex((x) => x.id === normalizeConstitutionId(id));
+}
+
+/** 下一阶体质（已是道体返回 null） */
+export function nextConstitution(id?: string): ConstitutionDef | null {
+  return CONSTITUTIONS[constitutionIndex(id) + 1] ?? null;
 }
 
 export function spiritRootByName(name: string) {
@@ -62,6 +104,7 @@ export function rollCharacter(seed?: number): CharacterDraft {
     gender: rng.chance(0.5) ? 'male' : 'female',
     origin: origin.id,
     spiritRoot: rng.pick(SPIRIT_ROOTS).name,
+    goldenFinger: rng.pick(GOLDEN_FINGERS).id,
     element,
     attributes: attrs,
     appearance: randomAppearance(rng.int(1, 0x7fffffff), element),
@@ -94,6 +137,13 @@ export function createCharacter(draft: CharacterDraft): Character {
     spiritStones: 30,
     karma: 0,
     attributes: attrs,
+    goldenFinger: GOLDEN_FINGERS.some((f) => f.id === draft.goldenFinger)
+      ? (draft.goldenFinger as string)
+      : GOLDEN_FINGERS[Math.abs(hashString(`${draft.name}|${draft.origin}`)) % GOLDEN_FINGERS.length].id,
+    innerDemon: 0,
+    constitution: 'mortal',
+    rootProgress: 0,
+    constitutionProgress: 0,
   };
 }
 

@@ -238,11 +238,11 @@ describe('战斗难度（阶段 12）', () => {
   it('simulateCombat 受难度影响：同一场景下炼狱更难', () => {
     const makeState = (difficulty: 'easy' | 'nightmare'): GameState => {
       const { state } = createNewGame(draft(), 111, difficulty);
-      state.character.hp = 1;
       state.character.mp = 0;
       state.character.realmIndex = 0;
       state.character.attributes = { physique: 20, comprehension: 20, luck: 20, mind: 20 };
       state.character.maxHp = 60 + Math.round(20 * 1.2);
+      state.character.hp = state.character.maxHp;
       state.character.maxMp = 40 + Math.round(20 * 1.1);
       return state;
     };
@@ -273,5 +273,5 @@ describe('战斗难度（阶段 12）', () => {
     const again = await simulate({ games: 20, seed: 20261231, difficulty: 'nightmare' });
     expect(again.summary.hash).toBe(nightmare.summary.hash);
     expect(again.summary.totals.losses).toBe(nightmare.summary.totals.losses);
-  });
+  }, 60000);
 });

@@ -59,6 +59,7 @@ import {
   type TechniqueDef,
 } from '../core/techniques';
 import { buyGood, sellItem, sellableItems } from '../core/market';
+import { isTeleportActivated, teleportPois, teleportTo } from '../core/teleport';
 import { codexIdForInventoryKey, codexProgress, recordCodexEntry, syncCodexFromState } from '../core/codex';
 import {
   ENEMY_NAMES,
@@ -142,6 +143,8 @@ export interface LifeResult {
   gathers: number;
   crafted: number;
   trades: number;
+  /** 经由传送阵传送的次数 */
+  teleports: number;
   /** 拜入的宗门 id */
   sectId: string | null;
   /** 完成的宗门任务数 */
@@ -204,6 +207,7 @@ export interface SimulationSummary {
     gathers: number;
     crafted: number;
     trades: number;
+    teleports: number;
     sectQuests: number;
     tournaments: number;
     tournamentWins: number;
@@ -448,6 +452,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     gathers: 0,
     crafted: 0,
     trades: 0,
+    teleports: 0,
     sectQuests: 0,
     tournaments: 0,
     tournamentWins: 0,
@@ -467,6 +472,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     totals.gathers += l.gathers;
     totals.crafted += l.crafted;
     totals.trades += l.trades;
+    totals.teleports += l.teleports;
     totals.sectQuests += l.sectQuests;
     totals.tournaments += l.tournaments;
     totals.tournamentWins += l.tournamentWins;
@@ -517,7 +523,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     lives: lives.map((l) => [
       l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins, l.losses,
       l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.trades,
-      l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.legacy,
+      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.legacy,
     ]),
   })));
   return {
@@ -628,6 +634,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
     let gathers = 0;
     let crafted = 0;
     let trades = 0;
+    let teleports = 0;
     let sectQuests = 0;
     let tournaments = 0;
     let tournamentWins = 0;
@@ -780,6 +787,17 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
         }
       }
 
+      // 5e) 传送阵：停留于传送阵时，若另有已激活传送阵且灵石足够，则付路费传送
+      if (poi.kind === 'teleport' && step % 5 === 0) {
+        const target = teleportPois(world).find(
+          (p) => p.id !== poi.id && isTeleportActivated(st, p.id),
+        );
+        if (target) {
+          const res = teleportTo(st, world, poi.id, target.id);
+          if (res.ok) teleports += 1;
+        }
+      }
+
       // 6) 破境与天劫
       const bt = breakthroughStatus(st);
       if (bt.ready) {
@@ -854,6 +872,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       gathers,
       crafted,
       trades,
+      teleports,
       sectId: state.sect?.id ?? null,
       sectQuests,
       tournaments,

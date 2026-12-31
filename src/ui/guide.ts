@@ -8,7 +8,8 @@ export interface GuideHandlers {
 
 const GUIDE_LINES: Array<{ key: string; title: string; text: string }> = [
   { key: 'WASD', title: '行走大地', text: 'WASD 移动，Q / R 旋转视角，踏入未知之地会遇人遇事。' },
-  { key: 'E', title: '互动地标', text: '靠近地标按 E 进入：村落、宗门可访人问道，遗迹、秘境、妖巢潜藏凶险。' },
+  { key: 'E', title: '互动地标', text: '靠近地标按 E 进入：村落、宗门可访人问道，传送阵可往来已到访之阵，遗迹、秘境、妖巢潜藏凶险。' },
+  { key: '传送', title: '传送阵往来', text: '亲身到访过的传送阵会自动激活，启动后可按距离耗灵石瞬移至其它已激活的传送阵。' },
   { key: 'G', title: '采集灵材', text: '在灵田、矿脉、妖穴按 G 采集灵草、矿石与妖丹。' },
   { key: 'B', title: '百艺修行', text: '按 B 打开百艺：炼丹、炼器、符箓、阵法、御兽，各有玩法。' },
   { key: '1-6', title: '术法剑修', text: '数字键 1–4 施放术法 / 剑诀 / 符箓 / 丹术，5–6 御剑；左键或 J 普攻，Shift / 空格闪避。' },

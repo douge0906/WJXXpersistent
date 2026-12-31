@@ -894,4 +894,42 @@
 
 ### 下一步
 - 阶段 6c：配置 `VITE_IMAGE_API_*` 后执行 `node scripts/gen_assets.mjs --source api` 用真实图像 API 替换程序化素材。
-- 后续可继续扩展：宗门秘境 / 世界事件 / 传送阵互联 / 更多敌人与 Boss 机制。
+- 后续可继续扩展：宗门秘境 / 世界事件 / 更多敌人与 Boss 机制。
+
+## 2026-12-31 · 会话 42（P28 阶段 13：传送阵互联）
+
+### 完成
+- **规则层**（新建 `src/core/teleport.ts`）：
+  - `TELEPORT_BASE_COST = 10`、`TELEPORT_COST_PER_TILE = 0.5`；路费 `teleportCost(from, to) = Math.max(10, Math.round(10 + 距离 × 0.5))`。
+  - `teleportPois(world)` 列出全部传送阵地标；`isTeleportActivated(state, poiId)` 以 `state.visitedPoiIds.includes(poiId)` 判定（亲身到访即激活）。
+  - `teleportNodes(world, state, fromPoiId)` 输出每座传送阵的 `activated` / `isCurrent` / `distance` / `cost`。
+  - `teleportCheck(state, world, fromPoiId, targetPoiId)` 依次校验并给出明确提示：「此处并无传送阵。」「并无此传送阵。」「你已在此阵之中。」「「X」尚未激活，需亲身到访过此阵方可传送。」「灵石不足：需 N，现有 M。」；成功返回「可耗 N 灵石传送至「X」。」。
+  - `teleportTo(state, world, fromPoiId, targetPoiId)` 校验通过后扣灵石、把 `state.position` 设为目标阵坐标 +0.5、调用 `addJournal(state, \`传送至 X\`, msg, 'explore')`，返回「于「A」启阵，耗 N 灵石，瞬息抵达「B」。」。
+- **界面**（新建 `src/ui/teleport.ts`）：`createTeleportModal({world, state, fromPoiId, onTeleport, onClose})`，弹窗 `#teleport-modal`：标题「传送阵」、副标题「星移万里，唯亲身到访过之阵彼此通达；启阵需耗灵石，阵远则费多。」、`#teleport-stones`、`#teleport-list`（每座 `.teleport-node[data-poi]` 含图标 `/assets/gen/rune_array.png`、名称、`当前所在 / 已激活 / 尚未激活 · 相距 N 格 · 路费 N 灵石`、锁定/可传送提示、按钮 `#btn-teleport-${id}`，未激活/灵石不足时 disabled）、`#teleport-message`、`#btn-teleport-close`；仅有一座传送阵时显示空状态提示。
+- **接入** `src/app.ts`：
+  - 导入 `createTeleportModal`；`let teleportWrap: HTMLDivElement | null = null;`；调试接口类型与实现新增 `openTeleport(poiId: string): boolean`（校验地标存在且为 teleport）。
+  - `openTeleport(fromPoiId, force = false)`：传送成功后调用 `worldRender.teleport(target.x + 0.5, target.y + 0.5)`、更新 `state.position`、`saveCurrent(state)`、播放音效、toast 提示并关闭弹窗。
+  - `showPoiStory`：`poi.kind === 'teleport'` 时在地标弹窗最前加入「启动传送阵」按钮 `#btn-poi-teleport`，「与人交谈」降为普通按钮。
+  - `destroyWorld()` 重置 `teleportWrap = null`。
+- **世界地图**（`src/ui/map.ts`）：传送阵绘制外圈光环（已激活亮青色 `#8fe0ff`，未激活半透明），图例标注「传送阵（到访激活）」。
+- **新手指引**（`src/ui/guide.ts`）：新增「传送阵往来」条目，并在地标条目补充传送阵说明。
+- **样式**（`src/ui/styles.css`）：新增「阶段 13：传送阵」样式块（弹窗、灵石栏、节点卡、激活/当前状态、按钮、消息）。
+- **模拟器**：
+  - `src/sim/simulate.ts`：每 5 步停留在传送阵时，若另有已激活传送阵则调用 `teleportTo` 传送；`LifeResult` / `totals` 新增 `teleports` 并纳入可复现哈希。
+  - `scripts/simulate.mjs`：报告累计行新增「· 传送 N」。
+- **测试**（新建 `tests/phase13.test.ts`，9 项）：世界传送阵数量与定义；激活判定；路费按距离计算与对称性；`teleportNodes` 状态/距离/路费；`teleportCheck` 各类失败原因与成功提示；`teleportTo` 扣费/移动/见闻记录且失败不扣费；双向互通多次扣费；存档读写保留激活状态；模拟器接入、统计汇总与哈希复现。
+
+### 验证
+- `npx tsc --noEmit`：通过（TSC_EXIT=0）。
+- `npx vitest run`：**21 个测试文件 / 190 项全绿**（`tests/phase13.test.ts` 9 项）。
+- `node scripts/vite-run.mjs build`：成功（dist/assets/index-D4lMGEh3.css 83.04 kB、dist/assets/index-B8G9MrCa.js 771.59 kB）。
+- `node scripts/e2e_p28.mjs`：**24 步全 ✓**，新增第 17 步输出「✓ 传送阵互联：到访激活，耗 37 灵石由「流云传送阵」传送至「星移传送阵」，位置与存档同步」，末行「E2E P28 全部通过」；截图 `docs/screenshots/28_teleport_{poi,modal,done}.png` 人工确认正常。
+- 百局模拟 `node scripts/simulate.mjs --games=100`：耗时 5567ms，AI 调用 214953 次，提示 181322720 字，输出 31458655 字，约 53195344 token，平均每世 55.67ms、单次 AI 调用 0.026ms；结局 寿元耗尽 ×44 / 飞升 ×56；终局 大乘 44% / 渡劫 56%；平均境界 8.56（8–9）；平均寿元 3830.62 岁；平均步数 1271.54；遭遇 63604；战斗 13168（胜 13168 败 0）；破境 810；天劫 556（成 556）；发现地标 2900；采集 43855；百艺 11440；坊市 17263；传送 1727；宗门任务 31820；宗门大比 3142（夺魁 3142）；功法修习 546；传承点 3209；图鉴 52/55；哈希 896492199。
+- 四档难度百局（同种子）：轻松 平均 8.48 / 飞升 49 / 战斗 13061 全胜 / 天劫 548 成 548 / hash 653521226；标准 平均 8.56 / 飞升 56 / 战斗 13168 全胜 / hash 896492199；艰难 平均 8.58 / 飞升 58 / 战斗 13106 全胜 / hash 1682905362；炼狱 平均 8.74 / 飞升 74 / 战斗 12984（胜 12246 败 738）/ 天劫 575 成 574 / hash 2311064763。
+
+### 文档与版本
+- `docs/ROADMAP.md` 追加并勾选阶段 13；`docs/plans/P28-open-world-2.5d-ai.md` 阶段表追加阶段 13；README 更新到 v0.37.0；`package.json` 0.37.0；`src/ui/title.ts` `BUILD_LABEL = '构建 v0.37 · 万劫问仙 P28 · 半立体 3D · 传送阵互联'`。
+
+### 下一步
+- 阶段 6c：配置 `VITE_IMAGE_API_*` 后执行 `node scripts/gen_assets.mjs --source api` 用真实图像 API 替换程序化素材。
+- 后续可继续扩展：宗门秘境 / 世界事件 / Boss 机制 / 更多功法与功法组合。

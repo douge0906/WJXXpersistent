@@ -103,6 +103,7 @@ import { createHud, type Hud } from './ui/hud';
 import { createMapModal } from './ui/map';
 import { createMarketModal } from './ui/market';
 import { createSectModal } from './ui/sect';
+import { createTeleportModal } from './ui/teleport';
 import { createDeathModal, createReincarnationModal } from './ui/reincarnation';
 import { createLogModal, createSettingsModal } from './ui/settings';
 import { createAssetsModal } from './ui/assets';
@@ -128,6 +129,7 @@ declare global {
       openArts(): boolean;
       openMarket(): boolean;
       openSect(): boolean;
+      openTeleport(poiId: string): boolean;
       openBreakthrough(): boolean;
       openCodex(): boolean;
       openReincarnation(): boolean;
@@ -208,6 +210,7 @@ export function createGameApp(root: HTMLElement): GameApp {
   let artsWrap: HTMLDivElement | null = null;
   let marketWrap: HTMLDivElement | null = null;
   let sectWrap: HTMLDivElement | null = null;
+  let teleportWrap: HTMLDivElement | null = null;
   let rng = createRng(((Date.now() ^ 0x51ed270b) >>> 0) || 1);
   const actorMap = new Map<string, { handle: ActorHandle; lastX: number; lastY: number }>();
   const enemyBars = new Map<string, { wrap: HTMLDivElement; fill: HTMLDivElement }>();
@@ -632,6 +635,44 @@ export function createGameApp(root: HTMLElement): GameApp {
     clear(modalLayer);
     sectWrap = handle.root;
     modalLayer.appendChild(sectWrap);
+  };
+
+  // ---------- 传送阵弹窗 ----------
+  const openTeleport = (fromPoiId: string, force = false): void => {
+    if (!state || !world || combat.active) return;
+    if (modalOpen && !force) return;
+    if (teleportWrap) return;
+    let handle: { root: HTMLDivElement; destroy(): void } | null = null;
+    handle = createTeleportModal({
+      world,
+      state,
+      fromPoiId,
+      onTeleport: (target, message) => {
+        if (worldRender) worldRender.teleport(target.x + 0.5, target.y + 0.5);
+        if (state) {
+          state.position.x = target.x + 0.5;
+          state.position.y = target.y + 0.5;
+          saveCurrent(state);
+        }
+        playSfx('success');
+        toast.show(message);
+        handle?.destroy();
+        teleportWrap?.remove();
+        teleportWrap = null;
+        closeModal();
+      },
+      onClose: () => {
+        handle?.destroy();
+        teleportWrap?.remove();
+        teleportWrap = null;
+        closeModal();
+      },
+    });
+    modalOpen = true;
+    worldRender?.setInputEnabled(false);
+    clear(modalLayer);
+    teleportWrap = handle.root;
+    modalLayer.appendChild(teleportWrap);
   };
 
   // ---------- 采集（灵田 / 矿脉 / 妖穴） ----------
@@ -1125,10 +1166,23 @@ export function createGameApp(root: HTMLElement): GameApp {
                 },
               ]
             : []),
+          ...(poi.kind === 'teleport'
+            ? [
+                {
+                  label: '启动传送阵',
+                  id: 'btn-poi-teleport',
+                  className: 'btn btn-small btn-primary',
+                  onClick: () => openTeleport(poi.id, true),
+                },
+              ]
+            : []),
           {
             label: '与人交谈',
             id: 'btn-poi-talk',
-            className: poi.kind === 'market' || poi.kind === 'sect' ? 'btn btn-small' : 'btn btn-small btn-primary',
+            className:
+              poi.kind === 'market' || poi.kind === 'sect' || poi.kind === 'teleport'
+                ? 'btn btn-small'
+                : 'btn btn-small btn-primary',
             onClick: () => void startDialogue(poi),
           },
           {
@@ -1547,6 +1601,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     artsWrap = null;
     marketWrap = null;
     sectWrap = null;
+    teleportWrap = null;
     worldScreen?.remove();
     worldScreen = null;
     enemyBarLayer = null;
@@ -1812,6 +1867,12 @@ export function createGameApp(root: HTMLElement): GameApp {
     openSect: (): boolean => {
       if (!state || modalOpen || combat.active) return false;
       openSect();
+      return true;
+    },
+    openTeleport: (poiId: string): boolean => {
+      if (!state || modalOpen || combat.active || !world) return false;
+      if (!world.pois.some((p) => p.id === poiId && p.kind === 'teleport')) return false;
+      openTeleport(poiId);
       return true;
     },
     openBreakthrough: (): boolean => {

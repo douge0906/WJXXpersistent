@@ -41,6 +41,14 @@ export function createMapModal(
       ctx.strokeStyle = visited ? '#f5d27a' : discovered ? '#f2e8d0' : 'rgba(30,30,30,0.6)';
       ctx.lineWidth = visited ? 2 : 1;
       ctx.stroke();
+      // 传送阵：外圈光环表示是否已激活（亲身到访过即可互通）
+      if (poi.kind === 'teleport') {
+        ctx.beginPath();
+        ctx.arc(px, py, visited ? 9 : 6.5, 0, Math.PI * 2);
+        ctx.strokeStyle = visited ? '#8fe0ff' : 'rgba(143, 224, 255, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
       if (discovered) {
         ctx.font = '11px "Microsoft YaHei", sans-serif';
         ctx.fillStyle = '#120e0a';
@@ -75,7 +83,12 @@ export function createMapModal(
     poiLegend.appendChild(
       el('span', { className: 'legend-item' }, [
         el('span', { className: 'legend-dot', style: { background: hexCss(POI_DEFS[kind].color) } }),
-        el('span', { text: POI_DEFS[kind].label + (POI_DEFS[kind].hostile ? '（险）' : '') }),
+        el('span', {
+          text:
+            POI_DEFS[kind].label +
+            (POI_DEFS[kind].hostile ? '（险）' : '') +
+            (kind === 'teleport' ? '（到访激活）' : ''),
+        }),
       ]),
     );
   }

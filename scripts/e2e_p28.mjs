@@ -1126,6 +1126,115 @@ try {
     `✓ 战斗难度与敌人多样性：标准/炼狱/艰难切换并同步存档，击败${ghost.name}，战利品 灵石 +${expectStones}、修为 +${expectCult}，图鉴收录鬼修`,
   );
 
+  // 17. 传送阵互联：到访激活 → 未激活禁用 → 激活后可传送 → 扣灵石/移动/存档同步
+  const worldPoisForTp = await page.evaluate(() => window.__wjxxDebug.getWorldPois());
+  const tpPois = worldPoisForTp.filter((p) => p.kind === 'teleport');
+  assert(tpPois.length >= 2, `世界应至少有两座传送阵（实际 ${tpPois.length}）`);
+  const tpA = tpPois[0];
+  const tpB = tpPois[1];
+  const tpBefore = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { stones: st.character.spiritStones, visited: [...st.visitedPoiIds] };
+  });
+  assert(!tpBefore.visited.includes(tpA.id), '第一座传送阵初始应未激活');
+  assert(!tpBefore.visited.includes(tpB.id), '第二座传送阵初始应未激活');
+
+  // 首次到访第一座传送阵：自动激活，地标弹窗出现「启动传送阵」
+  await page.evaluate((id) => window.__wjxxDebug.forcePoi(id), tpA.id);
+  await waitFor(page, '#poi-modal', 15000, '传送阵地标介绍弹窗');
+  assert((await page.locator('#btn-poi-teleport').count()) === 1, '传送阵地标应有「启动传送阵」入口');
+  const tpBtnText = await page.locator('#btn-poi-teleport').innerText();
+  assert(tpBtnText.includes('启动传送阵'), `入口按钮文案应为「启动传送阵」，实际 ${tpBtnText}`);
+  await page.screenshot({ path: resolve(outDir, '28_teleport_poi.png') });
+  await page.click('#btn-poi-teleport');
+  await waitFor(page, '#teleport-modal', 15000, '传送阵弹窗');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: resolve(outDir, '28_teleport_modal.png') });
+
+  const tpInitial = await page.evaluate(({ a, b }) => {
+    const st = window.__wjxxDebug.getState();
+    const nodeA = document.querySelector(`.teleport-node[data-poi="${a}"]`);
+    const nodeB = document.querySelector(`.teleport-node[data-poi="${b}"]`);
+    const btnB = document.querySelector(`#btn-teleport-${b}`);
+    return {
+      stonesText: document.querySelector('#teleport-stones')?.textContent ?? '',
+      stones: st.character.spiritStones,
+      aCurrent: !!nodeA && nodeA.classList.contains('current'),
+      aActivated: !!nodeA && nodeA.classList.contains('activated'),
+      bActivated: !!nodeB && nodeB.classList.contains('activated'),
+      bDisabled: btnB ? btnB.disabled : null,
+      bHint: nodeB?.querySelector('.teleport-node-hint')?.textContent ?? '',
+      message: document.querySelector('#teleport-message')?.textContent ?? '',
+    };
+  }, { a: tpA.id, b: tpB.id });
+  assert(tpInitial.stonesText === `灵石：${tpInitial.stones}`, `传送阵弹窗应显示当前灵石（实际：${tpInitial.stonesText}）`);
+  assert(tpInitial.aCurrent && tpInitial.aActivated, '当前所在传送阵应标记为当前且已激活');
+  assert(!tpInitial.bActivated && tpInitial.bDisabled === true, '未到访的传送阵应未激活并禁用传送按钮');
+  assert(tpInitial.bHint.includes('尚未激活'), `未激活提示应说明需亲身到访（实际：${tpInitial.bHint}）`);
+  assert(tpInitial.message.includes('基础路费'), `初始提示应说明基础路费（实际：${tpInitial.message}）`);
+
+  await page.click('#btn-teleport-close');
+  await page.waitForFunction(() => window.__wjxxDebug.getModal() === null, null, { timeout: 8000 });
+  assert((await page.locator('#teleport-modal').count()) === 0, '关闭后传送阵弹窗应移除');
+
+  // 到访第二座传送阵：自动激活后可返回第一座
+  await page.evaluate((id) => window.__wjxxDebug.forcePoi(id), tpB.id);
+  await waitFor(page, '#poi-modal', 15000, '第二座传送阵介绍弹窗');
+  const tpBActivated = await page.evaluate((id) => window.__wjxxDebug.getState().visitedPoiIds.includes(id), tpB.id);
+  assert(tpBActivated, '到访第二座传送阵后应自动激活');
+  await page.click('#btn-poi-teleport');
+  await waitFor(page, '#teleport-modal', 15000, '第二座传送阵弹窗');
+
+  const tpReady = await page.evaluate(({ a }) => {
+    const st = window.__wjxxDebug.getState();
+    const nodeA = document.querySelector(`.teleport-node[data-poi="${a}"]`);
+    const btnA = document.querySelector(`#btn-teleport-${a}`);
+    return {
+      stones: st.character.spiritStones,
+      aActivated: !!nodeA && nodeA.classList.contains('activated'),
+      aDisabled: btnA ? btnA.disabled : null,
+      aStatus: nodeA?.querySelector('.teleport-node-status')?.textContent ?? '',
+    };
+  }, { a: tpA.id });
+  assert(tpReady.aActivated && tpReady.aDisabled === false, '已激活的传送阵应可传送');
+  const costMatch = tpReady.aStatus.match(/路费 (\d+) 灵石/);
+  assert(!!costMatch, `节点状态应显示路费（实际：${tpReady.aStatus}）`);
+  const tpCost = Number(costMatch[1]);
+  assert(tpCost >= 10, `传送路费应不少于 10 灵石（实际 ${tpCost}）`);
+
+  await page.click(`#btn-teleport-${tpA.id}`);
+  await page.waitForFunction(() => window.__wjxxDebug.getModal() === null, null, { timeout: 8000 });
+  await page.waitForTimeout(300);
+  const tpAfter = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    const saved = JSON.parse(localStorage.getItem('wjxx.save.v3.slot1') || 'null');
+    const last = st.journal[st.journal.length - 1];
+    return {
+      stones: st.character.spiritStones,
+      x: st.position.x,
+      y: st.position.y,
+      savedX: saved?.position?.x ?? null,
+      savedY: saved?.position?.y ?? null,
+      lastTitle: last?.title ?? '',
+      lastKind: last?.kind ?? '',
+    };
+  });
+  assert(tpAfter.stones === tpReady.stones - tpCost, `传送应扣除路费 ${tpCost} 灵石（${tpReady.stones} → ${tpAfter.stones}）`);
+  assert(
+    tpAfter.x === tpA.x + 0.5 && tpAfter.y === tpA.y + 0.5,
+    `传送后应到达第一座传送阵（${tpA.x + 0.5}, ${tpA.y + 0.5}），实际 (${tpAfter.x}, ${tpAfter.y})`,
+  );
+  assert(
+    tpAfter.savedX === tpA.x + 0.5 && tpAfter.savedY === tpA.y + 0.5,
+    `存档位置应同步到目标传送阵（实际 ${tpAfter.savedX}, ${tpAfter.savedY}）`,
+  );
+  assert(tpAfter.lastTitle === `传送至 ${tpA.name}`, `见闻记录应为「传送至 ${tpA.name}」（实际：${tpAfter.lastTitle}）`);
+  assert(tpAfter.lastKind === 'explore', `见闻记录类型应为 explore（实际：${tpAfter.lastKind}）`);
+  await page.screenshot({ path: resolve(outDir, '28_teleport_done.png') });
+  console.log(
+    `✓ 传送阵互联：到访激活，耗 ${tpCost} 灵石由「${tpB.name}」传送至「${tpA.name}」，位置与存档同步`,
+  );
+
   if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));
   }

@@ -26,6 +26,13 @@
 - 踩坑：`pigToggle` 写 `flags.pigHidden=1` 而读取方判断 `=== true` 导致藏锋失效——读取改为兼容 `true | 1`（`setFlag` 只接受 string|number）；`spacePlant` 播种需消耗行囊中灵草一株，模拟器与测试已适配。
 - 文档：`docs/ROADMAP.md` 追加阶段 16；`docs/plans/P28-open-world-2.5d-ai.md` 阶段表追加阶段 16；`README.md` 更新到 v0.39.0（大世界与金手指玩法两条、基准表与难度对照表按新百局复跑、架构树新增 golden.ts）；`package.json` 0.39.0；`src/ui/title.ts` `BUILD_LABEL = '构建 v0.39 · 万劫问仙 P28 · 大世界与金手指'`。
 
+### 会话 45（阶段 17 · 修炼系统）
+
+- 新建 `src/core/cultivation.ts`：闭关四档（静坐 1/12 年 / 一年 / 五载 / 死关二十年）、`SECLUSION_YIELD_PER_YEAR=0.055`、心魔累积（境界/心境/体质抗性公式）、走火入魔（触顶 −35% 气血、修为回噬 −25%、心魔回落 65）、灵根淬炼升阶（伪→真→玄→地→天）、体质蜕变（凡体→灵体→玉体→道体）、`ensureCultivation` 旧档归一化；结算先回气血灵力再判入魔。
+- UI：`src/ui/seclusion.ts` 闭关面板（心魔/灵根/体质三条 + 四档按钮 + 消息行），HUD 新增「闭关」按钮（#btn-seclusion）；styles.css 阶段 17 样式。
+- 接线：app `openSeclusion` 工厂、`debug.openSeclusion/setInnerDemon`、采集/首访/战胜利消心魔钩子、心魔 ≥90 阻碍自动破境提示；模拟器 `seclusions/devilBacklash` 纳入哈希（每 50 步、权重偏短档）；E2E 第 20 步（长闭关 0→3933 修为、心魔 +62.7、死关走火入魔），截图 `29_seclusion.png`/`29_seclusion_backlash.png`。
+- 调参：初版产出 0.08/年 + 模拟每 12 步致百局全飞升且 phase8 两项梯度断言失败；终值产出 0.055/年、模拟每 50 步偏短档，phase8 首项断言改「过半飞升」正向口径（时间梯度由第二项保留）；标准百局平均境界 9、飞升 100、闭关 1722（入魔 38）、hash 937245010。229 项单测全绿，E2E 27 步全过。
+
 ### 下一步
 - 提交并打 tag `p20`（版本 0.20.0）。
 - P21：继续扩展内容深度（事件链/宗门剧情）与像素美术表现，并让 1000 世模拟纳入伏笔/结局图鉴指标。

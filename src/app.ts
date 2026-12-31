@@ -106,12 +106,14 @@ import { createMarketModal } from './ui/market';
 import { createSectModal } from './ui/sect';
 import { createTeleportModal } from './ui/teleport';
 import { createGoldenModal } from './ui/golden';
+import { createSeclusionModal } from './ui/seclusion';
 import {
   GOLDEN_FINGERS,
   pigDamageMult,
   recordSystemGather,
   recordSystemVisit,
 } from './core/golden';
+import { demonBlocksBreakthrough, ensureCultivation, innerDemonOf, relieveDemon, seclude } from './core/cultivation';
 import { goldenFingerDef } from './core/constants';
 import { createDeathModal, createReincarnationModal } from './ui/reincarnation';
 import { createLogModal, createSettingsModal } from './ui/settings';
@@ -142,6 +144,8 @@ declare global {
       openBreakthrough(): boolean;
       openGolden(): boolean;
       setGoldenFinger(id: string): boolean;
+      openSeclusion(): boolean;
+      setInnerDemon(n: number): boolean;
       openCodex(): boolean;
       openReincarnation(): boolean;
       gatherNearby(): boolean;
@@ -224,6 +228,7 @@ export function createGameApp(root: HTMLElement): GameApp {
   let sectWrap: HTMLDivElement | null = null;
   let teleportWrap: HTMLDivElement | null = null;
   let goldenWrap: HTMLDivElement | null = null;
+  let seclusionWrap: HTMLDivElement | null = null;
   let rng = createRng(((Date.now() ^ 0x51ed270b) >>> 0) || 1);
   const actorMap = new Map<string, { handle: ActorHandle; lastX: number; lastY: number }>();
   const enemyBars = new Map<string, { wrap: HTMLDivElement; fill: HTMLDivElement }>();
@@ -497,6 +502,8 @@ export function createGameApp(root: HTMLElement): GameApp {
         `修为已足，欲入「${bt.nextRealm}」须渡天劫（按 T 或点击「渡劫」）。`,
         'system',
       );
+    } else if (demonBlocksBreakthrough(st)) {
+      lines.push(`心魔缠身（${Math.round(innerDemonOf(st))}），破境被阻——先去采集、探索或胜战以消解心魔。`);
     } else {
       const realm = tryBreakthrough(st);
       if (realm) {
@@ -729,6 +736,7 @@ export function createGameApp(root: HTMLElement): GameApp {
         handle?.destroy();
         goldenWrap?.remove();
         goldenWrap = null;
+    seclusionWrap = null;
         closeModal();
       },
     });
@@ -737,6 +745,35 @@ export function createGameApp(root: HTMLElement): GameApp {
     clear(modalLayer);
     goldenWrap = handle.root;
     modalLayer.appendChild(goldenWrap);
+  };
+
+  const openSeclusion = (force = false): void => {
+    if (!state || combat.active) return;
+    if (modalOpen && !force) return;
+    if (seclusionWrap) return;
+    let handle: { root: HTMLDivElement; destroy(): void } | null = null;
+    handle = createSeclusionModal({
+      state,
+      onSeclude: (tierId) => {
+        if (!state) return '';
+        const res = seclude(state, tierId);
+        saveCurrent(state);
+        playSfx(res.backlash ? 'fail' : 'success');
+        toast.show(res.msg);
+        return res.msg;
+      },
+      onClose: () => {
+        handle?.destroy();
+        seclusionWrap?.remove();
+        seclusionWrap = null;
+        closeModal();
+      },
+    });
+    modalOpen = true;
+    worldRender?.setInputEnabled(false);
+    clear(modalLayer);
+    seclusionWrap = handle.root;
+    modalLayer.appendChild(seclusionWrap);
   };
 
   // ---------- 采集（灵田 / 矿脉 / 妖穴） ----------
@@ -759,6 +796,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     }
     toast.show(res.msg);
     recordSystemGather(state, res.items.length);
+    relieveDemon(state, 1);
     playSfx('coin');
     for (const it of res.items) {
       const meta = loadMeta();
@@ -1077,6 +1115,7 @@ export function createGameApp(root: HTMLElement): GameApp {
       );
       state.character.spiritStones += reward.stones;
       state.character.cultivation += reward.cultivation;
+      relieveDemon(state, 3);
       dropText = `　战利品：灵石 +${reward.stones}、修为 +${reward.cultivation}。`;
       // 击杀妖兽：记录可驯候选，并掉落兽骨 / 妖丹
       const kinds = combat.enemies.map((e) => e.kind);
@@ -1194,6 +1233,7 @@ export function createGameApp(root: HTMLElement): GameApp {
       const firstVisit = !state.visitedPoiIds.includes(poi.id);
       if (firstVisit) state.visitedPoiIds.push(poi.id);
       if (firstVisit) recordSystemVisit(state);
+      if (firstVisit) relieveDemon(state, 2);
       addJournal(state, `到访 ${poi.name}`, intro.description, 'explore');
       saveCurrent(state);
       showPoiStory(poi, intro);
@@ -1868,6 +1908,7 @@ export function createGameApp(root: HTMLElement): GameApp {
         onArts: () => openArts(),
         onBreakthrough: () => openBreakthrough(),
         onGoldenFinger: () => openGolden(),
+        onSeclusion: () => openSeclusion(),
         onCodex: () => openCodex(),
         onReincarnation: () => openReincarnation(),
         onSettings: () => openSettings(),
@@ -1889,6 +1930,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     // 旧存档补齐百艺状态，并恢复随行灵兽
     ensureArts(st);
     ensureTechniques(st);
+    ensureCultivation(st);
     if (!st.character.goldenFinger || !GOLDEN_FINGERS.some((f) => f.id === st.character.goldenFinger)) {
       const fr = createRng(hashString(`${st.character.name}|${st.character.origin}`));
       st.character.goldenFinger = fr.pick(GOLDEN_FINGERS).id;
@@ -2003,6 +2045,17 @@ export function createGameApp(root: HTMLElement): GameApp {
       state.character.goldenFinger = def.id;
       saveCurrent(state);
       toast.show(`金手指切换为：${def.name}`);
+      return true;
+    },
+    openSeclusion: (): boolean => {
+      if (!state || modalOpen || combat.active) return false;
+      openSeclusion(true);
+      return true;
+    },
+    setInnerDemon: (n: number): boolean => {
+      if (!state) return false;
+      state.character.innerDemon = Math.max(0, Math.min(100, n));
+      saveCurrent(state);
       return true;
     },
     openBreakthrough: (): boolean => {

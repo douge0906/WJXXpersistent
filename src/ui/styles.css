@@ -2364,3 +2364,93 @@ html.font-large .poi-label {
 .system-task-label { font-weight: 700; color: #6b4e1e; }
 .system-task-progress { color: #8a5a12; }
 .system-task-text { color: #8a7a5f; font-size: 12px; }
+
+/* ===== 阶段 17：修炼 / 闭关 ===== */
+.seclusion-modal {
+  width: min(560px, calc(100vw - 32px));
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+.seclusion-body {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+.seclusion-status {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.seclusion-line {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.seclusion-line.muted {
+  color: #8a7a5c;
+  font-size: 12.5px;
+}
+.seclusion-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.seclusion-bar-label {
+  width: 64px;
+  flex: none;
+  color: #6d5b3a;
+}
+.seclusion-bar {
+  flex: 1;
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(120, 96, 50, 0.18);
+  overflow: hidden;
+}
+.seclusion-bar-fill {
+  height: 100%;
+  border-radius: 5px;
+  transition: width 0.25s ease;
+}
+.seclusion-bar-fill.demon-ok {
+  background: #7fae5f;
+}
+.seclusion-bar-fill.demon-warn {
+  background: #e0a23c;
+}
+.seclusion-bar-fill.demon-danger {
+  background: #c93a2e;
+}
+.seclusion-bar-fill.root-fill {
+  background: #4f9fd0;
+}
+.seclusion-bar-fill.cons-fill {
+  background: #b46fd6;
+}
+.seclusion-bar-value {
+  width: 30px;
+  flex: none;
+  text-align: right;
+  color: #6d5b3a;
+}
+.seclusion-tiers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.seclusion-tier {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(150, 118, 58, 0.35);
+  border-radius: 8px;
+  background: rgba(255, 248, 232, 0.5);
+}
+.seclusion-tier-desc {
+  font-size: 13px;
+  line-height: 1.45;
+}

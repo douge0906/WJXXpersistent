@@ -27,6 +27,7 @@ import {
   spacePlant,
   systemTasks,
 } from '../core/golden';
+import { relieveDemon, seclude } from '../core/cultivation';
 import {
   BEAST_MAX_INTIMACY,
   PILLS,
@@ -176,6 +177,10 @@ export interface LifeResult {
   beastSkills: number;
   /** 金手指主动使用/领奖次数 */
   goldenUses: number;
+  /** 闭关修炼次数 */
+  seclusions: number;
+  /** 走火入魔次数 */
+  devilBacklash: number;
   /** 战斗落败次数 */
   losses: number;
   legacy: number;
@@ -235,6 +240,8 @@ export interface SimulationSummary {
     techniquesLearned: number;
     beastSkills: number;
     goldenUses: number;
+    seclusions: number;
+    devilBacklash: number;
     losses: number;
     legacyPoints: number;
   };
@@ -353,6 +360,14 @@ function tryTame(state: GameState, meta: MetaState, rng: Rng): boolean {
 }
 
 /** 在坊市做一笔买卖：灵石充裕时先换法宝，再买丹药；灵材富余时卖掉一件 */
+function trySeclusion(state: GameState, rng: Rng, step: number): { seclusions: number; backlash: number } {
+  if (step % 50 !== 0) return { seclusions: 0, backlash: 0 };
+  const roll = rng.next();
+  const tier = roll < 0.6 ? 'sit' : roll < 0.9 ? 'short' : 'long';
+  const res = seclude(state, tier);
+  return { seclusions: 1, backlash: res.backlash ? 1 : 0 };
+}
+
 function tryGolden(state: GameState): number {
   let uses = 0;
   const id = state.character.goldenFinger;
@@ -546,6 +561,8 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     techniquesLearned: 0,
     beastSkills: 0,
     goldenUses: 0,
+    seclusions: 0,
+    devilBacklash: 0,
     losses: 0,
     legacyPoints: 0,
   };
@@ -568,6 +585,8 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     totals.techniquesLearned += l.techniquesLearned;
     totals.beastSkills += l.beastSkills;
     totals.goldenUses += l.goldenUses;
+    totals.seclusions += l.seclusions;
+    totals.devilBacklash += l.devilBacklash;
     totals.legacyPoints += l.legacy;
   }
   const avg = (arr: number[]): number =>
@@ -614,7 +633,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     lives: lives.map((l) => [
       l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins, l.losses,
       l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.trades,
-      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.goldenUses, l.legacy,
+      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.goldenUses, l.seclusions, l.devilBacklash, l.legacy,
     ]),
   })));
   return {
@@ -732,6 +751,8 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
     let techniquesLearned = 0;
     let beastSkills = 0;
     let goldenUses = 0;
+    let seclusions = 0;
+    let devilBacklash = 0;
     let losses = 0;
     let steps = 0;
     let ended = false;
@@ -763,6 +784,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       // 1) 采集
       if (poi.kind === 'herb' || poi.kind === 'vein' || poi.kind === 'den') {
         const gr = gatherAtPoi(st, poi, lifeRng);
+        if (gr && gr.items.length > 0) relieveDemon(st, 1);
         if (gr && gr.items.length > 0) {
           gathers += 1;
           recordInventoryCodex(st, meta);
@@ -884,6 +906,13 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       // 5f) 金手指：按自身路线主动使用（请教/签到/催熟/种植收获/领任务/藏锋切换）
       goldenUses += tryGolden(st);
 
+      // 5g) 修炼闭关：每 12 步选一档闭关（快进岁月、涨修为、淬灵根体质、积心魔）
+      {
+        const sc = trySeclusion(st, lifeRng, step);
+        seclusions += sc.seclusions;
+        devilBacklash += sc.backlash;
+      }
+
       // 5e) 传送阵：停留于传送阵时，若另有已激活传送阵且灵石足够，则付路费传送
       if (poi.kind === 'teleport' && step % 5 === 0) {
         const target = teleportPois(world).find(
@@ -977,6 +1006,8 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       techniquesLearned,
       beastSkills,
       goldenUses,
+      seclusions,
+      devilBacklash,
       losses,
       legacy: life.legacy,
       aiCalls: callsAfter - callsBefore,

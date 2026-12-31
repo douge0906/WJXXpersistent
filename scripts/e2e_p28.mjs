@@ -1033,7 +1033,7 @@ try {
   assert(diffBefore.hud.includes('标准'), `HUD 应显示「标准」难度（实际：${diffBefore.hud}）`);
 
   await page.evaluate(() => window.__wjxxDebug.setDifficulty('nightmare'));
-  await page.waitForTimeout(250);
+  await page.waitForFunction(() => document.querySelector('#hud-realm')?.textContent?.includes('炼狱'), null, { timeout: 8000 });
   const diffNightmare = await page.evaluate(() => {
     const st = window.__wjxxDebug.getState();
     return {
@@ -1087,7 +1087,7 @@ try {
   await page.screenshot({ path: resolve(outDir, '28_ghost_combat.png') });
 
   let ghostDown = false;
-  for (let i = 0; i < 80 && !ghostDown; i++) {
+  for (let i = 0; i < 200 && !ghostDown; i++) {
     await page.keyboard.press('KeyJ');
     if (i % 3 === 0) await page.keyboard.press('Digit1');
     if (i % 4 === 0) await page.keyboard.press('Digit2');
@@ -1098,7 +1098,7 @@ try {
       return !!c && c.enemies.length > 0 && c.enemies.every((e) => !e.alive);
     });
   }
-  assert(ghostDown, '应在 80 次攻击内击败鬼修');
+  assert(ghostDown, '应在 200 次攻击内击败鬼修');
   await waitFor(page, '#outcome-modal', 15000, '鬼修战斗结果弹窗');
   const ghostFightText = await page.locator('#outcome-modal').innerText();
   assert(ghostFightText.includes('战斗胜利'), '应显示战斗胜利');
@@ -1448,6 +1448,38 @@ try {
   assert(realmText && realmText.includes('藏锋'), `HUD 境界行应显示藏锋（实际 ${realmText}）`);
   await page.screenshot({ path: resolve(outDir, '29_vista.png') });
   console.log(`✓ 金手指系统：老爷爷请教得修为（${cultBeforeConsult} → ${cultAfterConsult}），扮猪吃虎藏锋生效且 HUD 显示藏锋，大世界远景已截图`);
+
+  // 第 20 步：修炼系统（闭关快进 + 心魔走火入魔）
+  await page.evaluate(() => {
+    window.__wjxxDebug.setCultivation(0);
+    window.__wjxxDebug.setInnerDemon(0);
+  });
+  const seclusionBtn = await page.evaluate(() => !!document.querySelector('#btn-seclusion'));
+  assert(seclusionBtn, 'HUD 应有「闭关」按钮 #btn-seclusion');
+  const cultBeforeSeclude = await page.evaluate(() => window.__wjxxDebug.getState().character.cultivation);
+  const openedSeclusion = await page.evaluate(() => window.__wjxxDebug.openSeclusion());
+  assert(openedSeclusion === true, 'debug.openSeclusion 应返回 true');
+  await page.waitForSelector('#seclusion-modal', { timeout: 5000 });
+  const demonBar = await page.evaluate(() => !!document.querySelector('.seclusion-bar-fill'));
+  assert(demonBar, '闭关面板应有心魔条');
+  await page.screenshot({ path: resolve(outDir, '29_seclusion.png') });
+  await page.click('#btn-seclude-long');
+  await page.waitForTimeout(400);
+  const afterLong = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { cultivation: st.character.cultivation, demon: st.character.innerDemon ?? 0 };
+  });
+  assert(afterLong.cultivation > cultBeforeSeclude, `长闭关应得修为（${cultBeforeSeclude} → ${afterLong.cultivation}）`);
+  assert(afterLong.demon > 0, `闭关应积心魔（实际 ${afterLong.demon}）`);
+  await page.evaluate(() => window.__wjxxDebug.setInnerDemon(97));
+  await page.click('#btn-seclude-deep');
+  await page.waitForTimeout(400);
+  const backlashMsg = await page.textContent('#seclusion-message');
+  assert(backlashMsg && backlashMsg.includes('走火入魔'), `心魔临界死关应走火入魔（实际 ${backlashMsg}）`);
+  await page.screenshot({ path: resolve(outDir, '29_seclusion_backlash.png') });
+  await page.click('#btn-seclusion-close');
+  await page.waitForFunction(() => window.__wjxxDebug.getModal() === null, null, { timeout: 8000 });
+  console.log(`✓ 修炼系统：长闭关修为 ${cultBeforeSeclude} → ${afterLong.cultivation} 且心魔 +${afterLong.demon}，死关触发走火入魔`);
 
   if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));

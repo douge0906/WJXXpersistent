@@ -849,3 +849,49 @@
 ### 下一步
 - 阶段 6c：配置 `VITE_IMAGE_API_*` 后执行 `node scripts/gen_assets.mjs --source api` 用真实图像 API 替换程序化素材。
 - 后续可继续扩展：战斗难度档位与更多敌人种类、宗门秘境、传送阵与动态世界事件。
+
+---
+
+## 2026-12-31 · 会话 41（P28 阶段 12：战斗难度与敌人多样性）
+
+### 已完成
+- **难度规则层**（新建 `src/core/difficulty.ts`）：
+  - `DifficultyId = 'easy' | 'normal' | 'hard' | 'nightmare'`；`DifficultyDef { id, name, desc, enemyHp, enemyDamage, eliteChance, rewardMult, color }`；`DEFAULT_DIFFICULTY = 'normal'`；`ELITE_HP_MULT = 1.8`、`ELITE_DAMAGE_MULT = 1.4`、`ELITE_REWARD_MULT = 1.6`。
+  - `DIFFICULTIES`：轻松（hp ×0.8 / dmg ×0.8 / 精英 0% / 奖励 ×1）、标准（×1 / ×1 / 12% / ×1）、艰难（×2 / ×1.8 / 40% / ×1.25）、炼狱（×3 / ×2.5 / 80% / ×1.6）。
+  - 函数：`normalizeDifficulty(id: unknown)`（旧档与非法值回退标准）、`difficultyDef`、`difficultyLabel`、`difficultySpawnOptions(id)`、`difficultyRewardMult(id)`。
+- **敌人多样性**（`src/core/combat.ts`）：
+  - `EnemyKind` 由 6 种扩为 9 种：新增 `ghost` 鬼修、`puppet` 傀儡、`demonLord` 魔将；`ENEMY_BASE` 新增 ghost `{hp:70,damage:10,speed:3.0,attackRange:1.6,attackCooldown:1.4,aggroRange:12}`、puppet `{hp:112,damage:12,speed:1.9,attackRange:1.6,attackCooldown:2.0,aggroRange:10}`、demonLord `{hp:156,damage:18,speed:2.25,attackRange:1.8,attackCooldown:1.6,aggroRange:14}`。
+  - 新增 `ENEMY_REWARDS`（灵石 / 修为）：bandit 4/1、demonCultivator 6/2、rogue 5/2、wolf 3/1、tiger 6/2、serpent 4/2、ghost 7/3、puppet 7/3、demonLord 18/8。
+  - `EnemyState.elite: boolean`；`createEnemy(kind, x, y, realmIndex, rng, id?, opts?)` 支持 `hpMult / damageMult / elite`，精英名带「精英·」前缀；`spawnEnemies(kinds, around, realmIndex, rng, opts?: { hpMult?, damageMult?, eliteChance? })` 按精英概率生成。
+  - `CombatReward { stones, cultivation }` 与 `combatReward(enemies, difficulty)`：基础奖励 × 精英 1.6 × 难度奖励倍率。
+  - `enemyKindsForPoi(kind, rng, realmIndex = 0)`：高境界出现新敌人（妖巢境界 ≥5 有 20% 概率带魔将；灵脉境界 ≥2 有 35% 概率出「青鳞蟒 + 傀儡」；遗迹境界 ≥1 有 40% 概率出「鬼修 + 散修」或「傀儡 + 山匪」；秘境境界 ≥4 有 25% 概率仅出魔将、境界 ≥2 有 50% 概率出鬼修/傀儡 + 魔修）；低境界保持原组合。
+  - `src/core/sword.ts`：`ENEMY_ELEMENT` 新增 `ghost: 'water'`、`puppet: 'earth'`、`demonLord: 'fire'`。
+- **模型外观**（`src/render/models.ts`）：新增鬼修（青灰肤、深蓝袍、长发、青光眼）、傀儡（圆脸、土黄肤、褐袍）、魔将（高壮、赤眼、暗红袍、金色饰、带灵气光环）；`createEnemyModel(kind)` 统一走 `createCharacterModel(ENEMY_APPEARANCE[kind], { sword: true, aura: kind === 'demonLord' })`。
+- **存档与状态**：`src/core/types.ts` 新增 `GameState.difficulty?: DifficultyId`；`src/core/game.ts` 的 `createNewGame(draft, seed?, difficulty = DEFAULT_DIFFICULTY)` 写入归一化难度；`src/core/save.ts` 的 `parseSave` 对旧档难度做 `normalizeDifficulty`。
+- **界面**：
+  - `src/ui/create.ts`：创角页新增「难度」chips（`#chips-difficulty`，4 档带配色）与说明文字；`onConfirm(draft, difficulty)` 传递难度。
+  - `src/ui/hud.ts`：角色栏境界行显示当前难度名（如「… · 地灵根 · 艰难」）。
+  - `src/app.ts`：创角传递难度；`beginCombat` 调用 `enemyKindsForPoi(poi.kind, rng, state.character.realmIndex)`；`startCombat` 传 `difficultySpawnOptions(state.difficulty)`；`finishCombat` 胜利时按 `combatReward` 增加灵石与修为，并把「战利品：灵石 +N」「战利品：修为 +N」加入结算弹窗效果行（单独成行展示）；`ENEMY_ICONS` 新增 ghost → `rune_talisman`、puppet → `rune_array`、demonLord → `icon_sword`；`startWorld` 归一化难度；调试接口新增 `setDifficulty(id)`。
+- **模拟器**（`src/sim/simulate.ts`、`scripts/simulate.mjs`）：
+  - `SimulateOptions.difficulty`、`LifeResult.losses`、`SimulationSummary.difficulty / difficultyName`、`totals.losses`、`SimCombatResult.reward`。
+  - `simulateCombat` 使用难度生成选项并返回战利品；胜利时累加灵石与修为，失败计 `losses`；`summarize` 把难度与每世 `losses` 纳入哈希。
+  - CLI 新增 `--difficulty=easy|normal|hard|nightmare`，报告打印难度名与「战斗 N（胜 X · 败 Y）」。
+- **测试**：新建 `tests/phase12.test.ts` 12 项（难度目录/归一化/数值递增、9 种敌人含奖励与五行、`createEnemy` 倍率与精英、`spawnEnemies` 精英概率、`combatReward`、低/高境界敌人组合、图鉴 55 项含新敌人、新局默认/指定难度、存档读写与非法值归一化、`simulateCombat` easy 胜 / nightmare 败、模拟器难度摘要与哈希可复现）；`tests/phase8.test.ts` 平均境界上界 8.5 → 8.8，战斗断言改为 `wins + losses === combats`。
+- **E2E**（`scripts/e2e_p28.mjs`）：第 12 步创角校验 4 档难度 chips、选「艰难」后确认难度生效并显示在 HUD；新增第 16 步「战斗难度与敌人多样性」（标准 → 炼狱 → 艰难切换并同步存档；高属性高境界下遭遇并击败精英·鬼修，校验敌人数值公式与「精英·」前缀；结算弹窗显示「战利品：灵石 +14」「战利品：修为 +6」；图鉴收录 `enemy:ghost`；截图 `28_ghost_combat.png`、`28_ghost_result.png`）。
+- **文档与版本**：`docs/ROADMAP.md` 追加并勾选阶段 12；`docs/plans/P28-open-world-2.5d-ai.md` 阶段表追加阶段 12；README 更新到 v0.36.0；`package.json` 0.36.0；`src/ui/title.ts` `BUILD_LABEL = '构建 v0.36 · 万劫问仙 P28 · 半立体 3D · 难度与强敌'`。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 20 个测试文件 / 181 项全绿（`tests/phase12.test.ts` 12 项）。
+- `node scripts/vite-run.mjs build` 成功（dist/assets/index-CjE9EU43.css 81.87 kB、dist/assets/index-vfHUY-3j.js 767.07 kB）。
+- `node scripts/e2e_p28.mjs` 23 步全 ✓，新步骤输出「✓ 战斗难度与敌人多样性：标准/炼狱/艰难切换并同步存档，击败精英·鬼修，战利品 灵石 +14、修为 +6，图鉴收录鬼修」，末行「E2E P28 全部通过」。
+- 百局模拟（标准）`node scripts/simulate.mjs --games=100`：耗时 10226ms，AI 调用 213744 次，提示 180309738 字，输出 31275205 字，约 52896236 token；结局 寿元耗尽 ×48、飞升 ×52；终局 合体 1% / 大乘 47% / 渡劫 52%；平均境界 8.51（7–9）；平均寿元 3809.41 岁；平均步数 1264.47；战斗 13095（胜 13095 败 0）；破境 803；天劫 551（成 551）；发现地标 2900；采集 43597；百艺 11480；坊市 17167；宗门任务 31640；宗门大比 3126（夺魁 3126）；功法修习 546；传承点 3199；图鉴 52/55；哈希 3992501865。
+- 其余难度百局（同种子）：轻松 平均境界 8.49（飞升 51，战斗 13028 全胜，哈希 1436352868）；艰难 平均 8.62（飞升 62，战斗 13089 全胜，哈希 1157734826）；炼狱 平均 8.71（飞升 71，战斗 12304 胜 12304 / 败 669，天劫 573 成 571，哈希 378359263）。
+
+### 顺带修复
+- `src/app.ts` 的 `finishCombat`：此前战利品只写进给 AI 的叙述文本，结果弹窗看不到；现把「战利品：灵石 +N」「战利品：修为 +N」追加到 `applyOutcomeEffects` 返回的 `lines` 中，在结算弹窗明确展示。
+- `tests/phase12.test.ts` 初次运行因从 `../src/core/codex` 错误导入 `defaultMeta`（实际在 `../src/core/save`）导致 TS2305 与运行时 `TypeError: defaultMeta is not a function`，已修正导入。
+- `scripts/e2e_p28.mjs` 第 6 步 WASD 移动偶发位移不足（软件渲染首帧卡顿），改为按住 W 并用 `waitForFunction` 等待位移超过 0.3（最多 4 秒）后再松开，连续复跑通过。
+
+### 下一步
+- 阶段 6c：配置 `VITE_IMAGE_API_*` 后执行 `node scripts/gen_assets.mjs --source api` 用真实图像 API 替换程序化素材。
+- 后续可继续扩展：宗门秘境 / 世界事件 / 传送阵互联 / 更多敌人与 Boss 机制。

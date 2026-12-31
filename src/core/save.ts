@@ -12,6 +12,7 @@ import type { GameState, MetaState, PastLife } from './types';
 import { ensureArts } from './arts';
 import { ensureSect } from './sect';
 import { ensureTechniques } from './techniques';
+import { normalizeDifficulty } from './difficulty';
 
 function storage(): Storage | null {
   try {
@@ -84,6 +85,7 @@ function parseSave(raw: string | null): GameState | null {
     ensureArts(parsed);
     ensureSect(parsed);
     ensureTechniques(parsed);
+    parsed.difficulty = normalizeDifficulty(parsed.difficulty);
     return parsed;
   } catch {
     return null;

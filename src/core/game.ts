@@ -8,6 +8,7 @@ import {
   realmName,
 } from './constants';
 import { createCharacter } from './character';
+import { DEFAULT_DIFFICULTY, normalizeDifficulty, type DifficultyId } from './difficulty';
 import { syncTechniqueStats, techniqueCultivationMult } from './techniques';
 import { generateWorld, findSpawn, type World } from '../world/world';
 import type { CharacterDraft, GameState, JournalEntry } from './types';
@@ -18,7 +19,11 @@ const JOURNAL_CAP = 80;
 const MEMORY_CAP = 40;
 
 /** 创建一局新游戏（世界种子确定、可存档回放） */
-export function createNewGame(draft: CharacterDraft, seed?: number): { state: GameState; world: World } {
+export function createNewGame(
+  draft: CharacterDraft,
+  seed?: number,
+  difficulty: DifficultyId = DEFAULT_DIFFICULTY,
+): { state: GameState; world: World } {
   const s = (seed ?? ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0)) >>> 0;
   const world = generateWorld(s, WORLD_SIZE, WORLD_SIZE);
   const spawn = findSpawn(world);
@@ -42,6 +47,7 @@ export function createNewGame(draft: CharacterDraft, seed?: number): { state: Ga
     arts: { weapon: null, formation: null, beast: null, candidates: [], tamed: [] },
     sect: { id: null, contribution: 0, questsDone: 0, tournaments: 0, tournamentWins: 0, joinedAt: 0 },
     techniques: { learned: [], equipped: [] },
+    difficulty: normalizeDifficulty(difficulty),
   };
   return { state, world };
 }

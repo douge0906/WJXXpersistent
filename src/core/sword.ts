@@ -28,6 +28,9 @@ export const ENEMY_ELEMENT: EnumElementMap = {
   wolf: 'wood',
   tiger: 'metal',
   serpent: 'water',
+  ghost: 'water',
+  puppet: 'earth',
+  demonLord: 'fire',
 };
 
 // ---------- 剑修 ----------

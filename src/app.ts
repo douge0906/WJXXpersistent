@@ -16,18 +16,25 @@ import {
   allEnemiesDead,
   castBasicAttack,
   castSkill,
+  combatReward,
   createCombatState,
   enemyKindsForPoi,
   nearestEnemy,
   playerSkills,
   spawnEnemies,
   tickCombat,
+  type CombatReward,
   type CombatState,
   type EnemyKind,
   type EnemyState,
   type SkillDef,
   type SkillId,
 } from './core/combat';
+import {
+  difficultyLabel,
+  difficultySpawnOptions,
+  normalizeDifficulty,
+} from './core/difficulty';
 import {
   addJournal,
   addMemory,
@@ -135,6 +142,7 @@ declare global {
       setCultivation(value: number): boolean;
       setRealm(realmIndex: number): boolean;
       setAge(years: number): boolean;
+      setDifficulty(id: string): boolean;
       forceDeath(cause?: string): boolean;
     };
   }
@@ -144,7 +152,13 @@ export interface GameApp {
   destroy(): void;
 }
 
-const ENEMY_ICONS: Partial<Record<EnemyKind, string>> = { wolf: 'beast_wolf', tiger: 'beast_tiger' };
+const ENEMY_ICONS: Partial<Record<EnemyKind, string>> = {
+  wolf: 'beast_wolf',
+  tiger: 'beast_tiger',
+  ghost: 'rune_talisman',
+  puppet: 'rune_array',
+  demonLord: 'icon_sword',
+};
 const enemyBeastIcon = (kind: EnemyKind): string | null => ENEMY_ICONS[kind] ?? null;
 
 const ENCOUNTER_MIN_DIST = 18;
@@ -789,7 +803,13 @@ export function createGameApp(root: HTMLElement): GameApp {
     combat = createCombatState();
     combat.active = true;
     const around = { x: worldRender.playerX, y: worldRender.playerY };
-    combat.enemies = spawnEnemies(kinds, around, state.character.realmIndex, rng);
+    combat.enemies = spawnEnemies(
+      kinds,
+      around,
+      state.character.realmIndex,
+      rng,
+      difficultySpawnOptions(state.difficulty),
+    );
     for (const e of combat.enemies) {
       const pos = findWalkableNear(e.x, e.y);
       e.x = pos.x;
@@ -941,7 +961,16 @@ export function createGameApp(root: HTMLElement): GameApp {
     const enemyNames = combat.enemies.map((e) => e.name);
     const title = victory ? '战斗胜利' : '力战不敌';
     let dropText = '';
+    let reward: CombatReward | null = null;
     if (victory) {
+      // 战斗奖励：按敌人种类、精英与难度结算灵石与修为
+      reward = combatReward(
+        combat.enemies.map((e) => ({ kind: e.kind, elite: e.elite })),
+        state.difficulty,
+      );
+      state.character.spiritStones += reward.stones;
+      state.character.cultivation += reward.cultivation;
+      dropText = `　战利品：灵石 +${reward.stones}、修为 +${reward.cultivation}。`;
       // 击杀妖兽：记录可驯候选，并掉落兽骨 / 妖丹
       const kinds = combat.enemies.map((e) => e.kind);
       for (const k of kinds) recordBeastCandidate(state, k);
@@ -965,7 +994,7 @@ export function createGameApp(root: HTMLElement): GameApp {
           if (cid && recordCodexEntry(metaDrop, cid)) dropCodex = true;
         }
         if (dropCodex) saveMeta(metaDrop);
-        dropText = `　掉落：${drops.map((d) => `${inventoryLabel(d.id)}×${d.count}`).join('、')}。`;
+        dropText += `　掉落：${drops.map((d) => `${inventoryLabel(d.id)}×${d.count}`).join('、')}。`;
       }
     }
     const text = victory
@@ -981,6 +1010,10 @@ export function createGameApp(root: HTMLElement): GameApp {
     try {
       const outcome = await generateOutcome(runtime, state, currentScene(), encounter, choice);
       const lines = applyOutcomeEffects(outcome, title);
+      if (reward) {
+        // 战利品单独成行展示，避免只存在于给 AI 的叙述里
+        lines.push(`战利品：灵石 +${reward.stones}`, `战利品：修为 +${reward.cultivation}`);
+      }
       cleanupCombat();
       combatEnding = false;
       showOutcome(outcome, title, lines);
@@ -1151,7 +1184,7 @@ export function createGameApp(root: HTMLElement): GameApp {
   async function beginCombat(poi: Poi): Promise<void> {
     if (!state) return;
     actionLock = true;
-    const kinds = enemyKindsForPoi(poi.kind, rng);
+    const kinds = enemyKindsForPoi(poi.kind, rng, state.character.realmIndex);
     const names = kinds.map((k) => ENEMY_NAMES[k]).join('、');
     showLoading('杀气逼近……');
     try {
@@ -1578,11 +1611,11 @@ export function createGameApp(root: HTMLElement): GameApp {
     clearScreens();
     createHandle = createCreateScreen({
       onBack: () => showTitle(),
-      onConfirm: (draft) => {
+      onConfirm: (draft, difficulty) => {
         const slot = pendingCreateSlot ?? findFreeSlot();
         pendingCreateSlot = null;
         setActiveSlot(slot);
-        const created = createNewGame(draft);
+        const created = createNewGame(draft, undefined, difficulty);
         // 继承前世已领悟的传承天赋
         const notes = applyLegacyToState(created.state, loadMeta());
         startWorld(created.state, true);
@@ -1606,6 +1639,7 @@ export function createGameApp(root: HTMLElement): GameApp {
 
   function startWorld(st: GameState, isNew: boolean): void {
     clearScreens();
+    st.difficulty = normalizeDifficulty(st.difficulty);
     state = st;
     const w: World = generateWorld(st.world.seed, st.world.width, st.world.height);
     // 恢复已探索区域（世界探索状态持久化）
@@ -1816,6 +1850,13 @@ export function createGameApp(root: HTMLElement): GameApp {
     setAge: (years: number): boolean => {
       if (!state) return false;
       state.character.age = Math.max(0, Math.floor(years));
+      return true;
+    },
+    setDifficulty: (id: string): boolean => {
+      if (!state) return false;
+      state.difficulty = normalizeDifficulty(id);
+      saveCurrent(state);
+      toast.show(`难度已切换为：${difficultyLabel(state.difficulty)}`);
       return true;
     },
     forceDeath: (cause?: string): boolean => {

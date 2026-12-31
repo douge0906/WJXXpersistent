@@ -1,9 +1,9 @@
 // 万劫问仙 · 离线批量模拟 CLI（P28 阶段 8）
 // 用法：
 //   node scripts/simulate.mjs --games=100 --seed=20261231 --years-per-step=3 --max-steps=2500
-//   node scripts/simulate.mjs --games=50 --replay-out=.tmp/ai-replay.json
+//   node scripts/simulate.mjs --games=50 --difficulty=hard --replay-out=.tmp/ai-replay.json
 //   node scripts/simulate.mjs --games=50 --replay-in=.tmp/ai-replay.json
-// 同一 seed/games 必得同一 hash；回放模式用记录下的 AI 应答重跑并核对 hash。
+// 同一 seed/games/difficulty 必得同一 hash；回放模式用记录下的 AI 应答重跑并核对 hash。
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +29,7 @@ const games = Number(flag('games', '30'));
 const seed = Number(flag('seed', '20261231'));
 const yearsPerStep = Number(flag('years-per-step', '3'));
 const maxSteps = Number(flag('max-steps', '2500'));
+const difficulty = String(flag('difficulty', 'normal'));
 const replayIn = flag('replay-in', '');
 const replayOut = flag('replay-out', '');
 const jsonMode = flag('json', false) === true;
@@ -66,6 +67,7 @@ try {
     seed,
     maxSteps,
     yearsPerStep,
+    difficulty,
     ...(provider ? { provider } : {}),
   });
   const s = run.summary;
@@ -93,6 +95,7 @@ try {
           seed: s.seed,
           yearsPerStep: s.yearsPerStep,
           maxSteps: s.maxSteps,
+          difficulty: s.difficulty,
           hash: s.hash,
           summary: {
             aiCalls: s.aiCalls,
@@ -121,7 +124,7 @@ try {
   } else {
     console.log('万劫问仙 · 离线模拟（P28 阶段 8）');
     console.log(
-      `局数 ${s.games} · 种子 ${s.seed} · 每步 ${s.yearsPerStep} 年 · 上限 ${s.maxSteps} 步 · 耗时 ${s.elapsedMs}ms`,
+      `局数 ${s.games} · 种子 ${s.seed} · 每步 ${s.yearsPerStep} 年 · 上限 ${s.maxSteps} 步 · 难度 ${s.difficultyName} · 耗时 ${s.elapsedMs}ms`,
     );
     console.log(
       `AI 调用 ${s.aiCalls} 次 · 提示 ${s.promptChars} 字 · 输出 ${s.completionChars} 字 · 约 ${s.approxTokens} token`,
@@ -140,7 +143,7 @@ try {
       `平均境界 ${s.avgRealm}（最低 ${s.minRealm} / 最高 ${s.maxRealm}）· 平均寿元 ${s.avgAge} 岁 · 平均步数 ${s.avgSteps}`,
     );
     console.log(
-      `累计：遭遇 ${s.totals.encounters} · 战斗 ${s.totals.combats}（胜 ${s.totals.wins}）· 破境 ${s.totals.breakthroughs} · 天劫 ${s.totals.tribulations}（成 ${s.totals.tribulationsPassed}）· 发现地标 ${s.totals.discoveries} · 采集 ${s.totals.gathers} · 百艺 ${s.totals.crafted} · 坊市 ${s.totals.trades} · 宗门任务 ${s.totals.sectQuests} · 宗门大比 ${s.totals.tournaments}（夺魁 ${s.totals.tournamentWins}） · 功法修习 ${s.totals.techniquesLearned} · 传承点 ${s.totals.legacyPoints}`,
+      `累计：遭遇 ${s.totals.encounters} · 战斗 ${s.totals.combats}（胜 ${s.totals.wins} · 败 ${s.totals.losses}）· 破境 ${s.totals.breakthroughs} · 天劫 ${s.totals.tribulations}（成 ${s.totals.tribulationsPassed}）· 发现地标 ${s.totals.discoveries} · 采集 ${s.totals.gathers} · 百艺 ${s.totals.crafted} · 坊市 ${s.totals.trades} · 宗门任务 ${s.totals.sectQuests} · 宗门大比 ${s.totals.tournaments}（夺魁 ${s.totals.tournamentWins}） · 功法修习 ${s.totals.techniquesLearned} · 传承点 ${s.totals.legacyPoints}`,
     );
     console.log(`图鉴收录 ${s.codexFound} / ${s.codexTotal}`);
     console.log(`结束局数 ${s.ended} / ${s.games}`);

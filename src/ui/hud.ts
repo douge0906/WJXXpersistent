@@ -1,6 +1,7 @@
 // 万劫问仙 · 游戏内 HUD（气血/灵力/修为、技能栏、见闻录、小地图、提示）
 import { ELEMENTS, REALMS, lifespanFor, realmName } from '../core/constants';
 import { breakthroughStatus } from '../core/breakthrough';
+import { difficultyLabel } from '../core/difficulty';
 import type { GameState } from '../core/types';
 import type { CombatState, SkillDef, SkillId } from '../core/combat';
 import { BIOME_DEFS, POI_DEFS, biomeAt, biomeName, type World } from '../world/world';
@@ -232,7 +233,7 @@ export function createHud(opts: HudOptions): Hud {
     const c = state.character;
     nameEl.textContent = c.name;
     const bt = breakthroughStatus(state);
-    realmEl.textContent = `${realmName(c.realmIndex)} · ${c.age} 岁 · 寿元 ${lifespanFor(c.realmIndex)} · ${ELEMENTS[c.element].name}行 · ${c.spiritRoot}${bt.ready ? ' · 修为圆满' : ''}`;
+    realmEl.textContent = `${realmName(c.realmIndex)} · ${c.age} 岁 · 寿元 ${lifespanFor(c.realmIndex)} · ${ELEMENTS[c.element].name}行 · ${c.spiritRoot} · ${difficultyLabel(state.difficulty)}${bt.ready ? ' · 修为圆满' : ''}`;
     breakthroughBtn.classList.toggle('btn-primary', bt.ready);
     breakthroughBtn.classList.toggle('breakthrough-ready', bt.ready);
     breakthroughBtn.textContent = bt.ready ? (bt.needsTribulation ? '渡劫' : '破境') : '破境';

@@ -4,6 +4,13 @@ import { type Element } from './constants';
 import type { Character } from './types';
 import type { Rng } from './rng';
 import {
+  ELITE_DAMAGE_MULT,
+  ELITE_HP_MULT,
+  ELITE_REWARD_MULT,
+  difficultyRewardMult,
+  type DifficultyId,
+} from './difficulty';
+import {
   ELEMENT_SPELLS,
   ENEMY_ELEMENT,
   SWORD_INTENT_MAX,
@@ -23,9 +30,28 @@ import {
 } from './sword';
 
 export type SkillId = 'spell' | 'sword' | 'talisman' | 'heal' | 'swordIntent' | 'swordFly';
-export type EnemyKind = 'bandit' | 'demonCultivator' | 'rogue' | 'wolf' | 'tiger' | 'serpent';
+export type EnemyKind =
+  | 'bandit'
+  | 'demonCultivator'
+  | 'rogue'
+  | 'wolf'
+  | 'tiger'
+  | 'serpent'
+  | 'ghost'
+  | 'puppet'
+  | 'demonLord';
 
-export const ENEMY_KINDS: EnemyKind[] = ['bandit', 'demonCultivator', 'rogue', 'wolf', 'tiger', 'serpent'];
+export const ENEMY_KINDS: EnemyKind[] = [
+  'bandit',
+  'demonCultivator',
+  'rogue',
+  'wolf',
+  'tiger',
+  'serpent',
+  'ghost',
+  'puppet',
+  'demonLord',
+];
 
 export const ENEMY_NAMES: Record<EnemyKind, string> = {
   bandit: '山匪',
@@ -34,6 +60,9 @@ export const ENEMY_NAMES: Record<EnemyKind, string> = {
   wolf: '苍狼',
   tiger: '赤瞳灵虎',
   serpent: '青鳞蟒',
+  ghost: '鬼修',
+  puppet: '傀儡',
+  demonLord: '魔将',
 };
 
 export interface EnemyBase {
@@ -52,6 +81,22 @@ export const ENEMY_BASE: Record<EnemyKind, EnemyBase> = {
   wolf: { hp: 46, damage: 5, speed: 3.3, attackRange: 1.4, attackCooldown: 1.1, aggroRange: 10 },
   tiger: { hp: 88, damage: 11, speed: 3.0, attackRange: 1.6, attackCooldown: 1.6, aggroRange: 12 },
   serpent: { hp: 60, damage: 8, speed: 2.5, attackRange: 1.7, attackCooldown: 1.5, aggroRange: 10 },
+  ghost: { hp: 70, damage: 10, speed: 3.0, attackRange: 1.6, attackCooldown: 1.4, aggroRange: 12 },
+  puppet: { hp: 112, damage: 12, speed: 1.9, attackRange: 1.6, attackCooldown: 2.0, aggroRange: 10 },
+  demonLord: { hp: 156, damage: 18, speed: 2.25, attackRange: 1.8, attackCooldown: 1.6, aggroRange: 14 },
+};
+
+/** 战斗胜利时的基础战利品（灵石 / 修为），再乘难度与精英倍率 */
+export const ENEMY_REWARDS: Record<EnemyKind, { stones: number; cultivation: number }> = {
+  bandit: { stones: 4, cultivation: 1 },
+  demonCultivator: { stones: 6, cultivation: 2 },
+  rogue: { stones: 5, cultivation: 2 },
+  wolf: { stones: 3, cultivation: 1 },
+  tiger: { stones: 6, cultivation: 2 },
+  serpent: { stones: 4, cultivation: 2 },
+  ghost: { stones: 7, cultivation: 3 },
+  puppet: { stones: 7, cultivation: 3 },
+  demonLord: { stones: 18, cultivation: 8 },
 };
 
 export interface SkillDef {
@@ -183,6 +228,8 @@ export interface EnemyState {
   freeze: number;
   /** 灼烧每秒伤害 */
   burnDps: number;
+  /** 精英敌人：气血与伤害更高、名字带前缀、战利品更丰 */
+  elite: boolean;
 }
 
 export interface CombatState {
@@ -224,6 +271,15 @@ export function createCombatState(): CombatState {
 
 let enemySeq = 0;
 
+export interface EnemySpawnOptions {
+  /** 气血倍率（难度） */
+  hpMult?: number;
+  /** 伤害倍率（难度） */
+  damageMult?: number;
+  /** 强制精英（undefined 则由 spawnEnemies 按概率决定） */
+  elite?: boolean;
+}
+
 export function createEnemy(
   kind: EnemyKind,
   x: number,
@@ -231,19 +287,23 @@ export function createEnemy(
   realmIndex: number,
   rng: Rng,
   id?: string,
+  opts?: EnemySpawnOptions,
 ): EnemyState {
   const base = ENEMY_BASE[kind];
-  const hp = Math.round(base.hp * (1 + realmIndex * 0.35));
+  const elite = opts?.elite === true;
+  const hpMult = (opts?.hpMult ?? 1) * (elite ? ELITE_HP_MULT : 1);
+  const dmgMult = (opts?.damageMult ?? 1) * (elite ? ELITE_DAMAGE_MULT : 1);
+  const hp = Math.max(1, Math.round(base.hp * (1 + realmIndex * 0.35) * hpMult));
   return {
     id: id ?? `e_${++enemySeq}_${Math.floor(rng.next() * 1e6).toString(36)}`,
     kind,
-    name: ENEMY_NAMES[kind],
+    name: elite ? `精英·${ENEMY_NAMES[kind]}` : ENEMY_NAMES[kind],
     x,
     y,
     facing: 0,
     hp,
     maxHp: hp,
-    damage: Math.round(base.damage * (1 + realmIndex * 0.25)),
+    damage: Math.max(1, Math.round(base.damage * (1 + realmIndex * 0.25) * dmgMult)),
     speed: base.speed,
     attackRange: base.attackRange,
     attackCooldown: base.attackCooldown,
@@ -258,21 +318,50 @@ export function createEnemy(
     stun: 0,
     freeze: 0,
     burnDps: 0,
+    elite,
   };
 }
 
-/** 在玩家周围环形生成敌人 */
+/** 在玩家周围环形生成敌人（可按难度倍率与精英概率生成） */
 export function spawnEnemies(
   kinds: EnemyKind[],
   around: { x: number; y: number },
   realmIndex: number,
   rng: Rng,
+  opts?: { hpMult?: number; damageMult?: number; eliteChance?: number },
 ): EnemyState[] {
   return kinds.map((kind, i) => {
     const ang = (i / Math.max(1, kinds.length)) * Math.PI * 2 + rng.range(0, Math.PI * 2);
     const radius = 2.8 + rng.range(0, 2.0);
-    return createEnemy(kind, around.x + Math.sin(ang) * radius, around.y + Math.cos(ang) * radius, realmIndex, rng);
+    const elite = (opts?.eliteChance ?? 0) > 0 && rng.chance(opts!.eliteChance!);
+    return createEnemy(kind, around.x + Math.sin(ang) * radius, around.y + Math.cos(ang) * radius, realmIndex, rng, undefined, {
+      hpMult: opts?.hpMult,
+      damageMult: opts?.damageMult,
+      elite,
+    });
   });
+}
+
+export interface CombatReward {
+  stones: number;
+  cultivation: number;
+}
+
+/** 战斗胜利的战利品：按敌人种类基础奖励 × 精英倍率 × 难度倍率 */
+export function combatReward(
+  enemies: Array<{ kind: EnemyKind; elite: boolean }>,
+  difficulty: DifficultyId | string | undefined,
+): CombatReward {
+  const mult = difficultyRewardMult(difficulty);
+  let stones = 0;
+  let cultivation = 0;
+  for (const e of enemies) {
+    const r = ENEMY_REWARDS[e.kind] ?? { stones: 3, cultivation: 2 };
+    const em = e.elite ? ELITE_REWARD_MULT : 1;
+    stones += r.stones * em;
+    cultivation += r.cultivation * em;
+  }
+  return { stones: Math.round(stones * mult), cultivation: Math.round(cultivation * mult) };
 }
 
 export interface CombatTickResult {
@@ -587,16 +676,25 @@ export function allEnemiesDead(combat: CombatState): boolean {
   return combat.enemies.length > 0 && combat.enemies.every((e) => !e.alive);
 }
 
-/** 按地标类型决定可能出现的敌人组合 */
-export function enemyKindsForPoi(kind: string, rng: Rng): EnemyKind[] {
+/** 按地标类型与境界决定可能出现的敌人组合（高境界出现鬼修、傀儡、魔将） */
+export function enemyKindsForPoi(kind: string, rng: Rng, realmIndex = 0): EnemyKind[] {
   switch (kind) {
     case 'den':
+      if (realmIndex >= 5 && rng.chance(0.2)) return [rng.pick(['wolf', 'serpent'] as EnemyKind[]), 'demonLord'];
       return rng.chance(0.35) ? [rng.pick(['wolf', 'serpent'] as EnemyKind[]), 'tiger'] : [rng.pick(['wolf', 'serpent'] as EnemyKind[])];
     case 'vein':
+      if (realmIndex >= 2 && rng.chance(0.35)) return ['serpent', 'puppet'];
       return rng.chance(0.4) ? ['serpent', 'tiger'] : ['serpent'];
     case 'ruin':
+      if (realmIndex >= 1 && rng.chance(0.4)) {
+        return rng.chance(0.5) ? ['ghost', 'rogue'] : ['puppet', 'bandit'];
+      }
       return rng.chance(0.5) ? ['bandit', 'rogue'] : ['rogue'];
     case 'secret':
+      if (realmIndex >= 4 && rng.chance(0.25)) return ['demonLord'];
+      if (realmIndex >= 2 && rng.chance(0.5)) {
+        return rng.chance(0.5) ? ['ghost', 'demonCultivator'] : ['puppet', 'demonCultivator'];
+      }
       return rng.chance(0.5) ? ['demonCultivator', 'rogue'] : ['demonCultivator'];
     default:
       return ['bandit'];

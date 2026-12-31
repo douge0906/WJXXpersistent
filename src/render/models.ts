@@ -499,7 +499,16 @@ export function createCreatureModel(kind: CreatureKind): ModelRig {
   return { group, root: group, parts, height, animate, dispose: () => disposeGroup(group) };
 }
 
-export type EnemyKind = 'bandit' | 'demonCultivator' | 'rogue' | 'wolf' | 'tiger' | 'serpent';
+export type EnemyKind =
+  | 'bandit'
+  | 'demonCultivator'
+  | 'rogue'
+  | 'wolf'
+  | 'tiger'
+  | 'serpent'
+  | 'ghost'
+  | 'puppet'
+  | 'demonLord';
 
 export interface EnemyDef {
   kind: EnemyKind;
@@ -518,9 +527,14 @@ export const ENEMY_DEFS: Record<EnemyKind, Omit<EnemyDef, 'level' | 'hp' | 'atta
   wolf: { kind: 'wolf', name: '苍狼', speed: 3.4, color: '#7a8390' },
   tiger: { kind: 'tiger', name: '赤瞳灵虎', speed: 3.2, color: '#d07a3a' },
   serpent: { kind: 'serpent', name: '青鳞蟒', speed: 2.8, color: '#3f8a5a' },
+  ghost: { kind: 'ghost', name: '鬼修', speed: 3.1, color: '#5a7a9a' },
+  puppet: { kind: 'puppet', name: '傀儡', speed: 2.0, color: '#7a6a4a' },
+  demonLord: { kind: 'demonLord', name: '魔将', speed: 2.4, color: '#a02a2a' },
 };
 
-const ENEMY_APPEARANCE: Record<'bandit' | 'demonCultivator' | 'rogue', Appearance> = {
+type HumanoidEnemyKind = 'bandit' | 'demonCultivator' | 'rogue' | 'ghost' | 'puppet' | 'demonLord';
+
+const ENEMY_APPEARANCE: Record<HumanoidEnemyKind, Appearance> = {
   bandit: {
     height: 1.05,
     build: 1.12,
@@ -563,9 +577,51 @@ const ENEMY_APPEARANCE: Record<'bandit' | 'demonCultivator' | 'rogue', Appearanc
     robeColor: '#3a5a6a',
     accentColor: '#c9a227',
   },
+  ghost: {
+    height: 1.04,
+    build: 0.88,
+    skin: '#c8d6e0',
+    faceShape: 'sharp',
+    hairStyle: 'long',
+    hairColor: '#dfe8f6',
+    eyeColor: '#6ac8e8',
+    eyeSize: 1.15,
+    brow: 1.2,
+    mouth: 0.8,
+    robeColor: '#2a3a5a',
+    accentColor: '#8fe0ff',
+  },
+  puppet: {
+    height: 1.12,
+    build: 1.22,
+    skin: '#b8a47a',
+    faceShape: 'round',
+    hairStyle: 'short',
+    hairColor: '#3a3226',
+    eyeColor: '#e8a04a',
+    eyeSize: 0.95,
+    brow: 1.5,
+    mouth: 1,
+    robeColor: '#6a5a3a',
+    accentColor: '#d8b56a',
+  },
+  demonLord: {
+    height: 1.22,
+    build: 1.18,
+    skin: '#e0c8c8',
+    faceShape: 'sharp',
+    hairStyle: 'long',
+    hairColor: '#c9c2d8',
+    eyeColor: '#ff4a4a',
+    eyeSize: 1.15,
+    brow: 1.5,
+    mouth: 1.1,
+    robeColor: '#4a1616',
+    accentColor: '#e8b04a',
+  },
 };
 
 export function createEnemyModel(kind: EnemyKind): ModelRig {
   if (kind === 'wolf' || kind === 'tiger' || kind === 'serpent') return createCreatureModel(kind);
-  return createCharacterModel(ENEMY_APPEARANCE[kind], { sword: true, aura: false });
+  return createCharacterModel(ENEMY_APPEARANCE[kind], { sword: true, aura: kind === 'demonLord' });
 }

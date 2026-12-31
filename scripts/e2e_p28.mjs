@@ -358,9 +358,18 @@ try {
   console.log('✓ 世界地图、天机设置与 AI 日志');
 
   // 6. WASD 移动 + 闪避
+  await page.waitForTimeout(400); // 等世界帧稳定，避免刚关闭弹窗时首帧卡顿造成位移过小
   const posBefore = await page.evaluate(() => window.__wjxxDebug.getRender().player);
   await page.keyboard.down('KeyW');
-  await page.waitForTimeout(600);
+  // 软件渲染下首帧可能较慢：按住 W 直到确实移动超过阈值（最多 4 秒）
+  await page.waitForFunction(
+    (start) => {
+      const p = window.__wjxxDebug.getRender().player;
+      return Math.hypot(p.x - start.x, p.y - start.y) > 0.3;
+    },
+    posBefore,
+    { timeout: 4000 },
+  );
   await page.keyboard.up('KeyW');
   await page.waitForTimeout(150);
   const posAfter = await page.evaluate(() => window.__wjxxDebug.getRender().player);
@@ -660,8 +669,19 @@ try {
   await page.click('#btn-slot-2-new');
   await waitFor(page, '#btn-confirm-create', 10000, '第 2 卷创角界面');
   await page.fill('#input-name', '三世道友');
+  const diffChipCount = await page.locator('#chips-difficulty [data-value]').count();
+  assert(diffChipCount === 4, `创角界面应有 4 个难度选项（实际 ${diffChipCount}）`);
+  await page.locator('#chips-difficulty [data-value="hard"]').click();
+  const diffDesc = await page.locator('.origin-desc').last().innerText();
+  assert(diffDesc.includes('强敌环伺'), `选择艰难难度应显示对应说明（实际：${diffDesc}）`);
   await page.click('#btn-confirm-create');
   await waitFor(page, 'canvas#world-canvas', 15000, '第 2 卷世界画布');
+  const slot2Difficulty = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { difficulty: st.difficulty, hud: document.querySelector('#hud-realm')?.textContent ?? '' };
+  });
+  assert(slot2Difficulty.difficulty === 'hard', `第 2 卷应创建为艰难难度（实际 ${slot2Difficulty.difficulty}）`);
+  assert(slot2Difficulty.hud.includes('艰难'), `第 2 卷 HUD 应显示「艰难」（实际：${slot2Difficulty.hud}）`);
   const slotsAfterSlot2 = await page.evaluate(() => window.__wjxxDebug.getSlots());
   assert(slotsAfterSlot2[0].exists && slotsAfterSlot2[0].name === '二世道友', '第 1 卷保持二世道友不被覆盖');
   assert(slotsAfterSlot2[1].exists && slotsAfterSlot2[1].name === '三世道友', '第 2 卷应为三世道友');
@@ -992,6 +1012,118 @@ try {
   assert(libraryClosed === null, `关闭藏经阁后应回到世界（modal=${libraryClosed}）`);
   console.log(
     `✓ 藏经阁：修习青云剑诀/铁骨功/静心诀，贡献 ${techBefore.contribution} → ${afterCalm.contribution}，气血上限 ${afterSword.maxHp} → ${afterReequip.maxHp}，灵力上限 ${afterSword.maxMp} → ${afterCalm.maxMp}，3 门运转且存档同步`,
+  );
+
+  // 16. 战斗难度与敌人多样性：难度切换/存档同步 → 新敌人「鬼修」+ 精英与难度倍率 → 战利品结算 → 图鉴收录
+  const diffBefore = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { difficulty: st.difficulty, hud: document.querySelector('#hud-realm')?.textContent ?? '' };
+  });
+  assert(diffBefore.difficulty === 'normal', `第 1 卷应为标准难度（实际 ${diffBefore.difficulty}）`);
+  assert(diffBefore.hud.includes('标准'), `HUD 应显示「标准」难度（实际：${diffBefore.hud}）`);
+
+  await page.evaluate(() => window.__wjxxDebug.setDifficulty('nightmare'));
+  await page.waitForTimeout(250);
+  const diffNightmare = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return {
+      difficulty: st.difficulty,
+      hud: document.querySelector('#hud-realm')?.textContent ?? '',
+      saved: JSON.parse(localStorage.getItem('wjxx.save.v3.slot1') || 'null')?.difficulty ?? null,
+    };
+  });
+  assert(diffNightmare.difficulty === 'nightmare', `切换后应为炼狱难度（实际 ${diffNightmare.difficulty}）`);
+  assert(diffNightmare.hud.includes('炼狱'), `HUD 应显示「炼狱」（实际：${diffNightmare.hud}）`);
+  assert(diffNightmare.saved === 'nightmare', `存档应同步炼狱难度（实际 ${diffNightmare.saved}）`);
+
+  // 切到艰难，并强化角色后与新增敌人「鬼修」交战
+  await page.evaluate(() => {
+    const dbg = window.__wjxxDebug;
+    dbg.setDifficulty('hard');
+    const st = dbg.getState();
+    st.character.attributes = { physique: 99, comprehension: 99, luck: 99, mind: 99 };
+    dbg.setRealm(8);
+  });
+  const beforeGhostFight = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return {
+      stones: st.character.spiritStones,
+      cultivation: st.character.cultivation,
+      realm: st.character.realmIndex,
+    };
+  });
+  await page.evaluate(() => window.__wjxxDebug.forceCombat(['ghost']));
+  await page.waitForFunction(() => window.__wjxxDebug?.getCombat()?.active === true, null, { timeout: 8000 });
+  const ghostInfo = await page.evaluate(() =>
+    window.__wjxxDebug.getCombat().enemies.map((e) => ({
+      kind: e.kind,
+      name: e.name,
+      elite: e.elite,
+      hp: e.maxHp,
+      damage: e.damage,
+    })),
+  );
+  assert(ghostInfo.length === 1, `应生成 1 个敌人（实际 ${ghostInfo.length}）`);
+  const ghost = ghostInfo[0];
+  assert(ghost.kind === 'ghost', `敌人种类应为 ghost（实际 ${ghost.kind}）`);
+  assert(ghost.name.includes('鬼修'), `敌人名称应包含「鬼修」（实际 ${ghost.name}）`);
+  const expectGhostHp = Math.round(70 * (1 + beforeGhostFight.realm * 0.35) * 2 * (ghost.elite ? 1.8 : 1));
+  const expectGhostDmg = Math.round(10 * (1 + beforeGhostFight.realm * 0.25) * 1.8 * (ghost.elite ? 1.4 : 1));
+  assert(ghost.hp === expectGhostHp, `艰难难度鬼修气血应为 ${expectGhostHp}（实际 ${ghost.hp}）`);
+  assert(ghost.damage === expectGhostDmg, `艰难难度鬼修伤害应为 ${expectGhostDmg}（实际 ${ghost.damage}）`);
+  if (ghost.elite) {
+    assert(ghost.name.startsWith('精英·'), `精英敌人名称应以「精英·」开头（实际 ${ghost.name}）`);
+  }
+  await page.screenshot({ path: resolve(outDir, '28_ghost_combat.png') });
+
+  let ghostDown = false;
+  for (let i = 0; i < 80 && !ghostDown; i++) {
+    await page.keyboard.press('KeyJ');
+    if (i % 3 === 0) await page.keyboard.press('Digit1');
+    if (i % 4 === 0) await page.keyboard.press('Digit2');
+    await page.waitForTimeout(260);
+    ghostDown = await page.evaluate(() => {
+      if (document.querySelector('#outcome-modal')) return true;
+      const c = window.__wjxxDebug?.getCombat();
+      return !!c && c.enemies.length > 0 && c.enemies.every((e) => !e.alive);
+    });
+  }
+  assert(ghostDown, '应在 80 次攻击内击败鬼修');
+  await waitFor(page, '#outcome-modal', 15000, '鬼修战斗结果弹窗');
+  const ghostFightText = await page.locator('#outcome-modal').innerText();
+  assert(ghostFightText.includes('战斗胜利'), '应显示战斗胜利');
+  const expectStones = Math.round(7 * (ghost.elite ? 1.6 : 1) * 1.25);
+  const expectCult = Math.round(3 * (ghost.elite ? 1.6 : 1) * 1.25);
+  const ghostFightEffects = await page.locator('#outcome-effects').innerText();
+  assert(
+    ghostFightEffects.includes(`战利品：灵石 +${expectStones}`),
+    `战斗结果应显示战利品 灵石 +${expectStones}（实际：${ghostFightEffects}）`,
+  );
+  assert(
+    ghostFightEffects.includes(`战利品：修为 +${expectCult}`),
+    `战斗结果应显示战利品 修为 +${expectCult}（实际：${ghostFightEffects}）`,
+  );
+  const afterGhostFight = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { stones: st.character.spiritStones, cultivation: st.character.cultivation };
+  });
+  // AI 结算（mock）额外给 灵石 +5、修为 +12
+  assert(
+    afterGhostFight.stones === beforeGhostFight.stones + expectStones + 5,
+    `灵石应增加 ${expectStones + 5}（${beforeGhostFight.stones} → ${afterGhostFight.stones}）`,
+  );
+  assert(
+    afterGhostFight.cultivation === beforeGhostFight.cultivation + expectCult + 12,
+    `修为应增加 ${expectCult + 12}（${beforeGhostFight.cultivation} → ${afterGhostFight.cultivation}）`,
+  );
+  await page.screenshot({ path: resolve(outDir, '28_ghost_result.png') });
+  await page.click('#btn-outcome-close');
+
+  const ghostCodex = await page.evaluate(() => window.__wjxxDebug.getMeta().codex['enemy:ghost'] ?? null);
+  assert(ghostCodex !== null, '击败鬼修后应收入图鉴');
+  await page.evaluate(() => window.__wjxxDebug.setDifficulty('normal'));
+  console.log(
+    `✓ 战斗难度与敌人多样性：标准/炼狱/艰难切换并同步存档，击败${ghost.name}，战利品 灵石 +${expectStones}、修为 +${expectCult}，图鉴收录鬼修`,
   );
 
   if (errors.length > 0) {

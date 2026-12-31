@@ -65,14 +65,23 @@ import {
   allEnemiesDead,
   castBasicAttack,
   castSkill,
+  combatReward,
   createCombatState,
   enemyKindsForPoi,
   nearestEnemy,
   playerSkills,
   spawnEnemies,
   tickCombat,
+  type CombatReward,
   type EnemyKind,
 } from '../core/combat';
+import {
+  DEFAULT_DIFFICULTY,
+  difficultyLabel,
+  difficultySpawnOptions,
+  normalizeDifficulty,
+  type DifficultyId,
+} from '../core/difficulty';
 import {
   addJournal,
   addMemory,
@@ -110,6 +119,8 @@ export interface SimulateOptions {
   yearsPerStep?: number;
   /** 注入自定义 Provider（默认 ScriptedAiProvider） */
   provider?: AiProvider;
+  /** 战斗难度（默认 standard） */
+  difficulty?: DifficultyId;
 }
 
 export interface LifeResult {
@@ -141,6 +152,8 @@ export interface LifeResult {
   tournamentWins: number;
   /** 在藏经阁习得的功法数 */
   techniquesLearned: number;
+  /** 战斗落败次数 */
+  losses: number;
   legacy: number;
   aiCalls: number;
 }
@@ -158,6 +171,10 @@ export interface SimulationSummary {
   seed: number;
   yearsPerStep: number;
   maxSteps: number;
+  /** 战斗难度 */
+  difficulty: DifficultyId;
+  /** 战斗难度中文名 */
+  difficultyName: string;
   elapsedMs: number;
   /** 单次 AI 调用平均耗时（毫秒，含脚本化 Provider 的进程内开销） */
   msPerAiCall: number;
@@ -191,6 +208,7 @@ export interface SimulationSummary {
     tournaments: number;
     tournamentWins: number;
     techniquesLearned: number;
+    losses: number;
     legacyPoints: number;
   };
   codexFound: number;
@@ -330,6 +348,8 @@ export interface SimCombatResult {
   won: boolean;
   ticks: number;
   kills: number;
+  /** 胜利时的战利品（灵石 / 修为） */
+  reward: CombatReward;
 }
 
 /** 用真实战斗规则打一场：逼近最近的敌人、按键位依次施放技能、结算敌人攻击 */
@@ -337,12 +357,16 @@ export function simulateCombat(state: GameState, kinds: EnemyKind[], rng: Rng): 
   const c = state.character;
   const combat = createCombatState();
   combat.active = true;
-  combat.enemies = spawnEnemies(kinds, state.position, c.realmIndex, rng);
+  combat.enemies = spawnEnemies(kinds, state.position, c.realmIndex, rng, difficultySpawnOptions(state.difficulty));
+  const rewardFor = (enemies: Array<{ kind: EnemyKind; elite: boolean }>): CombatReward =>
+    combatReward(enemies, state.difficulty);
   const skills = playerSkills(c);
   const dt = 0.05;
   const maxTicks = 2400;
   for (let ticks = 0; ticks < maxTicks; ticks++) {
-    if (allEnemiesDead(combat)) return { won: true, ticks, kills: combat.enemiesDefeated };
+    if (allEnemiesDead(combat)) {
+      return { won: true, ticks, kills: combat.enemiesDefeated, reward: rewardFor(combat.enemies) };
+    }
     const target = nearestEnemy(combat, state.position, 40);
     if (target) {
       const dx = target.x - state.position.x;
@@ -378,11 +402,19 @@ export function simulateCombat(state: GameState, kinds: EnemyKind[], rng: Rng): 
         dmg = Math.max(1, Math.round(dmg * 0.85));
       }
       c.hp = Math.max(1, c.hp - dmg);
-      if (c.hp <= 1) return { won: false, ticks, kills: combat.enemiesDefeated };
+      if (c.hp <= 1) return { won: false, ticks, kills: combat.enemiesDefeated, reward: { stones: 0, cultivation: 0 } };
     }
-    if (allEnemiesDead(combat)) return { won: true, ticks, kills: combat.enemiesDefeated };
+    if (allEnemiesDead(combat)) {
+      return { won: true, ticks, kills: combat.enemiesDefeated, reward: rewardFor(combat.enemies) };
+    }
   }
-  return { won: allEnemiesDead(combat), ticks: maxTicks, kills: combat.enemiesDefeated };
+  const won = allEnemiesDead(combat);
+  return {
+    won,
+    ticks: maxTicks,
+    kills: combat.enemiesDefeated,
+    reward: won ? rewardFor(combat.enemies) : { stones: 0, cultivation: 0 },
+  };
 }
 
 function summarize(lives: LifeResult[], meta: MetaState, ctx: {
@@ -390,6 +422,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
   seed: number;
   yearsPerStep: number;
   maxSteps: number;
+  difficulty: DifficultyId;
   elapsedMs: number;
   aiCalls: number;
   promptChars: number;
@@ -419,12 +452,14 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     tournaments: 0,
     tournamentWins: 0,
     techniquesLearned: 0,
+    losses: 0,
     legacyPoints: 0,
   };
   for (const l of lives) {
     totals.encounters += l.encounters;
     totals.combats += l.combats;
     totals.wins += l.wins;
+    totals.losses += l.losses;
     totals.breakthroughs += l.breakthroughs;
     totals.tribulations += l.tribulations;
     totals.tribulationsPassed += l.tribulationsPassed;
@@ -447,6 +482,8 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     seed: ctx.seed,
     yearsPerStep: ctx.yearsPerStep,
     maxSteps: ctx.maxSteps,
+    difficulty: ctx.difficulty,
+    difficultyName: difficultyLabel(ctx.difficulty),
     aiCalls: ctx.aiCalls,
     promptChars: ctx.promptChars,
     completionChars: ctx.completionChars,
@@ -470,6 +507,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     seed: base.seed,
     yearsPerStep: base.yearsPerStep,
     maxSteps: base.maxSteps,
+    difficulty: base.difficulty,
     aiCalls: base.aiCalls,
     ended: base.ended,
     causes: base.causes,
@@ -477,7 +515,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     totals: base.totals,
     codexFound: base.codexFound,
     lives: lives.map((l) => [
-      l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins,
+      l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins, l.losses,
       l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.trades,
       l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.legacy,
     ]),
@@ -556,6 +594,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
   const seed = (opts.seed ?? 20261231) >>> 0;
   const maxSteps = Math.max(10, Math.floor(opts.maxSteps ?? 2500));
   const yearsPerStep = Math.max(1, Math.floor(opts.yearsPerStep ?? 3));
+  const difficulty = normalizeDifficulty(opts.difficulty ?? DEFAULT_DIFFICULTY);
   const scripted = opts.provider ? null : new ScriptedAiProvider();
   const provider: AiProvider = opts.provider ?? scripted!;
   const runtime = new AiRuntime({
@@ -573,7 +612,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
     const lifeRng = createRng((seed + g * 101) >>> 0);
     const draft = rollCharacter((seed + g * 7919) >>> 0);
     draft.name = `模拟道友${g + 1}`;
-    const { state, world } = createNewGame(draft, (seed + g * 104729) >>> 0);
+    const { state, world } = createNewGame(draft, (seed + g * 104729) >>> 0, difficulty);
     if (meta.pastLives.length > 0) applyLegacyToState(state, meta);
     // 按五行灵根拜入对应宗门
     joinSect(state, sectForElement(state.character.element).id);
@@ -593,6 +632,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
     let tournaments = 0;
     let tournamentWins = 0;
     let techniquesLearned = 0;
+    let losses = 0;
     let steps = 0;
     let ended = false;
     let cause = '步数上限';
@@ -651,12 +691,15 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
 
       // 4) 战斗：敌对地标（每 4 步一次）或固定周期遇敌
       if (POI_DEFS[poi.kind].hostile && step % 4 === 0) {
-        const kinds = enemyKindsForPoi(poi.kind, lifeRng);
+        const kinds = enemyKindsForPoi(poi.kind, lifeRng, st.character.realmIndex);
         await generateCombatIntro(runtime, st, scene, ENEMY_NAMES[kinds[0]] ?? '妖物');
         const res = simulateCombat(st, kinds, lifeRng);
         combats += 1;
         if (res.won) {
           wins += 1;
+          // 战利品：与游戏内 finishCombat 一致（敌人种类 × 精英 × 难度）
+          st.character.spiritStones += res.reward.stones;
+          st.character.cultivation += res.reward.cultivation;
           for (const k of kinds) {
             recordCodexEntry(meta, `enemy:${k}`);
             if (k === 'wolf' || k === 'tiger' || k === 'serpent') {
@@ -669,6 +712,8 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
             recordInventoryCodex(st, meta);
           }
           tryTame(st, meta, lifeRng);
+        } else {
+          losses += 1;
         }
         addJournal(st, `遭遇 ${kinds.map((k) => ENEMY_NAMES[k]).join('、')}`, res.won ? '战斗胜利' : '力战不敌，重伤退走', 'combat');
         // 战后调息
@@ -814,6 +859,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       tournaments,
       tournamentWins,
       techniquesLearned,
+      losses,
       legacy: life.legacy,
       aiCalls: callsAfter - callsBefore,
     });
@@ -827,6 +873,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
     seed,
     yearsPerStep,
     maxSteps,
+    difficulty,
     elapsedMs: Date.now() - startedAt,
     aiCalls: stats.calls,
     promptChars: stats.promptChars,

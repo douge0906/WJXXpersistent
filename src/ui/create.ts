@@ -25,11 +25,12 @@ import {
   type FaceShape,
   type HairStyle,
 } from '../core/appearance';
+import { DEFAULT_DIFFICULTY, DIFFICULTIES, difficultyDef, type DifficultyId } from '../core/difficulty';
 import type { CharacterDraft } from '../core/types';
 
 export interface CreateHandlers {
   onBack(): void;
-  onConfirm(draft: CharacterDraft): void;
+  onConfirm(draft: CharacterDraft, difficulty: DifficultyId): void;
   onSettings(): void;
 }
 
@@ -69,6 +70,7 @@ export function createCreateScreen(handlers: CreateHandlers): { root: HTMLDivEle
   layout.append(leftPanel, rightPanel);
 
   let draft: CharacterDraft = rollCharacter((Date.now() & 0x7fffffff) + 17);
+  let difficulty: DifficultyId = DEFAULT_DIFFICULTY;
   let baseAttrs = { ...draft.attributes };
   {
     const mods = originById(draft.origin).mods;
@@ -392,13 +394,31 @@ export function createCreateScreen(handlers: CreateHandlers): { root: HTMLDivEle
       }, 'swatch-accent'),
     );
 
+    // 难度
+    formContainer.appendChild(el('div', { className: 'section-title', text: '难度' }));
+    formContainer.appendChild(
+      chipRow<DifficultyId>(
+        '难度',
+        DIFFICULTIES.map((d) => ({ value: d.id, label: d.name, style: d.color })),
+        () => difficulty,
+        (v) => {
+          difficulty = v;
+        },
+        'chips-difficulty',
+      ),
+    );
+    formContainer.appendChild(el('p', { className: 'origin-desc', text: difficultyDef(difficulty).desc }));
+
     // 确认
     const confirm = button(
       '确认入世',
       'btn btn-primary',
       () => {
         const name = draft.name.trim() || '无名';
-        handlers.onConfirm({ ...draft, name, attributes: { ...draft.attributes }, appearance: { ...draft.appearance } });
+        handlers.onConfirm(
+          { ...draft, name, attributes: { ...draft.attributes }, appearance: { ...draft.appearance } },
+          difficulty,
+        );
       },
       { id: 'btn-confirm-create' },
     );

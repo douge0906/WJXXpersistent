@@ -51,6 +51,12 @@ export interface CombatIntro {
   text: string;
 }
 
+/** 灵兽赐名与传说：名字与来历由 AI 生成，数值仍由 core/beasts 决定 */
+export interface BeastLegend {
+  name: string;
+  legend: string;
+}
+
 export class SchemaError extends Error {
   constructor(message: string) {
     super(message);
@@ -170,5 +176,13 @@ export function validateCombatIntro(value: unknown): CombatIntro {
   return {
     title: reqString(o, 'title', 30, '战斗'),
     text: reqString(o, 'text', 400, '战斗'),
+  };
+}
+
+export function validateBeastLegend(value: unknown): BeastLegend {
+  const o = asObject(value, '灵兽');
+  return {
+    name: reqString(o, 'name', 12, '灵兽'),
+    legend: reqString(o, 'legend', 200, '灵兽'),
   };
 }

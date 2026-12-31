@@ -16,6 +16,7 @@ export type AiTaskKind =
   | 'causality'
   | 'story'
   | 'combat'
+  | 'beast'
   | 'image'
   | 'test';
 

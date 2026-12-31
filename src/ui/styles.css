@@ -2334,3 +2334,15 @@ html.font-large .poi-label {
 .teleport-message.has-message {
   color: var(--gold-bright);
 }
+
+/* 阶段 14：御兽系统（兽技 / 进化 / 兽栏 / AI 赐名与传说） */
+.beast-legend {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-left: 2px solid #8a6ab8;
+  background: rgba(138, 106, 184, 0.08);
+  border-radius: 4px;
+  color: #cbb8e8;
+  font-size: 12px;
+  line-height: 1.6;
+}

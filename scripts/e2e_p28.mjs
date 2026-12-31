@@ -106,6 +106,15 @@ function mockReply(userText) {
       data: { title: '林中遇妖', text: '林叶忽地一静，一头苍狼自灌木后缓缓踱出，眼中泛起幽光。' },
     };
   }
+  if (userText.includes('请为这只灵兽取一个富有仙侠气韵的名字')) {
+    return {
+      kind: 'beast',
+      data: {
+        name: '霜月',
+        legend: '寒月之夜降生于霜狼谷，随月华吐纳而通灵，性烈却极护主。',
+      },
+    };
+  }
   return { kind: 'other', data: { ok: true, text: '（mock）' } };
 }
 
@@ -1234,6 +1243,164 @@ try {
   console.log(
     `✓ 传送阵互联：到访激活，耗 ${tpCost} 灵石由「${tpB.name}」传送至「${tpA.name}」，位置与存档同步`,
   );
+
+  // 18. 御兽系统：兽技 / 喂食 / AI 赐名与传说 / 进化 / 兽栏切换
+  await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    st.arts.beast = { kind: 'wolf', name: '苍狼', intimacy: 1 };
+    st.arts.stable = [st.arts.beast];
+    if (!st.arts.tamed.includes('wolf')) st.arts.tamed.push('wolf');
+    st.inventory.herb_dew = (st.inventory.herb_dew ?? 0) + 3;
+    st.inventory.ore_cold = (st.inventory.ore_cold ?? 0) + 2;
+    st.inventory.core = (st.inventory.core ?? 0) + 1;
+    st.character.spiritStones = Math.max(st.character.spiritStones, 100);
+  });
+  await page.evaluate(() => window.__wjxxDebug.openArts());
+  await waitFor(page, '#arts-modal', 5000, '百艺工坊弹窗（御兽）');
+  await page.click('#arts-tab-beast');
+  await page.waitForTimeout(200);
+  const beastInitial = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    const body = document.querySelector('#arts-body')?.textContent ?? '';
+    return {
+      intimacy: st.arts.beast?.intimacy ?? 0,
+      body,
+      evolveDisabled: document.querySelector('#btn-beast-evolve')?.disabled ?? null,
+      evolveHint: document.querySelector('#beast-evolve-hint')?.textContent ?? '',
+    };
+  });
+  assert(beastInitial.intimacy === 1, `初始灵兽亲密度应为 1（实际 ${beastInitial.intimacy}）`);
+  assert(beastInitial.body.includes('苍狼 · 亲密度 1/5'), `御兽页应显示灵兽名与亲密度（实际：${beastInitial.body}）`);
+  assert(beastInitial.body.includes('兽技 · 裂风扑袭'), `御兽页应显示基础兽技「裂风扑袭」（实际：${beastInitial.body}）`);
+  assert(beastInitial.body.includes('攻击 +6'), `初始攻击加成应为 +6（实际：${beastInitial.body}）`);
+  assert(beastInitial.body.includes('传说：尚未求取'), `未求取传说时应显示提示（实际：${beastInitial.body}）`);
+  assert(beastInitial.evolveDisabled === true, '亲密度不足时进化按钮应禁用');
+  assert(beastInitial.evolveHint.includes('亲密度需达到 5'), `进化提示应说明亲密度要求（实际：${beastInitial.evolveHint}）`);
+  await page.screenshot({ path: resolve(outDir, '28_beast.png') });
+
+  // 18.1 喂食：亲密度 +1，攻击加成 6 → 8
+  await page.click('#btn-beast-feed-herb_dew');
+  await page.waitForTimeout(200);
+  const afterFeed = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    const body = document.querySelector('#arts-body')?.textContent ?? '';
+    return { intimacy: st.arts.beast?.intimacy, herbDew: st.inventory.herb_dew ?? 0, body };
+  });
+  assert(afterFeed.intimacy === 2, `喂食后亲密度应为 2（实际 ${afterFeed.intimacy}）`);
+  assert(afterFeed.body.includes('攻击 +8'), `亲密度 2 时攻击加成应为 +8（实际：${afterFeed.body}）`);
+
+  // 18.2 AI 赐名与传说
+  await page.click('#btn-beast-legend');
+  await page.waitForFunction(() => {
+    const st = window.__wjxxDebug.getState();
+    return !!st.arts.beast?.legend;
+  }, null, { timeout: 10000 });
+  await page.waitForTimeout(200);
+  const afterLegend = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    const body = document.querySelector('#arts-body')?.textContent ?? '';
+    const saved = JSON.parse(localStorage.getItem('wjxx.save.v3.slot1') || 'null');
+    return {
+      name: st.arts.beast?.name,
+      legend: st.arts.beast?.legend ?? '',
+      savedName: saved?.arts?.beast?.name ?? '',
+      savedLegend: saved?.arts?.beast?.legend ?? '',
+      body,
+    };
+  });
+  assert(afterLegend.name === '霜月', `AI 赐名应为「霜月」（实际 ${afterLegend.name}）`);
+  assert(afterLegend.legend.includes('霜狼谷'), `AI 传说应写入灵兽（实际：${afterLegend.legend}）`);
+  assert(afterLegend.body.includes('传说：寒月之夜'), `御兽页应显示灵兽传说（实际：${afterLegend.body}）`);
+  assert(afterLegend.savedName === '霜月' && afterLegend.savedLegend === afterLegend.legend, '灵兽赐名与传说应即时写入存档');
+  assert(mockState.byKind.beast >= 1, '应调用 AI 生成灵兽赐名与传说');
+  await page.screenshot({ path: resolve(outDir, '28_beast_legend.png') });
+
+  // 18.3 进化：亲密度调至上限，消耗寒铁×2 + 妖丹×1 + 60 灵石
+  await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    st.arts.beast.intimacy = 5;
+  });
+  await page.click('#arts-tab-beast');
+  await page.waitForTimeout(150);
+  const beforeEvo = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return {
+      stones: st.character.spiritStones,
+      oreCold: st.inventory.ore_cold ?? 0,
+      core: st.inventory.core ?? 0,
+      disabled: document.querySelector('#btn-beast-evolve')?.disabled ?? null,
+      hint: document.querySelector('#beast-evolve-hint')?.textContent ?? '',
+    };
+  });
+  assert(beforeEvo.disabled === false, '亲密度满且材料齐全时进化按钮应可用');
+  assert(beforeEvo.hint.includes('可进化为「霜月狼王」'), `进化提示应显示可进化为霜月狼王（实际：${beforeEvo.hint}）`);
+  await page.click('#btn-beast-evolve');
+  await page.waitForTimeout(200);
+  const afterEvo = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    const body = document.querySelector('#arts-body')?.textContent ?? '';
+    return {
+      evolved: st.arts.beast?.evolved ?? false,
+      name: st.arts.beast?.name ?? '',
+      stones: st.character.spiritStones,
+      oreCold: st.inventory.ore_cold ?? 0,
+      core: st.inventory.core ?? 0,
+      legend: st.arts.beast?.legend ?? '',
+      body,
+      message: document.querySelector('#arts-message')?.textContent ?? '',
+      lastJournal: st.journal[st.journal.length - 1]?.title ?? '',
+    };
+  });
+  assert(afterEvo.evolved === true, '进化后应标记 evolved');
+  assert(afterEvo.name === '霜月狼王', `进化后名字应为「霜月狼王」（实际 ${afterEvo.name}）`);
+  assert(afterEvo.stones === beforeEvo.stones - 60, `进化应消耗 60 灵石（${beforeEvo.stones} → ${afterEvo.stones}）`);
+  assert(afterEvo.oreCold === beforeEvo.oreCold - 2, `进化应消耗寒铁×2（${beforeEvo.oreCold} → ${afterEvo.oreCold}）`);
+  assert(afterEvo.core === beforeEvo.core - 1, `进化应消耗妖丹×1（${beforeEvo.core} → ${afterEvo.core}）`);
+  assert(afterEvo.body.includes('霜月狼王（已进化）'), `御兽页应显示已进化（实际：${afterEvo.body}）`);
+  assert(afterEvo.body.includes('兽技 · 霜月啸月'), `进化后兽技应为「霜月啸月」（实际：${afterEvo.body}）`);
+  assert(afterEvo.body.includes('攻击 +20'), `进化后攻击加成应为 +20（实际：${afterEvo.body}）`);
+  assert(afterEvo.legend === '', '进化后旧传说应清空');
+  assert(afterEvo.message.includes('进化为「霜月狼王」'), `进化提示应包含进化结果（实际：${afterEvo.message}）`);
+  assert(afterEvo.lastJournal === '灵兽进化', `进化应写入见闻（实际：${afterEvo.lastJournal}）`);
+  await page.screenshot({ path: resolve(outDir, '28_beast_evolved.png') });
+
+  // 18.4 兽栏切换：兽栏加入一只灵虎，切换出战再切回
+  await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    if (!st.arts.stable.some((b) => b.kind === 'tiger')) {
+      st.arts.stable.push({ kind: 'tiger', name: '赤瞳灵虎', intimacy: 1 });
+    }
+    if (!st.arts.tamed.includes('tiger')) st.arts.tamed.push('tiger');
+  });
+  await page.click('#arts-tab-beast');
+  await page.waitForTimeout(150);
+  assert((await page.locator('#btn-beast-switch-tiger').count()) === 1, '兽栏应出现可切换的赤瞳灵虎');
+  await page.click('#btn-beast-switch-tiger');
+  await page.waitForTimeout(150);
+  const afterSwitch = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    const body = document.querySelector('#arts-body')?.textContent ?? '';
+    return { kind: st.arts.beast?.kind ?? '', name: st.arts.beast?.name ?? '', body };
+  });
+  assert(afterSwitch.kind === 'tiger', `切换后出战灵兽应为赤瞳灵虎（实际 ${afterSwitch.kind}）`);
+  assert(afterSwitch.body.includes('赤瞳灵虎 · 亲密度 1/5'), `御兽页应切换到赤瞳灵虎（实际：${afterSwitch.body}）`);
+  assert(afterSwitch.body.includes('兽技 · 裂地虎扑'), '切换后应显示灵虎兽技「裂地虎扑」');
+  await page.screenshot({ path: resolve(outDir, '28_beast_stable.png') });
+  await page.click('#btn-beast-switch-wolf');
+  await page.waitForTimeout(150);
+  const afterSwitchBack = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return {
+      kind: st.arts.beast?.kind ?? '',
+      name: st.arts.beast?.name ?? '',
+      savedKind: JSON.parse(localStorage.getItem('wjxx.save.v3.slot1') || 'null')?.arts?.beast?.kind ?? '',
+    };
+  });
+  assert(afterSwitchBack.kind === 'wolf' && afterSwitchBack.name === '霜月狼王', `应切回霜月狼王（实际 ${afterSwitchBack.kind} / ${afterSwitchBack.name}）`);
+  assert(afterSwitchBack.savedKind === 'wolf', `兽栏切换应即时写入存档（实际 ${afterSwitchBack.savedKind}）`);
+  await page.click('#btn-arts-close');
+  await page.waitForFunction(() => window.__wjxxDebug.getModal() === null, null, { timeout: 8000 });
+  console.log('✓ 御兽系统：喂食亲密度 1→2，AI 赐名「霜月」并写传说，进化「霜月狼王」耗 60 灵石+寒铁×2+妖丹×1，兽栏切换正常');
 
   if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));

@@ -458,28 +458,39 @@ export interface BeastState {
   kind: BeastKind;
   name: string;
   intimacy: number;
+  /** 是否已进化为更强的形态（具体数值见 core/beasts.ts） */
+  evolved?: boolean;
+  /** 由大模型赐名时写下的传说；未求取则为空 */
+  legend?: string;
 }
 
 export interface ArtsState {
   weapon: WeaponState | null;
   formation: FormationId | null;
   beast: BeastState | null;
+  /** 兽栏：所有已驯服的灵兽（含当前出战），可随时切换出战 */
+  stable: BeastState[];
   candidates: BeastKind[];
   /** 已收集过的灵兽图鉴（玩家视角用） */
   tamed: BeastKind[];
 }
 
 export function defaultArts(): ArtsState {
-  return { weapon: null, formation: null, beast: null, candidates: [], tamed: [] };
+  return { weapon: null, formation: null, beast: null, stable: [], candidates: [], tamed: [] };
 }
 
 export function ensureArts(state: GameState): ArtsState {
   if (!state.arts) state.arts = defaultArts();
   if (!Array.isArray(state.arts.candidates)) state.arts.candidates = [];
   if (!Array.isArray(state.arts.tamed)) state.arts.tamed = [];
+  if (!Array.isArray(state.arts.stable)) state.arts.stable = [];
   if (state.arts.beast === undefined) state.arts.beast = null;
   if (state.arts.weapon === undefined) state.arts.weapon = null;
   if (state.arts.formation === undefined) state.arts.formation = null;
+  // 旧存档或直接写入的出战灵兽同步进兽栏
+  if (state.arts.beast && !state.arts.stable.some((b) => b.kind === state.arts!.beast!.kind)) {
+    state.arts.stable.push(state.arts.beast);
+  }
   return state.arts;
 }
 
@@ -516,6 +527,10 @@ export function tameBeast(state: GameState, kind: BeastKind, rng: Rng): TameResu
   }
   arts.candidates = arts.candidates.filter((k) => k !== kind);
   arts.beast = { kind, name: BEAST_NAMES[kind], intimacy: 1 };
+  // 兽栏按种类保留一只，重复驯服则更新该条目
+  const existing = arts.stable.findIndex((b) => b.kind === kind);
+  if (existing >= 0) arts.stable[existing] = arts.beast;
+  else arts.stable.push(arts.beast);
   if (!arts.tamed.includes(kind)) arts.tamed.push(kind);
   return { ok: true, msg: `驯服「${BEAST_NAMES[kind]}」成功，它愿随你同行。` };
 }

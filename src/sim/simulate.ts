@@ -18,14 +18,15 @@ import type { AiProvider } from '../ai/types';
 import { DEFAULT_AI_CONFIG } from '../ai/config';
 import { AGE_MS_PER_YEAR, REALMS, lifespanFor, realmName } from '../core/constants';
 import {
+  BEAST_MAX_INTIMACY,
   PILLS,
   TALISMANS,
   WEAPONS,
   alchemyAttempt,
-  beastAttackBonus,
   beastDrops,
   consumeTalisman,
   ensureArts,
+  feedBeast,
   forgeAttempt,
   gatherAtPoi,
   hasAll,
@@ -37,8 +38,14 @@ import {
   tameBeast,
   usePill,
   weaponAttackBonus,
-  type BeastKind,
 } from '../core/arts';
+import {
+  applyBeastSkillEffect,
+  beastAttackTotal,
+  beastEvolutionCheck,
+  beastSkillOf,
+  evolveBeast,
+} from '../core/beasts';
 import {
   TRIBULATION_GUARD_MP,
   breakthroughStatus,
@@ -155,6 +162,8 @@ export interface LifeResult {
   tournamentWins: number;
   /** 在藏经阁习得的功法数 */
   techniquesLearned: number;
+  /** 灵兽在战斗中施展兽技的次数 */
+  beastSkills: number;
   /** 战斗落败次数 */
   losses: number;
   legacy: number;
@@ -212,6 +221,7 @@ export interface SimulationSummary {
     tournaments: number;
     tournamentWins: number;
     techniquesLearned: number;
+    beastSkills: number;
     losses: number;
     legacyPoints: number;
   };
@@ -305,17 +315,28 @@ function tryArts(state: GameState, meta: MetaState): number {
   return crafted;
 }
 
-/** 尝试驯服战斗后留下的候选灵兽 */
+/** 尝试驯服战斗后留下的候选灵兽，并喂养 / 进化当前出战灵兽 */
 function tryTame(state: GameState, meta: MetaState, rng: Rng): boolean {
   const arts = ensureArts(state);
-  if (arts.beast || arts.candidates.length === 0 || itemCount(state, 'core') < 1) return false;
-  const kind = arts.candidates[0] as BeastKind;
-  const res = tameBeast(state, kind, rng);
-  if (res.ok) {
-    recordCodexEntry(meta, `beast:${kind}`);
-    return true;
+  let acted = false;
+  const kind = arts.candidates.find((k) => !arts.stable.some((b) => b.kind === k));
+  if (kind && itemCount(state, 'core') >= 1) {
+    const res = tameBeast(state, kind, rng);
+    if (res.ok) {
+      recordCodexEntry(meta, `beast:${kind}`);
+      acted = true;
+    }
   }
-  return false;
+  const beast = arts.beast;
+  if (beast && beast.intimacy < BEAST_MAX_INTIMACY) {
+    const food =
+      itemCount(state, 'herb_fire') >= 4 ? 'herb_fire' : itemCount(state, 'herb_dew') >= 6 ? 'herb_dew' : null;
+    if (food && feedBeast(state, food).ok) acted = true;
+  }
+  if (beast && beastEvolutionCheck(state).ok) {
+    if (evolveBeast(state).ok) acted = true;
+  }
+  return acted;
 }
 
 /** 在坊市做一笔买卖：灵石充裕时先换法宝，再买丹药；灵材富余时卖掉一件 */
@@ -354,6 +375,8 @@ export interface SimCombatResult {
   kills: number;
   /** 胜利时的战利品（灵石 / 修为） */
   reward: CombatReward;
+  /** 本场灵兽施展兽技的次数 */
+  beastSkills: number;
 }
 
 /** 用真实战斗规则打一场：逼近最近的敌人、按键位依次施放技能、结算敌人攻击 */
@@ -367,9 +390,11 @@ export function simulateCombat(state: GameState, kinds: EnemyKind[], rng: Rng): 
   const skills = playerSkills(c);
   const dt = 0.05;
   const maxTicks = 2400;
+  let beastSkills = 0;
+  let beastSkillTimer = 0;
   for (let ticks = 0; ticks < maxTicks; ticks++) {
     if (allEnemiesDead(combat)) {
-      return { won: true, ticks, kills: combat.enemiesDefeated, reward: rewardFor(combat.enemies) };
+      return { won: true, ticks, kills: combat.enemiesDefeated, reward: rewardFor(combat.enemies), beastSkills };
     }
     const target = nearestEnemy(combat, state.position, 40);
     if (target) {
@@ -383,7 +408,7 @@ export function simulateCombat(state: GameState, kinds: EnemyKind[], rng: Rng): 
       }
     }
     const aim = target ? { x: target.x, y: target.y } : { x: state.position.x, y: state.position.y };
-    const bonus = weaponAttackBonus(state) + beastAttackBonus(state) + techniqueAttackBonus(state);
+    const bonus = weaponAttackBonus(state) + beastAttackTotal(state) + techniqueAttackBonus(state);
 
     if (c.hp < c.maxHp * 0.45) {
       castSkill(combat, c, skills, 'heal', state.position, aim, rng, bonus);
@@ -399,6 +424,32 @@ export function simulateCombat(state: GameState, kinds: EnemyKind[], rng: Rng): 
       castBasicAttack(combat, c, aim, rng, bonus);
     }
 
+    // 灵兽兽技：按冷却自动施展，附加眩晕/灼烧/冻结/破甲
+    if (state.arts.beast) {
+      beastSkillTimer -= dt;
+      if (beastSkillTimer <= 0) {
+        const skill = beastSkillOf(state.arts.beast);
+        const skillTarget = skill ? nearestEnemy(combat, state.position, 7) : null;
+        if (skill && skillTarget) {
+          beastSkillTimer = skill.cooldown;
+          const bBonus = beastAttackTotal(state);
+          const dmg = Math.max(
+            1,
+            Math.round((bBonus + c.realmIndex * 3) * skill.damageMult * (0.9 + rng.next() * 0.2)),
+          );
+          skillTarget.hp = Math.max(0, skillTarget.hp - dmg);
+          applyBeastSkillEffect(skillTarget, skill);
+          beastSkills += 1;
+          if (skillTarget.hp <= 0 && skillTarget.alive) {
+            skillTarget.alive = false;
+            combat.enemiesDefeated += 1;
+          }
+        } else {
+          beastSkillTimer = 0.5;
+        }
+      }
+    }
+
     const tick = tickCombat(combat, state.position, c, dt, rng);
     if (tick.damageToPlayer > 0) {
       let dmg = tick.damageToPlayer;
@@ -406,10 +457,10 @@ export function simulateCombat(state: GameState, kinds: EnemyKind[], rng: Rng): 
         dmg = Math.max(1, Math.round(dmg * 0.85));
       }
       c.hp = Math.max(1, c.hp - dmg);
-      if (c.hp <= 1) return { won: false, ticks, kills: combat.enemiesDefeated, reward: { stones: 0, cultivation: 0 } };
+      if (c.hp <= 1) return { won: false, ticks, kills: combat.enemiesDefeated, reward: { stones: 0, cultivation: 0 }, beastSkills };
     }
     if (allEnemiesDead(combat)) {
-      return { won: true, ticks, kills: combat.enemiesDefeated, reward: rewardFor(combat.enemies) };
+      return { won: true, ticks, kills: combat.enemiesDefeated, reward: rewardFor(combat.enemies), beastSkills };
     }
   }
   const won = allEnemiesDead(combat);
@@ -418,6 +469,7 @@ export function simulateCombat(state: GameState, kinds: EnemyKind[], rng: Rng): 
     ticks: maxTicks,
     kills: combat.enemiesDefeated,
     reward: won ? rewardFor(combat.enemies) : { stones: 0, cultivation: 0 },
+    beastSkills,
   };
 }
 
@@ -457,6 +509,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     tournaments: 0,
     tournamentWins: 0,
     techniquesLearned: 0,
+    beastSkills: 0,
     losses: 0,
     legacyPoints: 0,
   };
@@ -477,6 +530,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     totals.tournaments += l.tournaments;
     totals.tournamentWins += l.tournamentWins;
     totals.techniquesLearned += l.techniquesLearned;
+    totals.beastSkills += l.beastSkills;
     totals.legacyPoints += l.legacy;
   }
   const avg = (arr: number[]): number =>
@@ -523,7 +577,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     lives: lives.map((l) => [
       l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins, l.losses,
       l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.trades,
-      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.legacy,
+      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.legacy,
     ]),
   })));
   return {
@@ -639,6 +693,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
     let tournaments = 0;
     let tournamentWins = 0;
     let techniquesLearned = 0;
+    let beastSkills = 0;
     let losses = 0;
     let steps = 0;
     let ended = false;
@@ -702,6 +757,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
         await generateCombatIntro(runtime, st, scene, ENEMY_NAMES[kinds[0]] ?? '妖物');
         const res = simulateCombat(st, kinds, lifeRng);
         combats += 1;
+        beastSkills += res.beastSkills;
         if (res.won) {
           wins += 1;
           // 战利品：与游戏内 finishCombat 一致（敌人种类 × 精英 × 难度）
@@ -878,6 +934,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       tournaments,
       tournamentWins,
       techniquesLearned,
+      beastSkills,
       losses,
       legacy: life.legacy,
       aiCalls: callsAfter - callsBefore,

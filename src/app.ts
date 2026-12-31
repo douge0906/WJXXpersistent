@@ -1,6 +1,7 @@
 // 万劫问仙 · 应用总控：标题 → 捏脸创角 → 开放式 2.5D 世界探索 + 即时动作战斗 + AI 实时生成（无兜底）
 import { getAiRuntime } from './ai';
 import {
+  generateBeastLegend,
   generateCombatIntro,
   generateDialogue,
   generateEncounter,
@@ -68,7 +69,6 @@ import { loadSettings } from './core/settings';
 import type { GameState, MetaState } from './core/types';
 import {
   TALI_FIRE_BONUS,
-  beastAttackBonus,
   beastDrops,
   consumeTalisman,
   ensureArts,
@@ -81,6 +81,7 @@ import {
   inventoryLabel,
   type ItemId,
 } from './core/arts';
+import { BEAST_DEFS, applyBeastSkillEffect, beastAttackTotal, beastSkillOf } from './core/beasts';
 import { createCreatureModel } from './render/models';
 import { createEnemyModel } from './render/models';
 import { WorldRender, type ActorHandle, type RenderDebug } from './render/world-render';
@@ -207,6 +208,7 @@ export function createGameApp(root: HTMLElement): GameApp {
   let skills: SkillDef[] = [];
   let beastActor: ActorHandle | null = null;
   let beastAttackTimer = 0;
+  let beastSkillTimer = 0;
   let artsWrap: HTMLDivElement | null = null;
   let marketWrap: HTMLDivElement | null = null;
   let sectWrap: HTMLDivElement | null = null;
@@ -566,6 +568,29 @@ export function createGameApp(root: HTMLElement): GameApp {
         playSfx('success');
         if (message) toast.show(message);
       },
+      onRequestLegend: async (beast) => {
+        if (!state || !world) return null;
+        try {
+          const def = BEAST_DEFS[beast.kind];
+          const skill = beastSkillOf(beast);
+          return await generateBeastLegend(runtime, state, currentScene(), {
+            kindName: def.name,
+            name: beast.name,
+            evolved: !!beast.evolved,
+            intimacy: beast.intimacy,
+            skillName: skill?.name ?? '无',
+          });
+        } catch (err) {
+          // 关闭百艺面板并交由统一的 AI 错误弹窗处理，重试时再打开百艺
+          handle?.destroy();
+          artsWrap?.remove();
+          artsWrap = null;
+          showAiError(err, () => {
+            if (!destroyed) openArts();
+          });
+          return null;
+        }
+      },
       onClose: () => {
         handle?.destroy();
         artsWrap?.remove();
@@ -780,6 +805,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     combat = createCombatState();
     escapeTimer = 0;
     beastAttackTimer = 0;
+    beastSkillTimer = 0;
   };
 
   const addEnemyBar = (e: EnemyState): void => {
@@ -1397,14 +1423,14 @@ export function createGameApp(root: HTMLElement): GameApp {
           }
         }
       }
-      // 灵兽协助：每 1.6 秒攻击最近的敌人
+      // 灵兽协助：每 1.6 秒攻击最近的敌人，并按兽技冷却自动施展兽技
       if (st.arts?.beast) {
         beastAttackTimer -= dt;
         if (beastAttackTimer <= 0) {
           beastAttackTimer = 1.6;
           const target = nearestEnemy(combat, { x: px, y: py }, 6);
           if (target) {
-            const bonus = beastAttackBonus(st);
+            const bonus = beastAttackTotal(st);
             const dmg = Math.max(1, Math.round((bonus + st.character.realmIndex * 3) * (0.9 + rng.next() * 0.2)));
             target.hp = Math.max(0, target.hp - dmg);
             target.hitFlash = 0.18;
@@ -1414,6 +1440,47 @@ export function createGameApp(root: HTMLElement): GameApp {
               combat.enemiesDefeated += 1;
               spawnFloatText(`击倒 ${target.name}`, target.x, r.getGroundHeight(target.x, target.y) + 2.45, target.y, 'float-info');
               removeEnemyActor(target.id);
+            }
+          }
+        }
+        beastSkillTimer -= dt;
+        if (beastSkillTimer <= 0) {
+          const skill = beastSkillOf(st.arts.beast);
+          if (!skill) {
+            beastSkillTimer = 1;
+          } else {
+            const skillTarget = nearestEnemy(combat, { x: px, y: py }, 7);
+            if (skillTarget) {
+              beastSkillTimer = skill.cooldown;
+              const bonus = beastAttackTotal(st);
+              const dmg = Math.max(
+                1,
+                Math.round((bonus + st.character.realmIndex * 3) * skill.damageMult * (0.9 + rng.next() * 0.2)),
+              );
+              skillTarget.hp = Math.max(0, skillTarget.hp - dmg);
+              skillTarget.hitFlash = 0.18;
+              applyBeastSkillEffect(skillTarget, skill);
+              spawnFloatText(
+                `${skill.name} -${dmg}`,
+                skillTarget.x,
+                r.getGroundHeight(skillTarget.x, skillTarget.y) + 2.0,
+                skillTarget.y,
+                'float-dmg',
+              );
+              if (skillTarget.hp <= 0 && skillTarget.alive) {
+                skillTarget.alive = false;
+                combat.enemiesDefeated += 1;
+                spawnFloatText(
+                  `击倒 ${skillTarget.name}`,
+                  skillTarget.x,
+                  r.getGroundHeight(skillTarget.x, skillTarget.y) + 2.45,
+                  skillTarget.y,
+                  'float-info',
+                );
+                removeEnemyActor(skillTarget.id);
+              }
+            } else {
+              beastSkillTimer = 0.5;
             }
           }
         }

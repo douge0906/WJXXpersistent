@@ -8,12 +8,12 @@ import {
   ITEM_DEFS,
   PILLS,
   addItem,
-  beastAttackBonus,
   itemCount,
   pillKey,
   removeItem,
   weaponAttackBonus,
 } from './arts';
+import { beastAttackTotal } from './beasts';
 
 export interface SectDef {
   id: string;
@@ -342,7 +342,7 @@ export function tournamentPower(state: GameState): number {
       a.mind * 1.2 +
       state.character.realmIndex * 30 +
       weaponAttackBonus(state) * 2 +
-      beastAttackBonus(state),
+      beastAttackTotal(state),
   );
 }
 

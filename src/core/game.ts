@@ -44,7 +44,7 @@ export function createNewGame(
     aiLog: [],
     flags: {},
     inventory: {},
-    arts: { weapon: null, formation: null, beast: null, candidates: [], tamed: [] },
+    arts: { weapon: null, formation: null, beast: null, stable: [], candidates: [], tamed: [] },
     sect: { id: null, contribution: 0, questsDone: 0, tournaments: 0, tournamentWins: 0, joinedAt: 0 },
     techniques: { learned: [], equipped: [] },
     difficulty: normalizeDifficulty(difficulty),

@@ -2,6 +2,7 @@
 // 无兜底：失败直接抛出 AiError，不产生任何预写剧情。
 import type { GameState } from '../core/types';
 import {
+  buildBeastLegendMessages,
   buildCombatIntroMessages,
   buildDialogueMessages,
   buildEncounterMessages,
@@ -12,12 +13,14 @@ import {
 } from './prompts';
 import type { AiRuntime } from './runtime';
 import {
+  validateBeastLegend,
   validateCombatIntro,
   validateDialogue,
   validateEncounter,
   validateNpc,
   validateOutcome,
   validatePoiIntro,
+  type BeastLegend,
   type CombatIntro,
   type DialogueReply,
   type EncounterChoice,
@@ -103,6 +106,20 @@ export async function generateCombatIntro(
     'combat',
     { messages: buildCombatIntroMessages(state, scene, enemyName) },
     validateCombatIntro,
+  );
+  return data;
+}
+
+export async function generateBeastLegend(
+  runtime: AiRuntime,
+  state: GameState,
+  scene: SceneContext,
+  beast: { kindName: string; name: string; evolved: boolean; intimacy: number; skillName: string },
+): Promise<BeastLegend> {
+  const { data } = await runtime.runJson(
+    'beast',
+    { messages: buildBeastLegendMessages(state, scene, beast) },
+    validateBeastLegend,
   );
   return data;
 }

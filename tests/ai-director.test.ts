@@ -35,7 +35,7 @@ function makeState(): GameState {
     aiLog: [],
     flags: {},
     inventory: {},
-    arts: { weapon: null, formation: null, beast: null, candidates: [], tamed: [] },
+    arts: { weapon: null, formation: null, beast: null, stable: [], candidates: [], tamed: [] },
   };
 }
 

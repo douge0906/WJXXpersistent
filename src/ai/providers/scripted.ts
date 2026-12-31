@@ -90,6 +90,14 @@ export function scriptedReply(req: AiRequest): string {
         text: `${place}草木倒伏，一只${monster}自暗处踱出，目露凶光，腥风扑面而来。`,
       });
     }
+    case 'beast': {
+      const surname = rng.pick(['墨', '霜', '赤', '青', '玄', '雪']);
+      const given = rng.pick(['影', '霄', '牙', '鳞', '煞', '月']);
+      return JSON.stringify({
+        name: `${surname}${given}`,
+        legend: `相传它曾在${place}独守灵脉三载，饮风露而通灵，后为有缘人所感，遂许同游。`,
+      });
+    }
     default: {
       // 'image' / 'test'：纯文本回答
       return `（脚本化应答）${place}——${req.kind} 已就绪。`;

@@ -933,3 +933,36 @@
 ### 下一步
 - 阶段 6c：配置 `VITE_IMAGE_API_*` 后执行 `node scripts/gen_assets.mjs --source api` 用真实图像 API 替换程序化素材。
 - 后续可继续扩展：宗门秘境 / 世界事件 / Boss 机制 / 更多功法与功法组合。
+
+## 2026-12-31 · 会话 43（P28 阶段 14：御兽系统）
+
+### 完成
+- **规则层**（新建 `src/core/beasts.ts`）：
+  - `BEAST_DEFS`：苍狼（木，兽技「裂风扑袭」冷却 6 秒、倍率 1.8、眩晕 0.6 秒）、赤瞳灵虎（金，兽技「裂地虎扑」冷却 7 秒、倍率 2.1、破甲 4 秒）、青鳞蟒（水，兽技「青鳞缠绕」冷却 6 秒、倍率 1.6、眩晕 0.8 秒）。
+  - 进化形态：霜月狼王（寒铁×2 + 妖丹×1 + 60 灵石，攻击 +6，兽技「霜月啸月」冷却 5 秒、倍率 2.2、冻结 2 秒）、赤瞳虎王（火灵花×2 + 灵晶×1 + 80 灵石，攻击 +8，兽技「烈焰虎啸」冷却 6 秒、倍率 2.5、灼烧 4 秒每秒 8 点）、玄水蛟（玄冰芝×2 + 妖丹×1 + 60 灵石，攻击 +7，兽技「玄水蛟缠」冷却 5 秒、倍率 2.0、冻结 2.5 秒）。
+  - `beastSkillOf`（随进化切换兽技）、`beastAttackTotal`（基础 + 亲密度×2 + 进化加成）、`beastStable`（兽栏）、`switchBeast`（错误提示「兽栏中并无此灵兽。」「已在身边」）、`beastEvolutionCheck`（依次提示「身边并无灵兽」「已进化至最终形态」「亲密度需达到 5（当前 N）」「缺少：…」「灵石不足：需 N，现有 M。」「可进化为「X」」）、`evolveBeast`（扣材料与灵石、改名、清空旧传说、同步兽栏、写见闻「灵兽进化」）、`beastSkillText`、`applyBeastSkillEffect`。
+- **数据结构**：`src/core/arts.ts` 的 `BeastState` 新增 `evolved?`、`legend?`，`ArtsState` 新增 `stable: BeastState[]`，`defaultArts` / `ensureArts` / `tameBeast` 同步兽栏；`src/core/game.ts` 新局默认值与 `tests/ai-director.test.ts` 同步。
+- **AI 层**：`src/ai/types.ts` 新增任务类型 `beast`；`src/ai/schemas.ts` 新增 `BeastLegend` 与 `validateBeastLegend`；`src/ai/prompts.ts` 新增 `buildBeastLegendMessages`；`src/ai/director.ts` 新增 `generateBeastLegend`；`src/ai/providers/scripted.ts` 新增确定性 `beast` 应答。AI 只负责赐名与传说文案，不参与数值结算。
+- **战斗与界面**：
+  - `src/app.ts`：对战主循环中灵兽普攻改用 `beastAttackTotal`，并按冷却自动施展兽技（伤害 `(总攻击 + 境界×3) × 倍率 × 0.9~1.1`，写入眩晕/冻结/破甲/灼烧，浮字与击倒结算沿用战斗主流程）；百艺工坊 `onRequestLegend` 对接 `generateBeastLegend`，失败时走统一「天机受阻」无兜底弹窗。
+  - `src/core/sect.ts`：宗门大比战力改用 `beastAttackTotal`。
+  - `src/ui/arts.ts`：御兽页显示灵兽名/已进化标识、亲密度、描述（进化后显示进化描述）、攻击加成、兽技说明、传说（未求取时提示可请高人赐名）、喂食按钮、进化材料与按钮及提示、「请高人赐名」按钮；兽栏列出非出战灵兽并可切换出战。
+  - `src/ui/styles.css`：新增 `.beast-legend` 传说样式。
+- **模拟器**：`src/sim/simulate.ts` 与 `scripts/simulate.mjs` 接入兽技施展、兽栏补充、喂食与进化，新增 `beastSkills` 统计并纳入哈希，报告累计行打印「兽技 N」。
+- **测试**（新建 `tests/phase14.test.ts`，10 项）：灵兽目录与兽技定义；兽技随进化切换；总攻击加成（苍狼亲密 2 = 8、进化后 +6、灵虎亲密 1 = 9）；驯服入栏/切栏/错误提示/旧档补全；喂食与进化条件提示；进化消耗、改名、清空传说、写日志、重复进化提示；进化失败不消耗；兽技状态写入（四种状态只增不减）；AI 校验与脚本化应答、`generateBeastLegend` 调用；模拟器集成与哈希复现。
+- **E2E**（`scripts/e2e_p28.mjs`）：新增第 18 步「御兽系统」（喂食亲密度 1→2、攻击 +6→+8；AI 赐名「霜月」并写入传说与存档；亲密度满后进化「霜月狼王」消耗 60 灵石 + 寒铁×2 + 妖丹×1 并切换兽技为「霜月啸月」、攻击 +20；兽栏切换赤瞳灵虎再切回霜月狼王并同步存档）；AI mock 新增 `beast` 应答分支；截图 `docs/screenshots/28_beast.png`、`28_beast_legend.png`、`28_beast_evolved.png`、`28_beast_stable.png`。
+
+### 验证
+- `npx tsc --noEmit`：通过。
+- `npx vitest run`：**22 个测试文件 / 200 项全绿**（`tests/phase14.test.ts` 10 项）。
+- `node scripts/vite-run.mjs build`：成功（随后文档修改后复跑确认）。
+- `node scripts/e2e_p28.mjs`：**25 步全 ✓**，新增输出「✓ 御兽系统：喂食亲密度 1→2，AI 赐名「霜月」并写传说，进化「霜月狼王」耗 60 灵石+寒铁×2+妖丹×1，兽栏切换正常」，末行「E2E P28 全部通过」。
+- 百局模拟 `node scripts/simulate.mjs --games=100`（标准难度）：耗时 10265ms，AI 调用 213357 次，提示 179971836 字，输出 31223133 字，约 52798743 token，平均每世 102.65ms、单次 AI 调用 0.048ms；结局 寿元耗尽 ×43 / 飞升 ×57；终局 合体 1% / 大乘 42% / 渡劫 57%；平均境界 8.56（7–9）；平均寿元 3802.75 岁；平均步数 1262.25；遭遇 63139；战斗 13078（胜 13078 败 0）；破境 810；天劫 556（成 556）；发现地标 2900；采集 43560；百艺 11331；坊市 17111；传送 1712；宗门任务 31587；宗门大比 3120（夺魁 3120）；功法修习 546；兽技 4474；传承点 3209；图鉴 52/55；哈希 615651962。
+- 四档难度百局（同种子）：轻松 平均 8.53 / 飞升 55 / 战斗 13013 全胜 / 天劫 553 成 553 / hash 1109754421；标准 平均 8.56 / 飞升 57 / 战斗 13078 全胜 / hash 615651962；艰难 平均 8.60 / 飞升 60 / 战斗 13098 全胜 / 天劫 560 成 560 / hash 2041496454；炼狱 平均 8.73 / 飞升 73 / 战斗 12934（胜 12796 败 138）/ 天劫 573 成 573 / hash 1706864133。
+
+### 文档与版本
+- `docs/ROADMAP.md` 追加并勾选阶段 14；`docs/plans/P28-open-world-2.5d-ai.md` 阶段表追加阶段 14；`README.md` 更新到 v0.38.0（玩法新增御兽系统、测试 22 文件 200 项、E2E 25 步、基准表与难度对照表更新、架构树新增 `beasts.ts`）；`package.json` 0.38.0；`src/ui/title.ts` `BUILD_LABEL = '构建 v0.38 · 万劫问仙 P28 · 半立体 3D · 御兽系统'`。
+
+### 下一步
+- 阶段 6c：配置 `VITE_IMAGE_API_*` 后执行 `node scripts/gen_assets.mjs --source api` 用真实图像 API 替换程序化素材。
+- 后续可继续扩展：术法五行反应与自创术法 / 阵法世界结界 / 灵兽 AI 化传说扩展 / 世界事件与 Boss 机制。

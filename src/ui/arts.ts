@@ -15,7 +15,6 @@ import {
   TALISMANS,
   WEAPONS,
   alchemyAttempt,
-  beastAttackBonus,
   clearFormation,
   feedBeast,
   forgeAttempt,
@@ -29,12 +28,23 @@ import {
   tameBeast,
   usePill,
   weaponAttackBonus,
+  type BeastState,
   type FormationId,
   type ItemId,
   type PillId,
   type TalismanId,
   type WeaponId,
 } from '../core/arts';
+import {
+  BEAST_DEFS,
+  BEAST_KINDS,
+  beastAttackTotal,
+  beastEvolutionCheck,
+  beastSkillText,
+  beastStable,
+  evolveBeast,
+  switchBeast,
+} from '../core/beasts';
 import { createRng } from '../core/rng';
 import { button, el } from './dom';
 
@@ -53,6 +63,8 @@ export interface ArtsModalOptions {
   state: GameState;
   /** 每次结算或状态改变后回调（用于存档与 HUD 刷新），参数为本次提示文本 */
   onChange(message: string): void;
+  /** 请 AI 为灵兽赐名并写传说；未配置 AI 时不提供对应按钮 */
+  onRequestLegend?(beast: BeastState): Promise<{ name: string; legend: string } | null>;
   onClose(): void;
 }
 
@@ -122,6 +134,7 @@ export function createArtsModal(opts: ArtsModalOptions): ArtsModalHandle {
   let activeTab: ArtsTab = 'alchemy';
   let message = '';
   let timing: TimingBar | null = null;
+  let legendPending = false;
 
   // 各页签的本地选择状态
   let pillSel: PillId = PILLS[0].id;
@@ -360,15 +373,29 @@ export function createArtsModal(opts: ArtsModalOptions): ArtsModalHandle {
     bodyEl.appendChild(makeHead('灵兽栏 · 击倒妖兽获得妖丹，方可尝试驯服'));
     const beast = state.arts.beast;
     if (beast) {
+      const def = BEAST_DEFS[beast.kind];
       const card = makeCard(true);
       if (beast.kind === 'wolf' || beast.kind === 'tiger') addIcon(card, `beast_${beast.kind}`, beast.name);
       card.appendChild(
-        el('div', { className: 'arts-card-name', text: `${beast.name} · 亲密度 ${beast.intimacy}/${BEAST_MAX_INTIMACY}` }),
+        el('div', {
+          className: 'arts-card-name',
+          text: `${beast.name}${beast.evolved ? '（已进化）' : ''} · 亲密度 ${beast.intimacy}/${BEAST_MAX_INTIMACY}`,
+        }),
       );
       card.appendChild(
         el('div', {
           className: 'arts-card-desc',
-          text: `${BEAST_BASE[beast.kind].desc}战斗中随主攻击，攻击 +${beastAttackBonus(state)}。`,
+          text: `${beast.evolved ? def.evolution.desc : BEAST_BASE[beast.kind].desc}战斗中随主攻击，攻击 +${beastAttackTotal(state)}。`,
+        }),
+      );
+      const skillText = beastSkillText(beast);
+      if (skillText) {
+        card.appendChild(el('div', { className: 'arts-card-need', text: `兽技 · ${skillText}` }));
+      }
+      card.appendChild(
+        el('div', {
+          className: 'arts-card-desc beast-legend',
+          text: beast.legend ? `传说：${beast.legend}` : '传说：尚未求取，可请高人赐名并述其来历。',
         }),
       );
       const feedRow = el('div', { className: 'arts-rune-row' });
@@ -382,10 +409,95 @@ export function createArtsModal(opts: ArtsModalOptions): ArtsModalHandle {
         feedRow.appendChild(b);
       }
       card.appendChild(feedRow);
+
+      // 进化
+      const evo = def.evolution;
+      card.appendChild(
+        el('div', {
+          className: 'arts-card-need',
+          text: `进化需：${evo.materials.map((m) => `${ITEM_DEFS[m.id].name}×${m.count}`).join('、')} · 灵石 ${evo.stones}`,
+        }),
+      );
+      const evoRow = el('div', { className: 'arts-rune-row' });
+      const evoBtn = button(
+        beast.evolved ? '已至最终形态' : `进化为「${evo.name}」`,
+        'btn btn-small btn-primary',
+        () => {
+          const res = evolveBeast(state);
+          report(res.msg);
+        },
+        { id: 'btn-beast-evolve' },
+      );
+      evoBtn.disabled = !beastEvolutionCheck(state).ok;
+      evoRow.appendChild(evoBtn);
+      card.appendChild(evoRow);
+      card.appendChild(
+        el('div', { className: 'hint', attrs: { id: 'beast-evolve-hint' }, text: beastEvolutionCheck(state).hint }),
+      );
+
+      // AI 赐名与传说
+      if (opts.onRequestLegend) {
+        const legendBtn = button(
+          legendPending ? '求取中…' : '请高人赐名',
+          'btn btn-small',
+          () => {
+            if (legendPending || !state.arts.beast) return;
+            legendPending = true;
+            render();
+            void opts.onRequestLegend!(state.arts.beast).then((res) => {
+              legendPending = false;
+              if (res) {
+                const target = state.arts.beast;
+                if (target) {
+                  target.name = res.name;
+                  target.legend = res.legend;
+                  const inStable = state.arts.stable.find((b) => b.kind === target.kind);
+                  if (inStable) {
+                    inStable.name = res.name;
+                    inStable.legend = res.legend;
+                  }
+                }
+                report(`灵兽得名「${res.name}」。`);
+              } else {
+                render();
+              }
+            });
+          },
+          { id: 'btn-beast-legend' },
+        );
+        legendBtn.disabled = legendPending;
+        card.appendChild(legendBtn);
+      }
       bodyEl.appendChild(card);
     } else {
       bodyEl.appendChild(el('div', { className: 'hint', text: '身边尚无灵兽随行。' }));
     }
+
+    // 兽栏
+    const stable = beastStable(state);
+    const stableList = stable.filter((b) => b !== state.arts.beast);
+    if (stable.length > 0) {
+      bodyEl.appendChild(el('div', { className: 'arts-sub', text: `兽栏（${stable.length}/${BEAST_KINDS.length}） · 可随时切换出战` }));
+      for (const b of stableList) {
+        const card = makeCard();
+        if (b.kind === 'wolf' || b.kind === 'tiger') addIcon(card, `beast_${b.kind}`, b.name);
+        card.appendChild(
+          el('div', {
+            className: 'arts-card-name',
+            text: `${b.name}${b.evolved ? '（已进化）' : ''} · 亲密度 ${b.intimacy}/${BEAST_MAX_INTIMACY}`,
+          }),
+        );
+        card.appendChild(el('div', { className: 'arts-card-desc', text: beastSkillText(b) }));
+        card.appendChild(
+          button('换出战', 'btn btn-small', () => {
+            const res = switchBeast(state, b.kind);
+            report(res.msg);
+          }, { id: `btn-beast-switch-${b.kind}` }),
+        );
+        bodyEl.appendChild(card);
+      }
+    }
+
     bodyEl.appendChild(
       el('div', { className: 'arts-sub', text: `可驯候选：${state.arts.candidates.length}/${BEAST_MAX_CANDIDATES}` }),
     );
@@ -411,7 +523,7 @@ export function createArtsModal(opts: ArtsModalOptions): ArtsModalHandle {
     bodyEl.appendChild(
       el('div', {
         className: 'hint',
-        text: `图鉴：${state.arts.tamed.length > 0 ? state.arts.tamed.map((k) => BEAST_NAMES[k]).join('、') : '尚未驯服任何灵兽'}。灵兽会随主出战，亲密度越高攻击越强。`,
+        text: `图鉴：${state.arts.tamed.length > 0 ? state.arts.tamed.map((k) => BEAST_NAMES[k]).join('、') : '尚未驯服任何灵兽'}。灵兽会随主出战，亲密度越高攻击越强，兽技战斗中自动施展。`,
       }),
     );
   }

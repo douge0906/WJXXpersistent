@@ -186,3 +186,22 @@ ${buildSceneContext(scene)}
     { role: 'user', content: user },
   ];
 }
+
+/** 灵兽赐名与传说（名字与来历由 AI 生成，技能与数值由 core/beasts 决定） */
+export function buildBeastLegendMessages(
+  state: GameState,
+  scene: SceneContext,
+  beast: { kindName: string; name: string; evolved: boolean; intimacy: number; skillName: string },
+): AiMessage[] {
+  const user = `${buildStateContext(state)}
+${buildSceneContext(scene)}
+【灵兽】${beast.name}（${beast.kindName}${beast.evolved ? ' · 已进化' : ''}），亲密度 ${beast.intimacy}，兽技「${beast.skillName}」。
+
+请为这只灵兽取一个富有仙侠气韵的名字，并写一段简短的传说来历（不超过 120 字）。
+输出 JSON：
+{ "name": "灵兽之名（不超过 6 字）", "legend": "灵兽的传说来历" }`;
+  return [
+    { role: 'system', content: SYSTEM_ROLE },
+    { role: 'user', content: user },
+  ];
+}

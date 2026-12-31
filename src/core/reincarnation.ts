@@ -102,6 +102,8 @@ export function applyLegacyToState(state: GameState, meta: MetaState): string[] 
     c.hp = c.maxHp;
     c.maxMp = Math.max(1, Math.round(c.maxMp * 1.15));
     c.mp = c.maxMp;
+    // 记录倍率：功法重算上限（core/techniques.syncTechniqueStats）时保持该加成
+    state.flags.legacyStatMult = 1.15;
     notes.push('不灭真身：气血与灵力上限 +15%');
   }
   if (hasTalent(meta, 'talent_precognition')) {

@@ -47,6 +47,17 @@ import {
   takeTribulationWave,
 } from '../core/breakthrough';
 import { rollCharacter } from '../core/character';
+import {
+  MAX_ACTIVE_TECHNIQUES,
+  availableTechniques,
+  canLearnTechnique,
+  equipTechnique,
+  learnTechnique,
+  techniqueAttackBonus,
+  techniqueDef,
+  unequipTechnique,
+  type TechniqueDef,
+} from '../core/techniques';
 import { buyGood, sellItem, sellableItems } from '../core/market';
 import { codexIdForInventoryKey, codexProgress, recordCodexEntry, syncCodexFromState } from '../core/codex';
 import {
@@ -128,6 +139,8 @@ export interface LifeResult {
   tournaments: number;
   /** 大比夺冠次数 */
   tournamentWins: number;
+  /** 在藏经阁习得的功法数 */
+  techniquesLearned: number;
   legacy: number;
   aiCalls: number;
 }
@@ -177,6 +190,7 @@ export interface SimulationSummary {
     sectQuests: number;
     tournaments: number;
     tournamentWins: number;
+    techniquesLearned: number;
     legacyPoints: number;
   };
   codexFound: number;
@@ -341,7 +355,7 @@ export function simulateCombat(state: GameState, kinds: EnemyKind[], rng: Rng): 
       }
     }
     const aim = target ? { x: target.x, y: target.y } : { x: state.position.x, y: state.position.y };
-    const bonus = weaponAttackBonus(state) + beastAttackBonus(state);
+    const bonus = weaponAttackBonus(state) + beastAttackBonus(state) + techniqueAttackBonus(state);
 
     if (c.hp < c.maxHp * 0.45) {
       castSkill(combat, c, skills, 'heal', state.position, aim, rng, bonus);
@@ -404,6 +418,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     sectQuests: 0,
     tournaments: 0,
     tournamentWins: 0,
+    techniquesLearned: 0,
     legacyPoints: 0,
   };
   for (const l of lives) {
@@ -420,6 +435,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     totals.sectQuests += l.sectQuests;
     totals.tournaments += l.tournaments;
     totals.tournamentWins += l.tournamentWins;
+    totals.techniquesLearned += l.techniquesLearned;
     totals.legacyPoints += l.legacy;
   }
   const avg = (arr: number[]): number =>
@@ -463,7 +479,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     lives: lives.map((l) => [
       l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins,
       l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.trades,
-      l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.legacy,
+      l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.legacy,
     ]),
   })));
   return {
@@ -473,6 +489,65 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     msPerLife: ctx.games > 0 ? Math.round((ctx.elapsedMs / ctx.games) * 100) / 100 : 0,
     hash,
   };
+}
+
+/** 功法强度评分（用于自动抉择修习与替换） */
+function techniqueScore(def: TechniqueDef): number {
+  switch (def.effect.kind) {
+    case 'attack':
+      return def.effect.value * 8;
+    case 'hpMax':
+      return def.effect.value * 100;
+    case 'mpMax':
+      return def.effect.value * 80;
+    case 'cultivation':
+      return def.effect.value * 100;
+    case 'gather':
+      return def.effect.value * 20;
+  }
+}
+
+/** 在藏经阁用宗门贡献修习功法：先补满运转位，再修习更强功法并替换最弱一门 */
+function tryTechniques(state: GameState): number {
+  let learned = 0;
+  const tech = state.techniques;
+  if (!tech) return 0;
+  // 1) 已学未运转的功法按强度补满运转位
+  const unEquipped = tech.learned
+    .filter((id) => !tech.equipped.includes(id))
+    .sort((a, b) => {
+      const da = techniqueDef(a);
+      const db = techniqueDef(b);
+      return (db ? techniqueScore(db) : 0) - (da ? techniqueScore(da) : 0);
+    });
+  for (const id of unEquipped) {
+    if (tech.equipped.length >= MAX_ACTIVE_TECHNIQUES) break;
+    equipTechnique(state, id);
+  }
+  // 2) 尝试修习更强的功法
+  for (let guard = 0; guard < 2; guard++) {
+    const candidates = availableTechniques(state)
+      .filter((d) => !tech.learned.includes(d.id) && canLearnTechnique(state, d.id).ok)
+      .sort((a, b) => techniqueScore(b) - techniqueScore(a));
+    const target = candidates[0];
+    if (!target) break;
+    const equippedDefs = tech.equipped
+      .map((id) => techniqueDef(id))
+      .filter((d): d is TechniqueDef => !!d)
+      .sort((a, b) => techniqueScore(a) - techniqueScore(b));
+    const lowest = equippedDefs[0];
+    if (tech.equipped.length >= MAX_ACTIVE_TECHNIQUES && lowest && techniqueScore(target) <= techniqueScore(lowest)) {
+      break;
+    }
+    const res = learnTechnique(state, target.id);
+    if (!res.ok) break;
+    learned += 1;
+    if (!tech.equipped.includes(target.id)) {
+      if (lowest) unequipTechnique(state, lowest.id);
+      equipTechnique(state, target.id);
+    }
+  }
+  return learned;
 }
 
 export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRun> {
@@ -517,6 +592,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
     let sectQuests = 0;
     let tournaments = 0;
     let tournamentWins = 0;
+    let techniquesLearned = 0;
     let steps = 0;
     let ended = false;
     let cause = '步数上限';
@@ -650,6 +726,15 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
         }
       }
 
+      // 5d) 藏经阁：每 3 步以宗门贡献修习功法，运转位未满自动运转，满了则换下最弱一门
+      if (step % 3 === 0) {
+        const learnedNow = tryTechniques(st);
+        if (learnedNow > 0) {
+          techniquesLearned += learnedNow;
+          addJournal(st, '藏经阁', `研习功法 ${learnedNow} 门，当前运转：${(st.techniques?.equipped ?? []).length} 门。`, 'event');
+        }
+      }
+
       // 6) 破境与天劫
       const bt = breakthroughStatus(st);
       if (bt.ready) {
@@ -728,6 +813,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       sectQuests,
       tournaments,
       tournamentWins,
+      techniquesLearned,
       legacy: life.legacy,
       aiCalls: callsAfter - callsBefore,
     });

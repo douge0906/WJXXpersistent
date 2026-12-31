@@ -7,7 +7,8 @@ import {
   lifespanFor,
   realmName,
 } from './constants';
-import { createCharacter, deriveMaxHp, deriveMaxMp } from './character';
+import { createCharacter } from './character';
+import { syncTechniqueStats, techniqueCultivationMult } from './techniques';
 import { generateWorld, findSpawn, type World } from '../world/world';
 import type { CharacterDraft, GameState, JournalEntry } from './types';
 import type { GameEffect } from '../ai/schemas';
@@ -40,6 +41,7 @@ export function createNewGame(draft: CharacterDraft, seed?: number): { state: Ga
     inventory: {},
     arts: { weapon: null, formation: null, beast: null, candidates: [], tamed: [] },
     sect: { id: null, contribution: 0, questsDone: 0, tournaments: 0, tournamentWins: 0, joinedAt: 0 },
+    techniques: { learned: [], equipped: [] },
   };
   return { state, world };
 }
@@ -82,6 +84,7 @@ export function applyEffects(state: GameState, effects: GameEffect[]): string[] 
     let amt = Math.round(e.amount);
     if (!Number.isFinite(amt) || amt === 0) continue;
     if (e.type === 'cultivation' && amt > 0 && formation === 'ju_ling') amt = Math.round(amt * 1.25);
+    if (e.type === 'cultivation' && amt > 0) amt = Math.round(amt * techniqueCultivationMult(state));
     if (e.type === 'hp' && amt < 0 && formation === 'hu_shen') amt = Math.round(amt * 0.75);
     if (e.type === 'spiritStones' && amt > 0 && formation === 'ju_cai') amt = Math.round(amt * 1.25);
     switch (e.type) {
@@ -130,8 +133,7 @@ export function forceBreakthrough(state: GameState): string | null {
   const c = state.character;
   if (c.realmIndex >= REALMS.length - 1) return null;
   c.realmIndex += 1;
-  c.maxHp = deriveMaxHp(c.attributes, c.realmIndex);
-  c.maxMp = deriveMaxMp(c.attributes, c.realmIndex);
+  syncTechniqueStats(state);
   c.hp = c.maxHp;
   c.mp = c.maxMp;
   return realmName(c.realmIndex);

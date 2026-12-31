@@ -11,6 +11,7 @@ import {
 import type { GameState, MetaState, PastLife } from './types';
 import { ensureArts } from './arts';
 import { ensureSect } from './sect';
+import { ensureTechniques } from './techniques';
 
 function storage(): Storage | null {
   try {
@@ -82,6 +83,7 @@ function parseSave(raw: string | null): GameState | null {
     if (!parsed.inventory || typeof parsed.inventory !== 'object') parsed.inventory = {};
     ensureArts(parsed);
     ensureSect(parsed);
+    ensureTechniques(parsed);
     return parsed;
   } catch {
     return null;

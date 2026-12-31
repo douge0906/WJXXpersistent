@@ -810,3 +810,42 @@
 ### 下一步
 - 阶段 6c：配置 `VITE_IMAGE_API_*` 后执行 `node scripts/gen_assets.mjs --source api` 用真实图像 API 替换程序化素材。
 - 后续可继续扩展：宗门专属玩法（藏经阁功法、宗门秘境）、战斗难度档位与更多敌人种类。
+
+---
+
+## 2026-12-31 · 会话 40（P28 阶段 11：藏经阁与功法系统）
+
+### 已完成
+- **功法规则层**（新建 `src/core/techniques.ts`）：
+  - 类型与常量：`TechniqueEffectKind = 'attack' | 'hpMax' | 'mpMax' | 'cultivation' | 'gather'`、`TechniqueSect = 'qingyun' | 'danxia' | 'xuanming' | 'common'`、`TechniqueTier = 'huang' | 'xuan' | 'di'`；`MAX_ACTIVE_TECHNIQUES = 3`、`TECHNIQUE_TIER_LABEL = { huang: '黄阶', xuan: '玄阶', di: '地阶' }`、`TECHNIQUE_SECT_LABEL`。
+  - `TECHNIQUES` 共 15 本：
+    - 通用（修习需贡献 30、外门即可）：周天吐纳（修为获取 +5%）、静心诀（灵力上限 +5%）、铁骨功（气血上限 +5%）。
+    - 青云宗：青云剑诀（黄阶，贡献 40，攻击 +3）、淬锋诀（黄阶，60，气血上限 +6%）、剑影步（玄阶，内门弟子，120，攻击 +6）、星河剑意（地阶，真传弟子，220，修为获取 +10%）。
+    - 丹霞谷：百草歌诀（黄阶，40，采集额外 +1 份）、丹心诀（黄阶，60，灵力上限 +6%）、青木长生诀（玄阶，内门弟子，120，气血上限 +8%）、玉液还丹诀（地阶，真传弟子，220，修为获取 +10%）。
+    - 玄冥殿：玄冥符引（黄阶，40，攻击 +3）、九宫阵心（黄阶，60，灵力上限 +6%）、幽冥步法（玄阶，内门弟子，120，攻击 +6）、玄冥真解（地阶，真传弟子，220，灵力上限 +10%）。
+  - 函数：`defaultTechniques()`、`ensureTechniques(state)`（旧档补齐、过滤未知、去重、运转只保留已学并截断到 3 门）、`techniqueDef(id)`、`techniqueBonuses(state)`（仅统计运转中功法）、`techniqueAttackBonus` / `techniqueCultivationMult`（1 + cultivationPct）/ `techniqueGatherBonus`、`equippedTechniques`、`availableTechniques`（本宗秘传在前 + 通用）、`canLearnTechnique(state, id)`（未知「并无此功法。」/已学「已习得此功法。」/宗门不符「需拜入X方可修习。」/位阶不足「需宗门位阶「X」以上（当前「Y」）。」/贡献不足「贡献不足：需 N，现有 M。」/可修习）、`learnTechnique(state, id)`（扣贡献、自动运转至未满、`syncTechniqueStats`）、`equipTechnique` / `unequipTechnique`（未学/已运转/运转已满/未运转各有提示）、`syncTechniqueStats(state)`（`newMaxHp = Math.max(1, Math.round(deriveMaxHp(attrs, realmIndex) * legacyStatMult * (1 + hpMaxPct)))`，灵力同理；上限变大时 hp/mp 同加差值，变小则 clamp，幂等）、`legacyStatMult`（读取 `state.flags.legacyStatMult`，否则前世「不灭真身」给 1.15）。
+- **核心接入**：
+  - `src/core/types.ts`：`GameState.techniques?: TechniqueState`。
+  - `src/core/game.ts`：新局初始化 `techniques: { learned: [], equipped: [] }`；`applyEffects` 修为类效果叠加 `techniqueCultivationMult(state)`；`forceBreakthrough` 改为 `realmIndex += 1` 后 `syncTechniqueStats(state)` 并回满。
+  - `src/core/save.ts`：`parseSave` 中调用 `ensureTechniques(parsed)`。
+  - `src/core/arts.ts`：`usePill` 修为类丹药叠加功法修为倍率；`gatherAtPoi` 在 `techniqueGatherBonus(state) > 0` 时额外采集并提示「（百草歌诀 +N）」。
+  - `src/core/reincarnation.ts`：`applyLegacyToState` 的「不灭真身」写入 `state.flags.legacyStatMult = 1.15`，功法重算上限时保持 15% 加成。
+- **藏经阁界面**（重写 `src/ui/sect.ts`）：宗门弹窗新增页签 `#sect-tab-main`「宗门事务」/ `#sect-tab-library`「藏经阁」；摘要 `#tech-summary`（已习得 X / N · 正在运转 Y / 3 · 当前加成）；功法卡 `.tech-card[data-tech]` 显示图标、名称、阶位、所属、效果、描述、修习贡献、状态提示与按钮 `#btn-tech-learn-${id}`（不可学时禁用并显示原因）/ `#btn-tech-equip-${id}` / `#btn-tech-unequip-${id}`；未入宗时提示需以宗门贡献换取。`src/ui/styles.css` 追加阶段 11 样式；`src/ui/guide.ts` 的 `N` 指引更新为含藏经阁说明。
+- **战斗与调试**（`src/app.ts`）：普攻 `castBasicAttack(..., weaponAttackBonus(state) + techniqueAttackBonus(state))`、技能 `bonus = weaponAttackBonus(state) + techniqueAttackBonus(state)`；`startWorld` 调用 `ensureTechniques(st)`；调试 `setRealm` 改用 `syncTechniqueStats(state)` 并回满。
+- **模拟器接入**（`src/sim/simulate.ts`、`scripts/simulate.mjs`）：`techniqueScore` 按效果加权选择；`tryTechniques(state)` 每步自动补满运转并修习最强可学功法；`LifeResult` 与 `totals` 新增 `techniquesLearned` 并纳入哈希；模拟战斗 bonus 加入 `techniqueAttackBonus(state)`；CLI 报告增加「功法修习」。
+- **测试**（新建 `tests/phase11.test.ts`，9 项）：功法目录、可选功法排序、修习校验、修习/运转/收功/满员、`syncTechniqueStats` 幂等与前世倍率叠加、旧档补全、修为倍率（AI 效果 / 聚灵阵 / 聚气丹）、采集加成、模拟器集成与确定性。`tests/phase8.test.ts` 平衡断言平均境界上界由 8 调整为 8.5（功法使进度略微加快）。
+- **E2E**（`scripts/e2e_p28.mjs` 第 15 步「藏经阁」）：按 `N` 打开宗门 → 切到藏经阁 → 修习青云剑诀 / 铁骨功 / 静心诀（贡献 115 → 15，气血上限 264 → 277，灵力上限 183 → 192，3 门运转）→ 收功 / 再运转铁骨功 → 校验存档 `techniques` 同步 → 关闭；截图 `docs/screenshots/28_library{,_learned,_equipped}.png`。
+- **文档与版本**：`docs/ROADMAP.md` 勾选阶段 11；`docs/plans/P28-open-world-2.5d-ai.md` 阶段表追加阶段 11；README 更新到 v0.35.0；`package.json` 0.35.0；`src/ui/title.ts` `BUILD_LABEL = '构建 v0.35 · 万劫问仙 P28 · 半立体 3D · 藏经阁功法'`。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 19 个测试文件 / 169 项全绿（`tests/phase11.test.ts` 9 项，`tests/phase8.test.ts` 14 项）。
+- `node scripts/vite-run.mjs build` 成功（dist/assets/index-CjE9EU43.css 81.87 kB、index-SawFj6v6.js 763.06 kB）。
+- `node scripts/e2e_p28.mjs` 22 步全 ✓，最后输出「E2E P28 全部通过」。
+- 百局模拟 `node scripts/simulate.mjs --games=100`：耗时 10655ms，AI 调用 213776 次，提示 180318206 字，输出 31282764 字，约 52900243 token，平均每世 106.55ms、单次 AI 调用 0.05ms；结局 寿元耗尽坐化归道 ×57、登临绝巅飞升而去 ×43；终局 合体 4（4.0%）、大乘 53（53.0%）、渡劫 43（43.0%）；平均境界 8.39（最低 7 / 最高 9）；平均寿元 3810.19 岁；平均步数 1264.73；累计遭遇 63256、战斗 13101（胜 13101）、破境 797、天劫 539（成 539）、发现地标 2900、采集 43629、百艺 11410、坊市 17137、宗门任务 31640、宗门大比 3126（夺魁 3126）、功法修习 546、传承点 3078；图鉴 49/52；哈希 2790794197。
+
+### 顺带修复
+- `src/app.ts`：已坐化的一世（`st.flags.lifeEnded`）不再被 `saveCurrent` 写回存档，`frame()` 在 `deathPending` 时停止循环，避免死亡弹窗停留期间 20 秒自动存档重建已被移除的存档卷（E2E 曾因此偶发断言失败「一世终了后该卷存档应被移除」）。
+
+### 下一步
+- 阶段 6c：配置 `VITE_IMAGE_API_*` 后执行 `node scripts/gen_assets.mjs --source api` 用真实图像 API 替换程序化素材。
+- 后续可继续扩展：战斗难度档位与更多敌人种类、宗门秘境、传送阵与动态世界事件。

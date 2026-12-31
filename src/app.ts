@@ -39,7 +39,7 @@ import {
   tryBreakthrough,
 } from './core/game';
 import { generateWorld, encodeExplored, decodeExplored } from './world/world';
-import { deriveMaxHp, deriveMaxMp } from './core/character';
+import { ensureTechniques, syncTechniqueStats, techniqueAttackBonus } from './core/techniques';
 import { createRng } from './core/rng';
 import {
   deleteSaveSlot,
@@ -256,6 +256,8 @@ export function createGameApp(root: HTMLElement): GameApp {
 
   /** 存档前同步已探索掩码与图鉴 */
   const saveCurrent = (st: GameState): boolean => {
+    // 已坐化的一世不再写回存档（避免死亡弹窗期间自动存档重建已移除的存档卷）
+    if (st.flags.lifeEnded) return false;
     if (world && world.seed === st.world.seed) st.exploredMask = encodeExplored(world);
     const ok = saveGame(st);
     syncMeta(st);
@@ -860,7 +862,7 @@ export function createGameApp(root: HTMLElement): GameApp {
 
   const castBasicAt = (aim: { x: number; y: number }): void => {
     if (!state) return;
-    const res = castBasicAttack(combat, state.character, aim, rng, weaponAttackBonus(state));
+    const res = castBasicAttack(combat, state.character, aim, rng, weaponAttackBonus(state) + techniqueAttackBonus(state));
     if (res.ok && worldRender && state) {
       const px = worldRender.playerX;
       const py = worldRender.playerY;
@@ -880,7 +882,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     const pos = { x: worldRender.playerX, y: worldRender.playerY };
     const target = nearestEnemy(combat, pos, 9);
     const aim = target ? { x: target.x, y: target.y } : pos;
-    let bonus = weaponAttackBonus(state);
+    let bonus = weaponAttackBonus(state) + techniqueAttackBonus(state);
     if (skillId === 'talisman') {
       // 离火符：施放镇邪符时自动燃用一张，本次伤害大增
       if (consumeTalisman(state, 'tali_fire')) {
@@ -1228,7 +1230,7 @@ export function createGameApp(root: HTMLElement): GameApp {
   };
 
   const frame = (now: number): void => {
-    if (destroyed || !worldRender || !world || !state) return;
+    if (destroyed || !worldRender || !world || !state || deathPending) return;
     rafId = requestAnimationFrame(frame);
     const dt = Math.min(0.05, Math.max(0, (now - lastFrameTime) / 1000));
     lastFrameTime = now;
@@ -1686,6 +1688,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     window.addEventListener('beforeunload', onBeforeUnload);
     // 旧存档补齐百艺状态，并恢复随行灵兽
     ensureArts(st);
+    ensureTechniques(st);
     if (!st.inventory) st.inventory = {};
     syncBeastActor();
 
@@ -1804,8 +1807,7 @@ export function createGameApp(root: HTMLElement): GameApp {
       if (!state) return false;
       const idx = Math.max(0, Math.min(9, Math.floor(realmIndex)));
       state.character.realmIndex = idx;
-      state.character.maxHp = deriveMaxHp(state.character.attributes, idx);
-      state.character.maxMp = deriveMaxMp(state.character.attributes, idx);
+      syncTechniqueStats(state);
       state.character.hp = state.character.maxHp;
       state.character.mp = state.character.maxMp;
       syncMeta(state);

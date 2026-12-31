@@ -853,6 +853,147 @@ try {
   assert(sectClosed === null, `关闭宗门弹窗后应回到世界（modal=${sectClosed}）`);
   console.log(`✓ 宗门：拜入青云宗 +30 灵石 / 完成巡山护道 贡献+15 / 大比三连胜夺魁 灵石+110、贡献 ${sectBefore.contribution} → ${afterTour.contribution}`);
 
+  // 15. 藏经阁：快捷键 N 打开宗门 → 切到藏经阁 → 修习 / 收功 / 运转功法 → 属性与存档同步
+  await page.keyboard.press('KeyN');
+  await waitFor(page, '#sect-modal', 5000, '宗门弹窗（快捷键 N）');
+  assert((await page.locator('#sect-tab-main').count()) === 1, '宗门弹窗应有「宗门事务」页签');
+  assert((await page.locator('#sect-tab-library').count()) === 1, '宗门弹窗应有「藏经阁」页签');
+  await page.click('#sect-tab-library');
+  await page.waitForSelector('#tech-summary', { timeout: 5000 });
+  const techBefore = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return {
+      contribution: st.sect?.contribution ?? 0,
+      learned: [...(st.techniques?.learned ?? [])],
+      equipped: [...(st.techniques?.equipped ?? [])],
+      maxHp: st.character.maxHp,
+      maxMp: st.character.maxMp,
+    };
+  });
+  const techCards = await page.locator('.tech-card').count();
+  assert(techCards === 7, `青云宗弟子在藏经阁应看到 7 门功法（实际 ${techCards}）`);
+  const summary0 = await page.locator('#tech-summary').innerText();
+  assert(summary0.includes('已习得 0 / 7'), `藏经阁摘要应显示已习得 0 / 7（实际：${summary0}）`);
+  assert(summary0.includes('正在运转 0 / 3'), `藏经阁摘要应显示正在运转 0 / 3（实际：${summary0}）`);
+  await page.screenshot({ path: resolve(outDir, '28_library.png') });
+
+  // 15.1 修习青云剑诀（攻击 +3，消耗 40 贡献）
+  await page.click('#btn-tech-learn-tj_qingyun_sword');
+  await page.waitForTimeout(200);
+  const afterSword = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return {
+      contribution: st.sect?.contribution ?? 0,
+      learned: [...(st.techniques?.learned ?? [])],
+      equipped: [...(st.techniques?.equipped ?? [])],
+      maxHp: st.character.maxHp,
+      maxMp: st.character.maxMp,
+    };
+  });
+  assert(afterSword.learned.includes('tj_qingyun_sword'), '修习后应已习得青云剑诀');
+  assert(afterSword.equipped.includes('tj_qingyun_sword'), '修习后青云剑诀应自动运转');
+  assert(
+    afterSword.contribution === techBefore.contribution - 40,
+    `修习青云剑诀应扣 40 贡献（前 ${techBefore.contribution}，后 ${afterSword.contribution}）`,
+  );
+  const learnMsg = await page.locator('#sect-message').innerText();
+  assert(learnMsg.includes('习得「青云剑诀」'), `修习提示应包含「习得「青云剑诀」」（实际：${learnMsg}）`);
+
+  // 15.2 修习铁骨功（气血上限 +5%）与静心诀（灵力上限 +5%）
+  await page.click('#btn-tech-learn-tj_bone_forge');
+  await page.waitForTimeout(200);
+  const afterBone = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return {
+      maxHp: st.character.maxHp,
+      equipped: [...(st.techniques?.equipped ?? [])],
+      contribution: st.sect?.contribution ?? 0,
+    };
+  });
+  assert(
+    afterBone.maxHp === Math.round(afterSword.maxHp * 1.05),
+    `运转铁骨功后气血上限应为 ${Math.round(afterSword.maxHp * 1.05)}（实际 ${afterBone.maxHp}）`,
+  );
+  await page.click('#btn-tech-learn-tj_calm_heart');
+  await page.waitForTimeout(200);
+  const afterCalm = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return {
+      maxMp: st.character.maxMp,
+      equipped: [...(st.techniques?.equipped ?? [])],
+      contribution: st.sect?.contribution ?? 0,
+    };
+  });
+  assert(
+    afterCalm.maxMp === Math.round(afterSword.maxMp * 1.05),
+    `运转静心诀后灵力上限应为 ${Math.round(afterSword.maxMp * 1.05)}（实际 ${afterCalm.maxMp}）`,
+  );
+  assert(afterCalm.equipped.length === 3, `应有 3 门功法正在运转（实际 ${afterCalm.equipped.length}）`);
+  const summary1 = await page.locator('#tech-summary').innerText();
+  assert(summary1.includes('已习得 3 / 7'), `藏经阁摘要应显示已习得 3 / 7（实际：${summary1}）`);
+  assert(summary1.includes('正在运转 3 / 3'), `藏经阁摘要应显示正在运转 3 / 3（实际：${summary1}）`);
+  assert(summary1.includes('攻击 +3'), `藏经阁摘要应显示攻击 +3（实际：${summary1}）`);
+  await page.screenshot({ path: resolve(outDir, '28_library_learned.png') });
+
+  // 15.3 收功铁骨功：气血上限回落；再运转恢复
+  await page.click('#btn-tech-unequip-tj_bone_forge');
+  await page.waitForTimeout(200);
+  const afterUnequip = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return {
+      maxHp: st.character.maxHp,
+      hp: st.character.hp,
+      equipped: [...(st.techniques?.equipped ?? [])],
+    };
+  });
+  assert(
+    afterUnequip.maxHp === afterSword.maxHp,
+    `收功铁骨功后气血上限应回落到 ${afterSword.maxHp}（实际 ${afterUnequip.maxHp}）`,
+  );
+  assert(
+    afterUnequip.hp <= afterUnequip.maxHp,
+    `收功后当前气血不应超过上限（${afterUnequip.hp} / ${afterUnequip.maxHp}）`,
+  );
+  const unequipMsg = await page.locator('#sect-message').innerText();
+  assert(unequipMsg.includes('收功：「铁骨功」已停止运转。'), `收功提示不正确（实际：${unequipMsg}）`);
+  await page.click('#btn-tech-equip-tj_bone_forge');
+  await page.waitForTimeout(200);
+  const afterReequip = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return {
+      maxHp: st.character.maxHp,
+      equipped: [...(st.techniques?.equipped ?? [])],
+    };
+  });
+  assert(
+    afterReequip.maxHp === Math.round(afterSword.maxHp * 1.05),
+    `重新运转铁骨功后气血上限应为 ${Math.round(afterSword.maxHp * 1.05)}（实际 ${afterReequip.maxHp}）`,
+  );
+  assert(afterReequip.equipped.includes('tj_bone_forge'), '重新运转后应包含铁骨功');
+  await page.screenshot({ path: resolve(outDir, '28_library_equipped.png') });
+
+  // 15.4 存档同步：功法状态应写入存档
+  const savedTech = await page.evaluate(() => {
+    const raw = localStorage.getItem('wjxx.save.v3.slot1');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return {
+      learned: parsed.techniques?.learned ?? null,
+      equipped: parsed.techniques?.equipped ?? null,
+    };
+  });
+  assert(savedTech && Array.isArray(savedTech.learned), '存档应包含功法状态');
+  assert(savedTech.learned.includes('tj_qingyun_sword'), '存档应记录已习得的青云剑诀');
+  assert(savedTech.equipped.length === 3, `存档应记录 3 门正在运转的功法（实际 ${savedTech.equipped?.length}）`);
+
+  await page.click('#btn-sect-close');
+  await page.waitForSelector('#sect-modal', { state: 'detached', timeout: 5000 });
+  const libraryClosed = await page.evaluate(() => window.__wjxxDebug.getModal());
+  assert(libraryClosed === null, `关闭藏经阁后应回到世界（modal=${libraryClosed}）`);
+  console.log(
+    `✓ 藏经阁：修习青云剑诀/铁骨功/静心诀，贡献 ${techBefore.contribution} → ${afterCalm.contribution}，气血上限 ${afterSword.maxHp} → ${afterReequip.maxHp}，灵力上限 ${afterSword.maxMp} → ${afterCalm.maxMp}，3 门运转且存档同步`,
+  );
+
   if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));
   }

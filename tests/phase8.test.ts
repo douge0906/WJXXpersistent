@@ -200,7 +200,8 @@ describe('平衡验证与战斗规则（阶段 8）', () => {
     expect(s.minRealm).toBeGreaterThanOrEqual(1);
     expect(s.maxRealm).toBeLessThanOrEqual(REALMS.length - 1);
     expect(s.avgRealm).toBeGreaterThanOrEqual(4);
-    expect(s.avgRealm).toBeLessThanOrEqual(8);
+    // 阶段 11 加入藏经阁与功法系统后修炼进度略快，上界由 8 调至 8.5（仍保留“非全员满境”的梯度约束）
+    expect(s.avgRealm).toBeLessThanOrEqual(8.5);
     expect(s.avgAge).toBeGreaterThan(100);
     expect(s.totals.combats).toBeGreaterThan(0);
     expect(s.totals.wins).toBe(s.totals.combats);

@@ -1,5 +1,5 @@
-// 万劫问仙 · 宗门弹窗（拜入宗门 / 宗门任务 / 贡献位阶 / 宗门大比）
-// 只负责表现与点击；贡献、物品扣除、奖励等判定全部走 core/sect 的确定性规则函数。
+// 万劫问仙 · 宗门弹窗（拜入宗门 / 宗门任务 / 贡献位阶 / 宗门大比 / 藏经阁）
+// 只负责表现与点击；贡献、物品扣除、奖励等判定全部走 core/sect 与 core/techniques 的确定性规则函数。
 import {
   SECTS,
   SECT_QUESTS,
@@ -15,6 +15,15 @@ import {
   type SectDef,
   type SectQuestDef,
 } from '../core/sect';
+import {
+  MAX_ACTIVE_TECHNIQUES,
+  availableTechniques,
+  canLearnTechnique,
+  equipTechnique,
+  learnTechnique,
+  techniqueBonuses,
+  unequipTechnique,
+} from '../core/techniques';
 import { ITEM_DEFS } from '../core/arts';
 import type { GameState } from '../core/types';
 import { button, el } from './dom';
@@ -31,6 +40,8 @@ export interface SectModalHandle {
   destroy(): void;
 }
 
+type SectTab = 'main' | 'library';
+
 function requirementText(q: SectQuestDef): string {
   if (!q.require) return '';
   if (q.require.kind === 'item') {
@@ -43,12 +54,25 @@ function giftText(def: SectDef): string {
   return def.gift.map((g) => `${ITEM_DEFS[g.id].name} ×${g.count}`).join('、');
 }
 
+function bonusText(state: GameState): string {
+  const b = techniqueBonuses(state);
+  const parts: string[] = [];
+  if (b.attack > 0) parts.push(`攻击 +${b.attack}`);
+  if (b.hpMaxPct > 0) parts.push(`气血上限 +${Math.round(b.hpMaxPct * 100)}%`);
+  if (b.mpMaxPct > 0) parts.push(`灵力上限 +${Math.round(b.mpMaxPct * 100)}%`);
+  if (b.cultivationPct > 0) parts.push(`修为获取 +${Math.round(b.cultivationPct * 100)}%`);
+  if (b.gatherBonus > 0) parts.push(`采集 +${b.gatherBonus}`);
+  return parts.length > 0 ? parts.join(' · ') : '尚未运转功法';
+}
+
 export function createSectModal(opts: SectModalOptions): SectModalHandle {
   const { state } = opts;
   let message = '';
   let tournamentLog: string[] = [];
+  let activeTab: SectTab = 'main';
 
   const headEl = el('div', { className: 'sect-head', attrs: { id: 'sect-head' } });
+  const tabsEl = el('div', { className: 'sect-tabs', attrs: { id: 'sect-tabs' } });
   const bodyEl = el('div', { className: 'sect-body', attrs: { id: 'sect-body' } });
   const messageEl = el('div', { className: 'sect-message', attrs: { id: 'sect-message' } });
 
@@ -57,9 +81,10 @@ export function createSectModal(opts: SectModalOptions): SectModalHandle {
       el('div', { className: 'modal-title', text: '宗门' }),
       el('div', {
         className: 'modal-subtitle',
-        text: '择一处师门，接宗门任务、积贡献、晋位阶，并于大比中一较高下。',
+        text: '择一处师门，接宗门任务、积贡献、晋位阶，于大比中一较高下，并可入藏经阁修习功法。',
       }),
       headEl,
+      tabsEl,
       bodyEl,
       messageEl,
       el('div', { className: 'modal-actions' }, [
@@ -184,6 +209,31 @@ export function createSectModal(opts: SectModalOptions): SectModalHandle {
     );
   }
 
+  function renderTabs(): void {
+    tabsEl.appendChild(
+      button(
+        '宗门事务',
+        `sect-tab${activeTab === 'main' ? ' active' : ''}`,
+        () => {
+          activeTab = 'main';
+          render();
+        },
+        { id: 'sect-tab-main' },
+      ),
+    );
+    tabsEl.appendChild(
+      button(
+        '藏经阁',
+        `sect-tab${activeTab === 'library' ? ' active' : ''}`,
+        () => {
+          activeTab = 'library';
+          render();
+        },
+        { id: 'sect-tab-library' },
+      ),
+    );
+  }
+
   function renderQuests(): void {
     bodyEl.appendChild(el('div', { className: 'sect-section-title', text: '宗门任务' }));
     for (const q of SECT_QUESTS) {
@@ -263,16 +313,131 @@ export function createSectModal(opts: SectModalOptions): SectModalHandle {
     );
   }
 
+  function renderLibrary(): void {
+    const list = availableTechniques(state);
+    const learned = state.techniques?.learned ?? [];
+    const equipped = state.techniques?.equipped ?? [];
+    const total = list.length;
+    const learnedCount = list.filter((t) => learned.includes(t.id)).length;
+    bodyEl.appendChild(
+      el('div', {
+        className: 'tech-summary',
+        attrs: { id: 'tech-summary' },
+        text: `已习得 ${learnedCount} / ${total} · 正在运转 ${equipped.length} / ${MAX_ACTIVE_TECHNIQUES} · ${bonusText(state)}`,
+      }),
+    );
+    if (!state.sect?.id) {
+      bodyEl.appendChild(
+        el('div', {
+          className: 'tech-tip',
+          attrs: { id: 'tech-tip' },
+          text: '尚未拜入宗门：通用功法虽可修习，但仍需以宗门贡献换取，先拜入师门再做任务积攒贡献吧。',
+        }),
+      );
+    }
+    for (const def of list) {
+      const isLearned = learned.includes(def.id);
+      const isEquipped = equipped.includes(def.id);
+      const check = canLearnTechnique(state, def.id);
+      const cls = `tech-card${isLearned ? ' learned' : ''}${isEquipped ? ' equipped' : ''}`;
+      const actions: HTMLElement[] = [];
+      if (!isLearned) {
+        actions.push(
+          button(
+            '修习',
+            'btn btn-small btn-primary',
+            () => {
+              const res = learnTechnique(state, def.id);
+              report(res.msg);
+            },
+            { id: `btn-tech-learn-${def.id}`, disabled: !check.ok },
+          ),
+        );
+      } else if (isEquipped) {
+        actions.push(
+          button(
+            '收功',
+            'btn btn-small',
+            () => {
+              const res = unequipTechnique(state, def.id);
+              report(res.msg);
+            },
+            { id: `btn-tech-unequip-${def.id}` },
+          ),
+        );
+      } else {
+        actions.push(
+          button(
+            '运转',
+            'btn btn-small btn-primary',
+            () => {
+              const res = equipTechnique(state, def.id);
+              report(res.msg);
+            },
+            { id: `btn-tech-equip-${def.id}`, disabled: equipped.length >= MAX_ACTIVE_TECHNIQUES },
+          ),
+        );
+      }
+      bodyEl.appendChild(
+        el(
+          'div',
+          {
+            className: cls,
+            attrs: { 'data-tech': def.id },
+          },
+          [
+            el('div', { className: 'tech-card-head' }, [
+              el('img', {
+                className: 'tech-card-icon',
+                attrs: { src: `/assets/gen/${def.icon}.png`, alt: def.name },
+              }),
+              el('div', { className: 'tech-card-text' }, [
+                el('div', { className: 'tech-card-name' }, [
+                  el('span', { text: def.name }),
+                  el('span', { className: `tech-card-tier tier-${def.tier}`, text: def.tierLabel }),
+                  el('span', { className: 'tech-card-sect', text: def.sectLabel }),
+                ]),
+                el('div', { className: 'tech-card-effect', text: def.effectText }),
+              ]),
+            ]),
+            el('div', { className: 'tech-card-desc', text: def.desc }),
+            el('div', { className: 'tech-card-foot' }, [
+              el('div', {
+                className: 'tech-card-cost',
+                text: `修习需贡献 ${def.cost}`,
+              }),
+              el(
+                'div',
+                {
+                  className: 'tech-card-hint',
+                  attrs: { id: `tech-hint-${def.id}` },
+                  text: isLearned ? (isEquipped ? '运转中' : '已习得，可择机运转') : check.hint,
+                },
+              ),
+              el('div', { className: 'tech-card-actions' }, actions),
+            ]),
+          ],
+        ),
+      );
+    }
+  }
+
   function render(): void {
     while (headEl.firstChild) headEl.removeChild(headEl.firstChild);
+    while (tabsEl.firstChild) tabsEl.removeChild(tabsEl.firstChild);
     while (bodyEl.firstChild) bodyEl.removeChild(bodyEl.firstChild);
     renderHead();
-    const def = sectDef(state.sect?.id ?? null);
-    if (!def) {
-      renderJoin();
+    renderTabs();
+    if (activeTab === 'library') {
+      renderLibrary();
     } else {
-      renderQuests();
-      renderTournament();
+      const def = sectDef(state.sect?.id ?? null);
+      if (!def) {
+        renderJoin();
+      } else {
+        renderQuests();
+        renderTournament();
+      }
     }
     messageEl.textContent = message;
     messageEl.className = `sect-message${message ? ' has-message' : ''}`;

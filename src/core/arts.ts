@@ -3,6 +3,7 @@
 import type { Rng } from './rng';
 import type { GameState } from './types';
 import { tryBreakthrough } from './game';
+import { techniqueCultivationMult, techniqueGatherBonus } from './techniques';
 
 export type ItemId =
   | 'herb_dew'
@@ -204,7 +205,8 @@ export function usePill(state: GameState, key: string): PillUseResult {
   if (!parsed) return { ok: false, msg: '无此丹药' };
   if (!removeItem(state, key, 1)) return { ok: false, msg: '已无存货' };
   const { pill, quality } = parsed;
-  const amount = Math.round(pill.effect.base * QUALITY_MULT[quality]);
+  const cultMult = pill.effect.kind === 'cultivation' ? techniqueCultivationMult(state) : 1;
+  const amount = Math.round(pill.effect.base * QUALITY_MULT[quality] * cultMult);
   const c = state.character;
   let line = '';
   if (pill.effect.kind === 'cultivation') {
@@ -597,6 +599,11 @@ export function gatherAtPoi(
   if (!canGather(state, poi.id)) return null;
   const res = gatherFromPoi(poi.kind, rng);
   if (res.items.length === 0) return res;
+  const bonus = techniqueGatherBonus(state);
+  if (bonus > 0) {
+    res.items[0].count += bonus;
+    res.msg = `采得：${res.items.map((it) => `${ITEM_DEFS[it.id].name}×${it.count}`).join('、')}（百草歌诀 +${bonus}）`;
+  }
   for (const it of res.items) addItem(state, it.id, it.count);
   state.flags[`gather:${poi.id}`] = state.playTimeMs;
   return res;

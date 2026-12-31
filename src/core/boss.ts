@@ -9,6 +9,17 @@ export const BOSS_AOE_COOLDOWN = 6;
 export const BOSS_AOE_RADIUS = 3.5;
 export const BOSS_AOE_DAMAGE_MULT = 1.2;
 export const BOSS_SUMMON_KINDS: EnemyKind[] = ['ghost', 'puppet'];
+export const BOSS_ENRAGE_HP = 0.3;
+export const BOSS_FRENZY_HP = 0.1;
+export const BOSS_ENRAGE_DAMAGE_MULT = 1.5;
+export const BOSS_FRENZY_DAMAGE_MULT = 1.8;
+export const BOSS_ENRAGE_SPEED_MULT = 1.4;
+export const BOSS_FRENZY_SPEED_MULT = 1.3;
+export const BOSS_AOE_COOLDOWN_ENRAGED = 4;
+export const BOSS_AOE_COOLDOWN_FRENZY = 3;
+export const BOSS_AOE_RADIUS_ENRAGED = 4.5;
+export const BOSS_AOE_RADIUS_FRENZY = 5;
+export const BOSS_ENRAGE_REWARD_MULT = 1.5;
 
 export const BOSS_NAMES: Partial<Record<EnemyKind, string>> = {
   demonLord: '罗睺',
@@ -43,7 +54,21 @@ export interface BossReward {
 }
 
 /** 讨伐魔君的额外奖励（随境界成长；妖丹×2 与破境丹×1 由上层发放） */
-export function bossReward(state: GameState): BossReward {
+export function bossReward(state: GameState, enraged = false): BossReward {
   const r = state.character.realmIndex;
-  return { stones: 60 + r * 10, cultivation: 25 + r * 5 };
+  const mult = enraged ? BOSS_ENRAGE_REWARD_MULT : 1;
+  return { stones: Math.round((60 + r * 10) * mult), cultivation: Math.round((25 + r * 5) * mult) };
+}
+
+/** 狂暴阶段（0 常态 / 1 狂暴 / 2 嗜血）对应的伤害倍率 */
+export function bossTierDamageMult(tier: number): number {
+  return tier >= 2 ? BOSS_FRENZY_DAMAGE_MULT : tier >= 1 ? BOSS_ENRAGE_DAMAGE_MULT : 1;
+}
+
+export function bossTierAoeCooldown(tier: number): number {
+  return tier >= 2 ? BOSS_AOE_COOLDOWN_FRENZY : tier >= 1 ? BOSS_AOE_COOLDOWN_ENRAGED : BOSS_AOE_COOLDOWN;
+}
+
+export function bossTierAoeRadius(tier: number): number {
+  return tier >= 2 ? BOSS_AOE_RADIUS_FRENZY : tier >= 1 ? BOSS_AOE_RADIUS_ENRAGED : BOSS_AOE_RADIUS;
 }

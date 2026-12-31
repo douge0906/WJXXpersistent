@@ -2465,3 +2465,7 @@ html.font-large .poi-label {
 .boss-bar-name { color: #ffd9c9; font-size: 15px; letter-spacing: 2px; text-shadow: 0 1px 6px rgba(60, 10, 4, 0.85); margin-bottom: 3px; }
 .boss-bar-track { height: 11px; border-radius: 6px; overflow: hidden; background: rgba(24, 10, 8, 0.72); border: 1px solid rgba(224, 150, 120, 0.65); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45); }
 .boss-bar-fill { height: 100%; width: 100%; background: linear-gradient(180deg, #e8765c, #9c2b1d); transition: width 0.15s ease; }
+
+/* 阶段 21：魔君狂暴血条 */
+.boss-bar.enraged .boss-bar-fill { background: linear-gradient(180deg, #ff9a5c, #c22e12); animation: bossPulse 0.8s ease-in-out infinite alternate; }
+@keyframes bossPulse { from { filter: brightness(1); } to { filter: brightness(1.45); } }

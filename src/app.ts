@@ -1184,13 +1184,15 @@ export function createGameApp(root: HTMLElement): GameApp {
         lines.push(`战利品：灵石 +${reward.stones}`, `战利品：修为 +${reward.cultivation}`);
       }
       if (victory && combat.enemies.some((e) => e.boss)) {
-        const br = bossReward(state);
+        const wasEnraged = combat.enemies.some((e) => e.boss && (e.enrageTier ?? 0) >= 1);
+        const br = bossReward(state, wasEnraged);
         state.character.spiritStones += br.stones;
         state.character.cultivation += br.cultivation;
         state.inventory = state.inventory ?? {};
         state.inventory.core = (state.inventory.core ?? 0) + 2;
         state.inventory.pill_break = (state.inventory.pill_break ?? 0) + 1;
         lines.push(`魔君讨伐：灵石 +${br.stones}`, `魔君讨伐：修为 +${br.cultivation}`, '魔君讨伐：妖丹 ×2、破境丹 ×1');
+        if (wasEnraged) lines.push('魔君讨伐（狂暴加成 ×1.5）：灵石与修为酬谢翻倍');
       }
       cleanupCombat();
       combatEnding = false;
@@ -1517,6 +1519,10 @@ export function createGameApp(root: HTMLElement): GameApp {
       for (const aoe of tick.aoeBursts) {
         worldRender?.spawnFx('fire', aoe.x, aoe.y);
         spawnFloatText('魔君范围技！', aoe.x, r.getGroundHeight(aoe.x, aoe.y) + 2.6, aoe.y, 'float-info');
+      }
+      for (const en of tick.enrages) {
+        worldRender?.spawnFx('fire', en.x, en.y);
+        spawnFloatText(en.tier >= 2 ? '魔君嗜血！' : '魔君狂暴！', en.x, r.getGroundHeight(en.x, en.y) + 3.2, en.y, 'float-info');
       }
       for (const m of tick.summons) {
         if (!worldRender) break;

@@ -33,6 +33,12 @@
 - 接线：app `openSeclusion` 工厂、`debug.openSeclusion/setInnerDemon`、采集/首访/战胜利消心魔钩子、心魔 ≥90 阻碍自动破境提示；模拟器 `seclusions/devilBacklash` 纳入哈希（每 50 步、权重偏短档）；E2E 第 20 步（长闭关 0→3933 修为、心魔 +62.7、死关走火入魔），截图 `29_seclusion.png`/`29_seclusion_backlash.png`。
 - 调参：初版产出 0.08/年 + 模拟每 12 步致百局全飞升且 phase8 两项梯度断言失败；终值产出 0.055/年、模拟每 50 步偏短档，phase8 首项断言改「过半飞升」正向口径（时间梯度由第二项保留）；标准百局平均境界 9、飞升 100、闭关 1722（入魔 38）、hash 937245010。229 项单测全绿，E2E 27 步全过。
 
+### 会话 49（阶段 21 · 魔君狂暴）
+
+- 完成内容：阶段 21 魔君二阶段：`boss.ts` 新增狂暴/嗜血阈值（0.3/0.1）与倍率常量及 `bossTierDamageMult/bossTierAoeCooldown/bossTierAoeRadius` 助手，`bossReward(state, enraged)` 支持 ×1.5；`combat.ts` EnemyState.enrageTier 与 tickCombat 阶段判定（改名「狂暴·/嗜血·魔君·X」、增速、伤害倍率、范围技冷却/半径随阶段变化、`enrages` 事件）；app 狂暴浮字与火花、狂暴讨伐结算行；HUD 血条 `.enraged` 脉动样式；模拟器 `bossEnrages` 统计入哈希；`tests/phase21.test.ts` 10 项；E2E 第 24 步（含第 23/24 步前置结算清理修复，消除上一步结算弹窗竞态）；版本号 0.44.0、BUILD_LABEL 更新。
+- 验证：tsc 通过；vitest 28 文件 272 项全绿；build 成功（js 824.26 kB/css 86.36 kB）；E2E 31 步全过（截图 `29_boss_enrage.png`/`29_boss_enrage_result.png`）；百局模拟（seed 20261231）：标准平均境界 9、飞升 100、战斗 8492 全胜、魔君讨伐 202（狂暴 157）、图鉴 53/55、哈希 889494774；轻松 1354010497、艰难 4261430649（败 18）、炼狱 260728328（败 83）。
+- 下一步：继续按持久目标开发——宗门领地战或洞府经营（随身空间扩张）、Boss 专属掉落；阶段 6c 真实图像 API 验收仍待配置 `VITE_IMAGE_API_*` 密钥。
+
 ### 会话 48（阶段 20 · 魔君讨伐）
 
 - 完成内容：阶段 20 魔君 Boss：新建 `src/core/boss.ts`（气血×6/伤害×1.6、6s 范围技半径 3.5、半血召唤鬼修+傀儡、秘境/遗迹降临判定、讨伐奖励灵石/修为/妖丹×2/破境丹×1）；`combat.ts` 增加 boss 标记与范围技/召唤事件（`aoeBursts`/`summons`）；app 开战判定、讨伐结算行、HUD 专属血条 `#boss-bar`、`debug.spawnBoss`；模拟器 `bossKills` 统计入哈希；`tests/phase20.test.ts` 11 项；E2E 第 23 步（Boss 降临+血条+讨伐结算）；版本号 0.43.0、BUILD_LABEL 更新。

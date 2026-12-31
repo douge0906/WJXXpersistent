@@ -1600,6 +1600,11 @@ try {
   console.log('✓ 自创术法：百艺自创分页悟创「E2E裂空诀」（木行裂空，耗灵石 100 + 凝露草×2），技能槽 7 显示并施放命中');
 
   // 23. 魔君讨伐：debug.spawnBoss 降临、Boss 血条显示、讨伐结算（含破境丹）
+  await page.waitForSelector('#outcome-modal', { timeout: 15000 }).catch(() => {});
+  if (await page.locator('#outcome-modal').isVisible().catch(() => false)) {
+    await page.click('#btn-outcome-close').catch(() => {});
+  }
+  await page.waitForFunction(() => window.__wjxxDebug.getModal() === null && !window.__wjxxDebug.getCombat()?.active, null, { timeout: 15000 }).catch(() => {});
   await page.evaluate(() => {
     const dbg = window.__wjxxDebug;
     const st = dbg.getState();
@@ -1655,6 +1660,65 @@ try {
   await page.screenshot({ path: resolve(outDir, '29_boss_result.png') });
   await page.click('#btn-outcome-close').catch(() => {});
   console.log(`✓ 魔君讨伐：Boss 血条「${bossNameText}」降临，讨伐结算含灵石/修为/妖丹/破境丹`);
+
+  // 24. 魔君狂暴：气血压至三成进入狂暴（血条变色改名），狂暴讨伐结算加成
+  await page.waitForSelector('#outcome-modal', { timeout: 15000 }).catch(() => {});
+  if (await page.locator('#outcome-modal').isVisible().catch(() => false)) {
+    await page.click('#btn-outcome-close').catch(() => {});
+  }
+  await page.waitForFunction(() => window.__wjxxDebug.getModal() === null && !window.__wjxxDebug.getCombat()?.active, null, { timeout: 15000 }).catch(() => {});
+  await page.evaluate(() => {
+    const dbg = window.__wjxxDebug;
+    const st = dbg.getState();
+    st.character.attributes = { physique: 99, comprehension: 99, luck: 99, mind: 99 };
+    dbg.setRealm(8);
+    st.character.hp = 99999;
+    st.character.maxHp = 99999;
+    st.character.mp = 99999;
+    st.character.maxMp = 99999;
+    st.inventory = { ...(st.inventory ?? {}), pill_heal: 3 };
+  });
+  await page.evaluate(() => window.__wjxxDebug.spawnBoss());
+  await page.waitForFunction(() => window.__wjxxDebug?.getCombat()?.active === true, null, { timeout: 8000 });
+  await page.evaluate(() => {
+    const boss = window.__wjxxDebug.getCombat().enemies.find((e) => e.boss);
+    if (boss) boss.hp = Math.floor(boss.maxHp * 0.25);
+  });
+  await page.waitForFunction(() => {
+    const name = document.querySelector('#boss-bar-name');
+    return !!name && name.textContent.includes('狂暴');
+  }, null, { timeout: 15000 });
+  const enragedClass = await page.evaluate(() => document.querySelector('#boss-bar')?.classList.contains('enraged') ?? false);
+  assert(enragedClass, '狂暴后 Boss 血条应带 enraged 样式');
+  await page.screenshot({ path: resolve(outDir, '29_boss_enrage.png') });
+  let outcomeShown2 = false;
+  for (let i = 0; i < 1500; i++) {
+    if (await page.locator('#outcome-modal').isVisible().catch(() => false)) { outcomeShown2 = true; break; }
+    if (i % 3 === 2) await page.keyboard.press('Digit7');
+    else if (i % 3 === 1) await page.keyboard.press('Digit1');
+    else await page.keyboard.press('KeyJ');
+    if (i % 25 === 24) await page.keyboard.press('Digit4');
+    await page.waitForTimeout(120);
+  }
+  if (!outcomeShown2) {
+    const fightDiag = await page.evaluate(() => {
+      const c = window.__wjxxDebug.getCombat();
+      const st = window.__wjxxDebug.getState();
+      return {
+        active: c?.active ?? null,
+        enemies: (c?.enemies ?? []).map((e) => ({ name: e.name, hp: e.hp, alive: e.alive })),
+        playerHp: st.character.hp,
+        deathModal: !!document.querySelector('#death-modal'),
+      };
+    });
+    throw new Error('狂暴魔君讨伐未在限定步数内结束，诊断：' + JSON.stringify(fightDiag));
+  }
+  await waitFor(page, '#outcome-modal', 30000, '狂暴魔君讨伐结果弹窗');
+  const enrageEffects = await page.locator('#outcome-effects').innerText();
+  assert(enrageEffects.includes('狂暴加成'), `讨伐结算应含狂暴加成行（实际：${enrageEffects}）`);
+  await page.screenshot({ path: resolve(outDir, '29_boss_enrage_result.png') });
+  await page.click('#btn-outcome-close').catch(() => {});
+  console.log('✓ 魔君狂暴：三成气血进入狂暴（血条变色脉动并改名「狂暴·魔君·罗睺」），讨伐结算含狂暴加成 ×1.5');
 
   if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));

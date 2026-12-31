@@ -299,10 +299,12 @@ export function createHud(opts: HudOptions): Hud {
     const bossEnemy = info.combat.enemies.find((e) => e.boss && e.alive);
     if (bossEnemy) {
       bossBarEl.style.display = '';
+      bossBarEl.classList.toggle('enraged', (bossEnemy.enrageTier ?? 0) >= 1);
       bossBarNameEl.textContent = bossEnemy.name;
       bossBarFillEl.style.width = `${Math.max(0, Math.min(100, (bossEnemy.hp / Math.max(1, bossEnemy.maxHp)) * 100))}%`;
     } else {
       bossBarEl.style.display = 'none';
+      bossBarEl.classList.remove('enraged');
     }
     // 剑意条
     const intentPct = Math.max(0, Math.min(100, combat.sword.intent));

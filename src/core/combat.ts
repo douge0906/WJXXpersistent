@@ -13,11 +13,17 @@ import {
 import {
   BOSS_AOE_COOLDOWN,
   BOSS_AOE_DAMAGE_MULT,
-  BOSS_AOE_RADIUS,
   BOSS_DAMAGE_MULT,
   BOSS_HP_MULT,
   BOSS_SUMMON_KINDS,
   bossName,
+  BOSS_ENRAGE_HP,
+  BOSS_FRENZY_HP,
+  BOSS_ENRAGE_SPEED_MULT,
+  BOSS_FRENZY_SPEED_MULT,
+  bossTierDamageMult,
+  bossTierAoeCooldown,
+  bossTierAoeRadius,
 } from './boss';
 import {
   ELEMENT_SPELLS,
@@ -250,6 +256,7 @@ export interface EnemyState {
   elite: boolean;
   /** 魔君（Boss）：气血伤害大幅强化，带周期范围技与半血召唤 */
   boss?: boolean;
+  enrageTier?: number;
   /** 魔君范围技冷却计时 */
   skillTimer?: number;
   /** 魔君是否已在半血时召唤魔仆 */
@@ -403,6 +410,7 @@ export interface CombatTickResult {
   aoeBursts: Array<{ x: number; y: number }>;
   /** 本帧新召唤的魔仆（已加入 enemies，上层需补模型与血条） */
   summons: EnemyState[];
+  enrages: Array<{ id: string; x: number; y: number; tier: number; name: string }>;
   hits: Array<{ enemyId: string; damage: number }>;
   /** 状态伤害（灼烧）与自然回复等视觉提示用 */
   statusDamage: Array<{ enemyId: string; damage: number }>;
@@ -416,7 +424,7 @@ export function tickCombat(
   dt: number,
   rng: Rng,
 ): CombatTickResult {
-  const result: CombatTickResult = { damageToPlayer: 0, hits: [], statusDamage: [], aoeBursts: [], summons: [] };
+  const result: CombatTickResult = { damageToPlayer: 0, hits: [], statusDamage: [], aoeBursts: [], summons: [], enrages: [] };
   if (!combat.active) return result;
 
   combat.elapsed += dt;
@@ -463,6 +471,19 @@ export function tickCombat(
     }
     // 魔君：半血召唤魔仆 + 周期范围技
     if (e.boss) {
+      const frac = e.hp / Math.max(1, e.maxHp);
+      const tierNow = e.enrageTier ?? 0;
+      if (frac <= BOSS_FRENZY_HP && tierNow < 2) {
+        e.enrageTier = 2;
+        e.speed *= BOSS_FRENZY_SPEED_MULT;
+        e.name = `嗜血·${bossName(e.kind)}`;
+        result.enrages.push({ id: e.id, x: e.x, y: e.y, tier: 2, name: e.name });
+      } else if (frac <= BOSS_ENRAGE_HP && tierNow < 1) {
+        e.enrageTier = 1;
+        e.speed *= BOSS_ENRAGE_SPEED_MULT;
+        e.name = `狂暴·${bossName(e.kind)}`;
+        result.enrages.push({ id: e.id, x: e.x, y: e.y, tier: 1, name: e.name });
+      }
       if (!e.summoned && e.hp <= e.maxHp / 2) {
         e.summoned = true;
         const minions = spawnEnemies(BOSS_SUMMON_KINDS, { x: e.x, y: e.y }, character.realmIndex, rng, {});
@@ -473,10 +494,10 @@ export function tickCombat(
       }
       e.skillTimer = (e.skillTimer ?? BOSS_AOE_COOLDOWN) - dt;
       if (e.skillTimer <= 0) {
-        e.skillTimer = BOSS_AOE_COOLDOWN;
+        e.skillTimer = bossTierAoeCooldown(e.enrageTier ?? 0);
         result.aoeBursts.push({ x: e.x, y: e.y });
-        if (dist <= BOSS_AOE_RADIUS && combat.playerInvuln <= 0) {
-          const raw = e.damage * BOSS_AOE_DAMAGE_MULT * (0.85 + rng.next() * 0.3);
+        if (dist <= bossTierAoeRadius(e.enrageTier ?? 0) && combat.playerInvuln <= 0) {
+          const raw = e.damage * BOSS_AOE_DAMAGE_MULT * bossTierDamageMult(e.enrageTier ?? 0) * (0.85 + rng.next() * 0.3);
           const mitigation = 1 - Math.min(0.5, character.attributes.physique * 0.004);
           const aoeDmg = Math.max(1, Math.round(raw * mitigation));
           combat.playerInvuln = 0.5;
@@ -498,7 +519,7 @@ export function tickCombat(
       e.attackTimer -= dt * slow;
       if (e.attackTimer <= 0 && combat.playerInvuln <= 0) {
         e.attackTimer = e.attackCooldown;
-        const raw = e.damage * (0.85 + rng.next() * 0.3);
+        const raw = e.damage * bossTierDamageMult(e.enrageTier ?? 0) * (0.85 + rng.next() * 0.3);
         const mitigation = 1 - Math.min(0.5, character.attributes.physique * 0.004);
         const dmg = Math.max(1, Math.round(raw * mitigation));
         combat.playerInvuln = 0.5;

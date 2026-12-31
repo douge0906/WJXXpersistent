@@ -755,3 +755,28 @@
 ### 下一步
 - 阶段 6c：配置 `VITE_IMAGE_API_*` 后执行 `node scripts/gen_assets.mjs --source api` 用真实图像 API 替换程序化素材。
 - 如需继续做平衡调整，可在 `src/core/combat.ts` 的 `ENEMY_BASE`、技能冷却与 `tickCombat` 伤害公式上增加难度档位。
+
+
+## 2026-12-31 · 会话 38（P28 阶段 9：坊市系统）
+
+### 已完成
+- **坊市规则层**（新建 `src/core/market.ts`）：
+  - 4 类商品：灵材（`m_${id}`，9 种）、丹药（`p_${id}`，中品，4 种）、符箓（`t_${id}`，3 种）、法宝（`w_${id}`，中品，3 种），固定价格表 `MATERIAL_PRICE` / `PILL_PRICE` / `TALISMAN_PRICE` / `WEAPON_PRICE`。
+  - `buyGood(state, goodId): MarketResult`：校验商品存在、境界门槛、灵石余额；法宝直接装备为 `ensureArts(state).weapon`（品级中品，`bonus = Math.round(weapon.bonus * QUALITY_MULT.mid)`）并提示替换；其它物品 `addItem`。校验全部通过后才扣灵石。
+  - `sellPriceFor(key)`：灵材/符箓按价格 50% 回收，丹药按 `PILL_PRICE * QUALITY_MULT[quality] * 0.5`；`sellItem(state, key, n)` 与 `sellableItems(state)` 列出持有物品。
+- **坊市界面**（新建 `src/ui/market.ts`）：`createMarketModal({ state, onChange, onClose })`，`#market-modal` 内含 `#market-stones`、`#market-tabs`（`#market-tab-buy` / `#market-tab-sell`）、`#market-body`、`#market-message`、`#btn-market-close`；购买页商品卡 `#btn-market-buy-${goodId}`（灵石不足加 `unaffordable` 且按钮禁用）、出售页 `#btn-market-sell-${key}`；每次交易调用 `onChange(message)` 由 `app.ts` 存档、播放 `coin` 音效、toast 提示并刷新。
+- **入口接入**（`src/app.ts`）：`poi.kind === 'market'` 的地标故事弹窗最前增加「逛坊市」按钮（`#btn-poi-market`，`openMarket(true)` 绕过弹窗互斥）；新增 `openMarket()` 与调试接口 `window.__wjxxDebug.openMarket()`；`destroyWorld()` 重置 `marketWrap`。
+- **样式**（`src/ui/styles.css`）：「阶段 9：坊市」样式块（弹窗 780px、页签、商品网格、图标、价格、不可购买/消息状态等）。
+- **模拟器接入**（`src/sim/simulate.ts`、`scripts/simulate.mjs`）：`LifeResult.trades` 与 `SimulationSummary.totals.trades`（参与哈希）；`tryMarket(state, rng)` 在坊市地标自动购买法宝/丹药并出售多余灵材；`scripts/simulate.mjs` 报告增加「坊市交易」计数。
+- **测试**（新建 `tests/phase9.test.ts`，15 项）：目录与价格、灵石不足不扣费不改背包、购买材料/丹药/符箓/法宝、法宝替换提示、未知商品、境界门槛、回收价、出售成功与失败分支、可售列表排序、买入再卖出净亏一半、交易不影响其它物品。
+- **E2E**（`scripts/e2e_p28.mjs` 第 13 步「坊市」）：坊市地标出现「逛坊市」→ 买凝露草（灵石 -8）→ 卖凝露草（灵石 +4）→ 买玄铁剑（灵石 -90，装备中品玄铁剑 bonus 6，`wjxx.save.v3.slot1` 同步）→ 关闭弹窗；截图 `docs/screenshots/28_market_{poi,buy,sell,weapon}.png`。
+- **文档**：`docs/ROADMAP.md` 勾选阶段 9；`docs/plans/P28-open-world-2.5d-ai.md` 阶段表追加阶段 9；README 更新到 v0.33.0。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 17 个测试文件 / 146 项全绿（`tests/phase9.test.ts` 15 项）。
+- `node scripts/vite-run.mjs build` 成功。
+- `node scripts/e2e_p28.mjs` 20 步全 ✓，最后输出「E2E P28 全部通过」。
+- `node scripts/simulate.mjs --games=100`：耗时 5034ms，AI 调用 122676 次，约 30292809 token；100 局全部寿元耗尽；终局 化神 6(6%) / 炼虚 49(49%) / 合体 30(30%) / 大乘 15(15%)；平均境界 6.54（5–8）；平均寿元 2194 岁；平均步数 726；遭遇 36300、战斗 7515（全胜）、破境 622、天劫 354（成 354）、发现地标 2900、采集 25049、百艺 6039、坊市 9342、传承点 2708；图鉴 48/52；哈希 3088917833。
+
+### 下一步
+- 阶段 6c：配置 `VITE_IMAGE_API_*` 后执行 `node scripts/gen_assets.mjs --source api` 用真实图像 API 替换程序化素材。

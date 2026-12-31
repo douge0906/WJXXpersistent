@@ -683,6 +683,73 @@ try {
   assert(resumedName === '二世道友', `从第 1 卷续玩应恢复二世道友，实际 ${resumedName}`);
   console.log('✓ 多档存档：两卷独立保存（二世道友 / 三世道友），刷新后可分别续玩');
 
+  // 13. 坊市：坊市地标入口 → 购买灵材 → 出售 → 购买法宝并装备 → 存档落盘
+  const marketPois = await page.evaluate(() => window.__wjxxDebug.getWorldPois());
+  const marketPoi = marketPois.find((p) => p.kind === 'market');
+  assert(marketPoi, '世界应存在坊市地标');
+  const marketBefore = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { stones: st.character.spiritStones, herb: st.inventory.herb_dew ?? 0, weapon: st.arts.weapon?.id ?? null };
+  });
+  await page.evaluate((id) => window.__wjxxDebug.forcePoi(id), marketPoi.id);
+  await waitFor(page, '#poi-modal', 15000, '坊市地标介绍弹窗');
+  assert((await page.locator('#btn-poi-market').count()) === 1, '坊市地标应有「逛坊市」入口');
+  const marketPoiText = await page.locator('#btn-poi-market').innerText();
+  assert(marketPoiText.includes('逛坊市'), `入口按钮文案应为「逛坊市」，实际 ${marketPoiText}`);
+  await page.screenshot({ path: resolve(outDir, '28_market_poi.png') });
+  await page.click('#btn-poi-market');
+  await waitFor(page, '#market-modal', 5000, '坊市弹窗');
+  const stonesText = await page.locator('#market-stones').innerText();
+  assert(stonesText.includes(`灵石：${marketBefore.stones}`), `坊市应显示现有灵石（${stonesText}）`);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: resolve(outDir, '28_market_buy.png') });
+
+  await page.click('#btn-market-buy-m_herb_dew');
+  await page.waitForTimeout(200);
+  const afterBuy = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { stones: st.character.spiritStones, herb: st.inventory.herb_dew ?? 0 };
+  });
+  assert(afterBuy.stones === marketBefore.stones - 8, `买凝露草应扣 8 灵石（前 ${marketBefore.stones}，后 ${afterBuy.stones}）`);
+  assert(afterBuy.herb === marketBefore.herb + 1, `买凝露草后背包应 +1（${marketBefore.herb} → ${afterBuy.herb}）`);
+  const buyMsg = await page.locator('#market-message').innerText();
+  assert(buyMsg.includes('购得「凝露草」'), `购买提示应显示成交信息（实际：${buyMsg}）`);
+
+  await page.click('#market-tab-sell');
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: resolve(outDir, '28_market_sell.png') });
+  assert((await page.locator('#btn-market-sell-herb_dew').count()) === 1, '出售页应列出刚买到的凝露草');
+  await page.click('#btn-market-sell-herb_dew');
+  await page.waitForTimeout(200);
+  const afterSell = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { stones: st.character.spiritStones, herb: st.inventory.herb_dew ?? 0 };
+  });
+  assert(afterSell.stones === afterBuy.stones + 4, `卖凝露草应得 4 灵石（前 ${afterBuy.stones}，后 ${afterSell.stones}）`);
+  assert(afterSell.herb === afterBuy.herb - 1, `卖凝露草后背包应 -1（${afterBuy.herb} → ${afterSell.herb}）`);
+  const sellMsg = await page.locator('#market-message').innerText();
+  assert(sellMsg.includes('售出「凝露草」'), `出售提示应显示成交信息（实际：${sellMsg}）`);
+
+  await page.click('#market-tab-buy');
+  await page.waitForTimeout(150);
+  await page.click('#btn-market-buy-w_sword_iron');
+  await page.waitForTimeout(200);
+  const afterWeapon = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { stones: st.character.spiritStones, weapon: st.arts.weapon, savedWeapon: JSON.parse(localStorage.getItem('wjxx.save.v3.slot1') || 'null')?.arts?.weapon ?? null };
+  });
+  assert(afterWeapon.weapon?.id === 'sword_iron', `买法宝后应装备玄铁剑（实际：${JSON.stringify(afterWeapon.weapon)}）`);
+  assert(afterWeapon.weapon?.quality === 'mid' && afterWeapon.weapon?.bonus === 6, `中品玄铁剑攻击加成应为 +6（实际：${JSON.stringify(afterWeapon.weapon)}）`);
+  assert(afterWeapon.stones === afterSell.stones - 90, `买玄铁剑应扣 90 灵石（前 ${afterSell.stones}，后 ${afterWeapon.stones}）`);
+  assert(afterWeapon.savedWeapon?.id === 'sword_iron', '购买法宝后应即时写入存档');
+  await page.screenshot({ path: resolve(outDir, '28_market_weapon.png') });
+
+  await page.click('#btn-market-close');
+  await page.waitForSelector('#market-modal', { state: 'detached', timeout: 5000 });
+  const marketClosed = await page.evaluate(() => window.__wjxxDebug.getModal());
+  assert(marketClosed === null, `关闭坊市后应回到世界（modal=${marketClosed}）`);
+  console.log(`✓ 坊市：买凝露草 -8 / 卖凝露草 +4 / 买玄铁剑 -90 并装备，灵石 ${marketBefore.stones} → ${afterWeapon.stones}`);
+
   if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));
   }

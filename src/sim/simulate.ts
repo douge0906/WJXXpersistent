@@ -47,6 +47,7 @@ import {
   takeTribulationWave,
 } from '../core/breakthrough';
 import { rollCharacter } from '../core/character';
+import { buyGood, sellItem, sellableItems } from '../core/market';
 import { codexIdForInventoryKey, codexProgress, recordCodexEntry, syncCodexFromState } from '../core/codex';
 import {
   ENEMY_NAMES,
@@ -117,6 +118,7 @@ export interface LifeResult {
   discoveries: number;
   gathers: number;
   crafted: number;
+  trades: number;
   legacy: number;
   aiCalls: number;
 }
@@ -162,6 +164,7 @@ export interface SimulationSummary {
     discoveries: number;
     gathers: number;
     crafted: number;
+    trades: number;
     legacyPoints: number;
   };
   codexFound: number;
@@ -267,6 +270,36 @@ function tryTame(state: GameState, meta: MetaState, rng: Rng): boolean {
   return false;
 }
 
+/** 在坊市做一笔买卖：灵石充裕时先换法宝，再买丹药；灵材富余时卖掉一件 */
+function tryMarket(state: GameState, rng: Rng): number {
+  let trades = 0;
+  const stones = (): number => state.character.spiritStones;
+  const arts = ensureArts(state);
+  const weaponId = arts.weapon?.id;
+  if (stones() >= 260 && weaponId !== 'seal_crystal') {
+    if (buyGood(state, 'w_seal_crystal').ok) trades += 1;
+  } else if (stones() >= 220 && weaponId !== 'sword_cold' && weaponId !== 'seal_crystal') {
+    if (buyGood(state, 'w_sword_cold').ok) trades += 1;
+  }
+  if (stones() >= 130) {
+    const pillId = breakthroughStatus(state).ready
+      ? 'p_pill_break'
+      : rng.next() < 0.6
+        ? 'p_pill_qi'
+        : rng.next() < 0.5
+          ? 'p_pill_spirit'
+          : 'p_pill_heal';
+    if (buyGood(state, pillId).ok) trades += 1;
+  }
+  for (const item of sellableItems(state)) {
+    if (item.category === 'material' && item.count >= 10) {
+      if (sellItem(state, item.key, 1).ok) trades += 1;
+      break;
+    }
+  }
+  return trades;
+}
+
 export interface SimCombatResult {
   won: boolean;
   ticks: number;
@@ -355,6 +388,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     discoveries: 0,
     gathers: 0,
     crafted: 0,
+    trades: 0,
     legacyPoints: 0,
   };
   for (const l of lives) {
@@ -367,6 +401,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     totals.discoveries += l.discoveries;
     totals.gathers += l.gathers;
     totals.crafted += l.crafted;
+    totals.trades += l.trades;
     totals.legacyPoints += l.legacy;
   }
   const avg = (arr: number[]): number =>
@@ -409,7 +444,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     codexFound: base.codexFound,
     lives: lives.map((l) => [
       l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins,
-      l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.legacy,
+      l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.trades, l.legacy,
     ]),
   })));
   return {
@@ -457,6 +492,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
     let discoveries = 0;
     let gathers = 0;
     let crafted = 0;
+    let trades = 0;
     let steps = 0;
     let ended = false;
     let cause = '步数上限';
@@ -544,6 +580,22 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       crafted += tryAlchemy(st, meta, lifeRng);
       crafted += tryArts(st, meta);
 
+      // 5b) 坊市：停留坊市时买卖法宝、丹药与多余灵材
+      if (poi.kind === 'market') {
+        const before = st.character.spiritStones;
+        const t = tryMarket(st, lifeRng);
+        if (t > 0) {
+          trades += t;
+          recordInventoryCodex(st, meta);
+          addJournal(
+            st,
+            '坊市交易',
+            `在${poi.name}买卖 ${t} 笔，灵石 ${before} → ${st.character.spiritStones}。`,
+            'event',
+          );
+        }
+      }
+
       // 6) 破境与天劫
       const bt = breakthroughStatus(st);
       if (bt.ready) {
@@ -617,6 +669,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       discoveries,
       gathers,
       crafted,
+      trades,
       legacy: life.legacy,
       aiCalls: callsAfter - callsBefore,
     });

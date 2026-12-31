@@ -140,7 +140,7 @@ try {
       `平均境界 ${s.avgRealm}（最低 ${s.minRealm} / 最高 ${s.maxRealm}）· 平均寿元 ${s.avgAge} 岁 · 平均步数 ${s.avgSteps}`,
     );
     console.log(
-      `累计：遭遇 ${s.totals.encounters} · 战斗 ${s.totals.combats}（胜 ${s.totals.wins}）· 破境 ${s.totals.breakthroughs} · 天劫 ${s.totals.tribulations}（成 ${s.totals.tribulationsPassed}）· 发现地标 ${s.totals.discoveries} · 采集 ${s.totals.gathers} · 百艺 ${s.totals.crafted} · 传承点 ${s.totals.legacyPoints}`,
+      `累计：遭遇 ${s.totals.encounters} · 战斗 ${s.totals.combats}（胜 ${s.totals.wins}）· 破境 ${s.totals.breakthroughs} · 天劫 ${s.totals.tribulations}（成 ${s.totals.tribulationsPassed}）· 发现地标 ${s.totals.discoveries} · 采集 ${s.totals.gathers} · 百艺 ${s.totals.crafted} · 坊市 ${s.totals.trades} · 传承点 ${s.totals.legacyPoints}`,
     );
     console.log(`图鉴收录 ${s.codexFound} / ${s.codexTotal}`);
     console.log(`结束局数 ${s.ended} / ${s.games}`);

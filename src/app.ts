@@ -94,6 +94,7 @@ import { createCodexModal } from './ui/codex';
 import { createGuideModal, guideSeen } from './ui/guide';
 import { createHud, type Hud } from './ui/hud';
 import { createMapModal } from './ui/map';
+import { createMarketModal } from './ui/market';
 import { createDeathModal, createReincarnationModal } from './ui/reincarnation';
 import { createLogModal, createSettingsModal } from './ui/settings';
 import { createAssetsModal } from './ui/assets';
@@ -117,6 +118,7 @@ declare global {
       forceCombat(kinds?: EnemyKind[]): void;
       teleportToPoi(id: string): boolean;
       openArts(): boolean;
+      openMarket(): boolean;
       openBreakthrough(): boolean;
       openCodex(): boolean;
       openReincarnation(): boolean;
@@ -188,6 +190,7 @@ export function createGameApp(root: HTMLElement): GameApp {
   let beastActor: ActorHandle | null = null;
   let beastAttackTimer = 0;
   let artsWrap: HTMLDivElement | null = null;
+  let marketWrap: HTMLDivElement | null = null;
   let rng = createRng(((Date.now() ^ 0x51ed270b) >>> 0) || 1);
   const actorMap = new Map<string, { handle: ActorHandle; lastX: number; lastY: number }>();
   const enemyBars = new Map<string, { wrap: HTMLDivElement; fill: HTMLDivElement }>();
@@ -554,6 +557,34 @@ export function createGameApp(root: HTMLElement): GameApp {
     clear(modalLayer);
     artsWrap = handle.root;
     modalLayer.appendChild(handle.root);
+  };
+
+  // ---------- 坊市弹窗 ----------
+  const openMarket = (force = false): void => {
+    if (!state || combat.active) return;
+    if (modalOpen && !force) return;
+    if (marketWrap) return;
+    let handle: { root: HTMLDivElement; destroy(): void } | null = null;
+    handle = createMarketModal({
+      state,
+      onChange: (message) => {
+        if (!state) return;
+        saveCurrent(state);
+        playSfx('coin');
+        if (message) toast.show(message);
+      },
+      onClose: () => {
+        handle?.destroy();
+        marketWrap?.remove();
+        marketWrap = null;
+        closeModal();
+      },
+    });
+    modalOpen = true;
+    worldRender?.setInputEnabled(false);
+    clear(modalLayer);
+    marketWrap = handle.root;
+    modalLayer.appendChild(marketWrap);
   };
 
   // ---------- 采集（灵田 / 矿脉 / 妖穴） ----------
@@ -1008,10 +1039,20 @@ export function createGameApp(root: HTMLElement): GameApp {
         text: intro.description,
         rumor: intro.rumor,
         actions: [
+          ...(poi.kind === 'market'
+            ? [
+                {
+                  label: '逛坊市',
+                  id: 'btn-poi-market',
+                  className: 'btn btn-small btn-primary',
+                  onClick: () => openMarket(true),
+                },
+              ]
+            : []),
           {
             label: '与人交谈',
             id: 'btn-poi-talk',
-            className: 'btn btn-small btn-primary',
+            className: poi.kind === 'market' ? 'btn btn-small' : 'btn btn-small btn-primary',
             onClick: () => void startDialogue(poi),
           },
           {
@@ -1422,6 +1463,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     hud = null;
     beastActor = null;
     artsWrap = null;
+    marketWrap = null;
     worldScreen?.remove();
     worldScreen = null;
     enemyBarLayer = null;
@@ -1675,6 +1717,11 @@ export function createGameApp(root: HTMLElement): GameApp {
     openArts: (): boolean => {
       if (!state || modalOpen || combat.active) return false;
       openArts();
+      return true;
+    },
+    openMarket: (): boolean => {
+      if (!state || modalOpen || combat.active) return false;
+      openMarket();
       return true;
     },
     openBreakthrough: (): boolean => {

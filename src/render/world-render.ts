@@ -15,7 +15,15 @@ import {
 } from '../world/world';
 import { createBuilding } from './buildings';
 import { createCharacterModel, type ModelRig } from './models';
-import { createComboFx, createFx, type FxItem, type FxKind } from './fx';
+import {
+  createComboFx,
+  createFlyingSword,
+  createFx,
+  createSwordTrail,
+  type FxItem,
+  type FxKind,
+  type FxPoint,
+} from './fx';
 
 export const TILE = 1;
 export const HEIGHT_SCALE = 3.2;
@@ -46,7 +54,7 @@ interface PoiObject {
 
 export interface RenderDebug {
   renderer: 'three';
-  camera: { x: number; y: number; z: number; yaw: number; distance: number };
+  camera: { x: number; y: number; z: number; yaw: number; distance: number; shake: number; zoom: number };
   player: { x: number; y: number; ground: number };
   world: { width: number; height: number; pois: number };
   actors: number;
@@ -110,6 +118,14 @@ export class WorldRender {
   private dodgeTimer = 0;
   private dodgeDirX = 0;
   private dodgeDirZ = 0;
+
+  /** 战斗动作镜头：命中/重击时的轻微推近 + 震动 */
+  private camShakeAmp = 0;
+  private camShakeTimer = 0;
+  private camShakeDur = 0.2;
+  private camZoomPunch = 0;
+  private camZoomTimer = 0;
+  private camZoomDur = 0.28;
 
   /** 战斗/环境特效列表（粒子、刀光、符阵、冲击波、天气） */
   private fxList: Array<{ obj: THREE.Object3D; items: FxItem[] }> = [];
@@ -585,6 +601,17 @@ export class WorldRender {
     }
     this.dodgeTimer = DODGE_DURATION;
     this.dodgeCooldown = DODGE_COOLDOWN;
+    this.punchCamera(0.55);
+  }
+
+  /** 战斗动作镜头：power 越大推近与震动越强（普攻 0.6，剑意技 1.6） */
+  punchCamera(power = 1): void {
+    this.camShakeAmp = 0.14 * power;
+    this.camShakeTimer = 0.2;
+    this.camShakeDur = 0.2;
+    this.camZoomPunch = Math.min(0.2, 0.075 * power);
+    this.camZoomTimer = 0.28;
+    this.camZoomDur = 0.28;
   }
 
   getDodgeCooldown(): number {
@@ -714,7 +741,12 @@ export class WorldRender {
   }
 
   /** 在指定瓦片坐标播放一个战斗/环境特效（叠加到世界，不阻塞操作） */
-  spawnFx(kind: FxKind, x: number, y: number, opts?: { facing?: number; scale?: number; color?: number }): void {
+  spawnFx(
+    kind: FxKind,
+    x: number,
+    y: number,
+    opts?: { facing?: number; scale?: number; color?: number; target?: FxPoint },
+  ): void {
     if (this.disposed) return;
     let obj: THREE.Object3D;
     let items: FxItem[];
@@ -723,6 +755,18 @@ export class WorldRender {
       obj = combo;
       items = combo.userData.fxItems as FxItem[];
       obj.position.set(x, this.groundHeightAt(x, y), y);
+    } else if (kind === 'swordTrail' && opts?.target) {
+      // 剑光拖尾：世界平面坐标绘制，对象挂在施法者地面高度
+      const it = createSwordTrail({ x, y }, opts.target, opts.color);
+      obj = it.object;
+      items = [it];
+      obj.position.set(0, this.groundHeightAt(x, y), 0);
+    } else if (kind === 'swordFly' && opts?.target) {
+      // 飞剑实体：从施法者飞向目标，命中爆散
+      const it = createFlyingSword({ x, y }, opts.target, { scale: opts.scale, color: opts.color });
+      obj = it.object;
+      items = [it];
+      obj.position.set(0, this.groundHeightAt(x, y), 0);
     } else {
       const it = createFx(kind);
       obj = it.object;
@@ -845,13 +889,29 @@ export class WorldRender {
       const k = Math.min(1, dt * 8);
       this.camTarget.lerp(target, k);
     }
-    const horiz = this.distance * Math.cos(CAMERA_PITCH);
-    const vert = this.distance * Math.sin(CAMERA_PITCH);
+    // 战斗动作镜头：施放/命中瞬间轻微推近
+    let dist = this.distance;
+    if (this.camZoomTimer > 0) {
+      this.camZoomTimer = Math.max(0, this.camZoomTimer - dt);
+      const zk = this.camZoomTimer / this.camZoomDur;
+      dist = this.distance * (1 - this.camZoomPunch * zk);
+    }
+    const horiz = dist * Math.cos(CAMERA_PITCH);
+    const vert = dist * Math.sin(CAMERA_PITCH);
     this.camera.position.set(
       this.camTarget.x + Math.sin(this.yaw) * horiz,
       this.camTarget.y + vert,
       this.camTarget.z + Math.cos(this.yaw) * horiz,
     );
+    // 战斗动作镜头：命中/重击时的短促震动
+    if (this.camShakeTimer > 0) {
+      this.camShakeTimer = Math.max(0, this.camShakeTimer - dt);
+      const sk = this.camShakeTimer / this.camShakeDur;
+      const amp = this.camShakeAmp * sk;
+      this.camera.position.x += Math.sin(this.time * 97) * amp;
+      this.camera.position.y += Math.cos(this.time * 83) * amp * 0.6;
+      this.camera.position.z += Math.sin(this.time * 71 + 1.3) * amp;
+    }
     this.camera.lookAt(this.camTarget);
 
     // 太阳跟随玩家，保持阴影范围
@@ -989,6 +1049,8 @@ export class WorldRender {
         z: this.camera.position.z,
         yaw: this.yaw,
         distance: this.distance,
+        shake: this.camShakeTimer,
+        zoom: this.camZoomTimer,
       },
       player: {
         x: this.playerX,

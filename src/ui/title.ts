@@ -3,7 +3,7 @@ import { button, el } from './dom';
 import type { GameState } from '../core/types';
 import { realmName } from '../core/constants';
 
-export const BUILD_LABEL = '构建 v0.29 · 万劫问仙 P28 · 半立体 3D · 真美术接入';
+export const BUILD_LABEL = '构建 v0.30 · 万劫问仙 P28 · 半立体 3D · 剑修表现';
 
 export interface TitleHandlers {
   save: GameState | null;

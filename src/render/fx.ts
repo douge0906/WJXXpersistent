@@ -11,6 +11,8 @@ export type FxKind =
   | 'metal'
   | 'earth'
   | 'sword'
+  | 'swordTrail'
+  | 'swordFly'
   | 'talisman'
   | 'heal'
   | 'combo'
@@ -296,6 +298,274 @@ function makeBeam(color: number, height = 2.4): FxItem {
   };
 }
 
+export interface FxPoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * 剑光拖尾：从出剑点沿目标方向拉出锥形光带，并伴剑气碎光向前滑行。
+ * 坐标为世界平面坐标（WorldRender 会把特效对象挂在原点，不对其再做定位）。
+ */
+export function createSwordTrail(from: FxPoint, to: FxPoint, color = FX_COLORS.sword): FxItem {
+  const dx = to.x - from.x;
+  const dz = to.y - from.y;
+  const dist = Math.max(0.6, Math.hypot(dx, dz));
+  const dirX = dx / dist;
+  const dirZ = dz / dist;
+  const group = new THREE.Group();
+  const y = 1.05;
+  const segs = 10;
+
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const c = new THREE.Color(color);
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const halfW = (1 - t) * 0.3 + 0.03;
+    const cx = from.x + dx * t;
+    const cz = from.y + dz * t;
+    const ox = -dirZ * halfW;
+    const oz = dirX * halfW;
+    positions.push(cx - ox, y, cz - oz, cx + ox, y, cz + oz);
+    const fade = 1 - t * 0.7;
+    colors.push(c.r * fade, c.g * fade, c.b * fade, c.r * fade, c.g * fade, c.b * fade);
+    if (i < segs) {
+      const a = i * 2;
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  const mat = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.95,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const ribbon = new THREE.Mesh(geo, mat);
+  group.add(ribbon);
+  // 外层柔光：同一光带放大一圈，降低透明度形成剑光晕边
+  const haloMat = mat.clone();
+  haloMat.opacity = 0.35;
+  const halo = new THREE.Mesh(geo, haloMat);
+  halo.position.y = 0.02;
+  halo.scale.set(1, 1, 1.6);
+  group.add(halo);
+
+  // 剑气碎光：沿剑路向前滑行的光点
+  const dotGeo = new THREE.OctahedronGeometry(0.08, 0);
+  const dotMat = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const dots: Array<{ mesh: THREE.Mesh; t: number; speed: number }> = [];
+  for (let i = 0; i < 7; i++) {
+    const mesh = new THREE.Mesh(dotGeo, dotMat);
+    const t = i / 7;
+    mesh.position.set(from.x + dx * t, y + Math.sin(i * 1.7) * 0.14, from.y + dz * t);
+    mesh.scale.setScalar(0.75 + (i % 3) * 0.35);
+    group.add(mesh);
+    dots.push({ mesh, t, speed: 1.5 + (i % 4) * 0.35 });
+  }
+
+  const life = 0.36;
+  return {
+    object: group,
+    life,
+    maxLife: life,
+    update(dt, _time) {
+      this.life -= dt;
+      const k = Math.max(0, this.life / this.maxLife);
+      mat.opacity = 0.95 * k;
+      haloMat.opacity = 0.35 * k;
+      dotMat.opacity = 0.95 * k;
+      for (const d of dots) {
+        d.t = Math.min(1, d.t + dt * d.speed);
+        d.mesh.position.x = from.x + dx * d.t;
+        d.mesh.position.z = from.y + dz * d.t;
+        d.mesh.position.y = y + Math.sin(d.t * 6 + d.t * 3) * 0.16;
+      }
+      return this.life > 0;
+    },
+    dispose() {
+      geo.dispose();
+      mat.dispose();
+      haloMat.dispose();
+      dotGeo.dispose();
+      dotMat.dispose();
+    },
+  };
+}
+
+/**
+ * 飞剑实体：一柄实体灵剑从施法者飞向目标，旋斩前冲并拖出剑光，
+ * 命中瞬间爆发剑芒与碎光。坐标为世界平面坐标。
+ */
+export function createFlyingSword(
+  from: FxPoint,
+  to: FxPoint,
+  opts?: { scale?: number; color?: number },
+): FxItem {
+  const color = opts?.color ?? FX_COLORS.swordFly;
+  const scale = opts?.scale ?? 1;
+  const dx = to.x - from.x;
+  const dz = to.y - from.y;
+  const dist = Math.max(0.5, Math.hypot(dx, dz));
+  const flyTime = Math.min(0.5, Math.max(0.16, dist / 22));
+  const burstLife = 0.5;
+  const life = flyTime + burstLife;
+
+  const group = new THREE.Group();
+
+  // 实体灵剑（剑尖朝 +Z，随飞行方向旋转）
+  const sword = new THREE.Group();
+  const bladeGeo = new THREE.ConeGeometry(0.13, 1.25, 4);
+  const bladeMat = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.98,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const blade = new THREE.Mesh(bladeGeo, bladeMat);
+  blade.rotation.x = Math.PI / 2;
+  blade.position.z = 0.3;
+  sword.add(blade);
+
+  const glowGeo = new THREE.ConeGeometry(0.24, 1.55, 4);
+  const glowMat = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.35,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const glow = new THREE.Mesh(glowGeo, glowMat);
+  glow.rotation.x = Math.PI / 2;
+  glow.position.z = 0.3;
+  sword.add(glow);
+
+  const guardGeo = new THREE.BoxGeometry(0.55, 0.09, 0.12);
+  const guardMat = new THREE.MeshBasicMaterial({ color: 0xf5d27a, transparent: true, opacity: 0.95 });
+  const guard = new THREE.Mesh(guardGeo, guardMat);
+  guard.position.z = -0.36;
+  sword.add(guard);
+
+  const hiltGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.42, 6);
+  const hiltMat = new THREE.MeshBasicMaterial({ color: 0x7a4a1e, transparent: true, opacity: 0.95 });
+  const hilt = new THREE.Mesh(hiltGeo, hiltMat);
+  hilt.rotation.x = Math.PI / 2;
+  hilt.position.z = -0.62;
+  sword.add(hilt);
+
+  const y = 1.1;
+  sword.position.set(from.x, y, from.y);
+  sword.rotation.y = Math.atan2(dx, dz);
+  sword.scale.setScalar(scale);
+  group.add(sword);
+
+  // 飞行拖尾光带（每帧按当前剑位重画）
+  const trailSegs = 8;
+  const trailGeo = new THREE.BufferGeometry();
+  const trailPositions = new Float32Array((trailSegs + 1) * 2 * 3);
+  trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+  const trailIndices: number[] = [];
+  for (let i = 0; i < trailSegs; i++) {
+    const a = i * 2;
+    trailIndices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  trailGeo.setIndex(trailIndices);
+  const trailMat = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.7,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const trail = new THREE.Mesh(trailGeo, trailMat);
+  group.add(trail);
+
+  let burst: FxItem | null = null;
+  let elapsed = 0;
+  let arrived = false;
+
+  const updateTrail = (sx: number, sz: number): void => {
+    const ex = sx - from.x;
+    const ez = sz - from.y;
+    const len = Math.hypot(ex, ez) || 1;
+    const nx = -ez / len;
+    const nz = ex / len;
+    for (let i = 0; i <= trailSegs; i++) {
+      const t = i / trailSegs;
+      const cx = from.x + ex * t;
+      const cz = from.y + ez * t;
+      const halfW = t * 0.16 + 0.01;
+      const idx = i * 6;
+      trailPositions[idx] = cx - nx * halfW;
+      trailPositions[idx + 1] = y;
+      trailPositions[idx + 2] = cz - nz * halfW;
+      trailPositions[idx + 3] = cx + nx * halfW;
+      trailPositions[idx + 4] = y;
+      trailPositions[idx + 5] = cz + nz * halfW;
+    }
+    trailGeo.attributes.position.needsUpdate = true;
+  };
+  updateTrail(from.x, from.y);
+
+  return {
+    object: group,
+    life,
+    maxLife: life,
+    update(dt, time) {
+      this.life -= dt;
+      if (!arrived) {
+        elapsed += dt;
+        const p = Math.min(1, elapsed / flyTime);
+        const eased = 1 - (1 - p) * (1 - p);
+        const sx = from.x + dx * eased;
+        const sz = from.y + dz * eased;
+        sword.position.set(sx, y + Math.sin(p * Math.PI) * 0.18, sz);
+        sword.rotation.z = time * 22;
+        updateTrail(sx, sz);
+        if (p >= 1) {
+          arrived = true;
+          sword.visible = false;
+          trail.visible = false;
+          burst = makeBurst(color, 14, 5.2);
+          burst.object.position.set(to.x, 0, to.y);
+          group.add(burst.object);
+        }
+      } else if (burst) {
+        burst.update(dt, time);
+      }
+      return this.life > 0;
+    },
+    dispose() {
+      bladeGeo.dispose();
+      bladeMat.dispose();
+      glowGeo.dispose();
+      glowMat.dispose();
+      guardGeo.dispose();
+      guardMat.dispose();
+      hiltGeo.dispose();
+      hiltMat.dispose();
+      trailGeo.dispose();
+      trailMat.dispose();
+      burst?.dispose();
+    },
+  };
+}
+
 export const FX_COLORS: Record<FxKind, number> = {
   slash: 0xf5e6b0,
   hit: 0xffd27a,
@@ -305,6 +575,8 @@ export const FX_COLORS: Record<FxKind, number> = {
   metal: 0xf0e08a,
   earth: 0xc49a5a,
   sword: 0xbfe6ff,
+  swordTrail: 0x9fd8ff,
+  swordFly: 0xdff2ff,
   talisman: 0xffd65a,
   heal: 0x7be08a,
   combo: 0xffb64a,
@@ -318,6 +590,10 @@ export function createFx(kind: FxKind): FxItem {
     case 'slash':
     case 'sword':
       return makeSlash(FX_COLORS[kind]);
+    case 'swordTrail':
+      return createSwordTrail({ x: 0, y: 0 }, { x: 0, y: 3 }, FX_COLORS.swordTrail);
+    case 'swordFly':
+      return createFlyingSword({ x: 0, y: 0 }, { x: 0, y: 3 }, { color: FX_COLORS.swordFly });
     case 'talisman':
     case 'combo':
       return makeRuneRing(FX_COLORS[kind], kind === 'combo' ? 2.8 : 2.2);

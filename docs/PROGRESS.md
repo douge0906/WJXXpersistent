@@ -669,3 +669,24 @@
 
 ### 下一步
 - 阶段 4d：剑修专属表现深化（剑光拖尾、飞剑实体飞行）与战斗动作镜头；阶段 7 系统整合；阶段 6c 配置真实图像密钥后出图验收。
+
+
+## 2026-12-31 · 会话 35（P28 阶段 4d：剑修专属表现深化与战斗动作镜头）
+
+### 已完成
+- `src/render/fx.ts`：`FxKind` 新增 `swordTrail`、`swordFly`（`FX_COLORS` 同步补色：swordTrail 0x9fd8ff、swordFly 0xdff2ff）。
+  - 新增 `createSwordTrail(from, to, color?)`：从出剑点沿目标方向拉出 10 段锥形光带（顶点色由亮渐隐）、外层柔光晕边与 7 颗沿剑路滑行的剑气碎光，寿命 0.36 秒。
+  - 新增 `createFlyingSword(from, to, { scale?, color? })`：实体灵剑（四棱剑刃 + 外发光 + 金色剑格 + 剑柄）从施法者飞向目标，飞行时间按距离 0.16–0.5 秒，剑身绕 Z 轴旋斩、每帧重画飞行拖尾光带；到达后隐藏剑身与拖尾，在目标点生成 14 粒爆散剑芒。
+- `src/render/world-render.ts`：`spawnFx(kind, x, y, opts)` 的 `opts` 新增 `target?: FxPoint`，`swordTrail`/`swordFly` 带 `target` 时分别调用上述工厂，特效对象挂在施法者地面高度（`groundHeightAt(x, y)`），修正了初次实现因 y 未叠加地形高度而被地表遮住的问题。新增 `punchCamera(power = 1)`：`camShakeAmp = 0.14 * power`、`camShakeDur = 0.2`、`camZoomPunch = min(0.2, 0.075 * power)`、`camZoomDur = 0.28`，`updateCamera` 在计算相机位置时先按剩余时间线性衰减推近（`dist = distance * (1 - camZoomPunch * zk)`）再叠加正弦抖动；闪避 `tryDodge()` 自带 `punchCamera(0.55)`；`RenderDebug.camera` 新增 `shake`、`zoom` 字段。
+- `src/app.ts`：普攻 `punchCamera(0.6)`；剑气斩同时播放近身剑弧 + `swordTrail`（指向当前目标）并 `punchCamera(1.0)`；剑意·破军播放放大 1.5 的剑弧 + `swordTrail` + 组合技符阵并 `punchCamera(1.6)`；飞剑·流光改为 `swordFly` 实体飞行 + 目标点命中爆散并 `punchCamera(0.9)`；五行术法 `punchCamera(0.85)`、符箓 0.45、回气 0.3；玩家受击时 `punchCamera(0.8)`。调试接口 `__wjxxDebug.spawnFx` 支持第四个参数 `target`，新增 `__wjxxDebug.punchCamera(power?)`，并在 `Window.__wjxxDebug` 类型声明补齐 `getFxCount/spawnFx/setWeather/punchCamera`。
+- 测试：`tests/fx.test.ts` 特效清单扩展为 15 种（含 `swordTrail`、`swordFly`），新增「剑光拖尾从出剑点指向目标并自然消散」「飞剑实体从施法者飞向目标并在命中后爆散结束」2 项。
+- E2E：`scripts/e2e_p28.mjs` 新增步骤「剑修表现：剑光拖尾、飞剑实体飞行与动作镜头」，校验 fx 计数增加、`camera.zoom > 0` 且 `camera.shake > 0`，并输出截图 `docs/screenshots/28_sword_fx.png`（人工确认剑光带、柔光晕边与实体飞剑可见）。
+- 版本：`package.json` 0.30.0；`src/ui/title.ts` `BUILD_LABEL = '构建 v0.30 · 万劫问仙 P28 · 半立体 3D · 剑修表现'`。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 14 个测试文件 / 98 项全绿。
+- `node scripts/vite-run.mjs build` 成功（dist/assets/index-CPKdfnlg.js 704.98 kB、index-CED4ea49.css 70.64 kB）。
+- `node scripts/e2e_p28.mjs` 全流程通过（13 步全 ✓，AI mock 调用 10 次；剑修表现步骤 fx 0 → 3、zoom=0.28、shake=0.20）。
+
+### 下一步
+- 阶段 7 · 系统整合（境界突破、轮回传承、图鉴、存档多档、设置/字号/音效、因果记忆与世界状态持久化）；阶段 8 · 测试/模拟/E2E 全面改造与平衡验证。

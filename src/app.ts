@@ -97,6 +97,10 @@ declare global {
       openArts(): boolean;
       gatherNearby(): boolean;
       grantItem(id: string, count?: number): boolean;
+      getFxCount(): number;
+      spawnFx(kind: string, x: number, y: number, target?: { x: number; y: number }): boolean;
+      setWeather(kind: string): boolean;
+      punchCamera(power?: number): boolean;
     };
   }
 }
@@ -569,6 +573,7 @@ export function createGameApp(root: HTMLElement): GameApp {
       const py = worldRender.playerY;
       const facing = Math.atan2(aim.x - px, aim.y - py);
       worldRender.spawnFx('slash', px, py, { facing });
+      worldRender.punchCamera(0.6);
     }
     handleCastResult(res);
   };
@@ -601,18 +606,29 @@ export function createGameApp(root: HTMLElement): GameApp {
         worldRender.spawnFx(fxKind, aim.x, aim.y);
         worldRender.spawnFx('hit', aim.x, aim.y);
         if (res.combo) worldRender.spawnFx('combo', aim.x, aim.y, { color: undefined });
+        worldRender.punchCamera(0.85);
       } else if (skillId === 'sword') {
+        // 剑气斩：近身剑弧 + 指向目标的剑光拖尾
         worldRender.spawnFx('sword', pos.x, pos.y, { facing });
+        worldRender.spawnFx('swordTrail', pos.x, pos.y, { target: aim });
+        worldRender.punchCamera(1.0);
       } else if (skillId === 'swordIntent') {
+        // 剑意·破军：更粗的剑光拖尾、更大范围符阵与更强镜头
         worldRender.spawnFx('sword', pos.x, pos.y, { facing, scale: 1.5 });
+        worldRender.spawnFx('swordTrail', pos.x, pos.y, { target: aim, scale: 1.5 });
         worldRender.spawnFx('combo', pos.x, pos.y);
+        worldRender.punchCamera(1.6);
       } else if (skillId === 'swordFly') {
-        worldRender.spawnFx('sword', aim.x, aim.y, { facing, scale: 0.9 });
+        // 飞剑·流光：实体灵剑飞向目标，命中爆散
+        worldRender.spawnFx('swordFly', pos.x, pos.y, { target: aim, scale: 1.0 });
         worldRender.spawnFx('hit', aim.x, aim.y);
+        worldRender.punchCamera(0.9);
       } else if (skillId === 'talisman') {
         worldRender.spawnFx('talisman', pos.x, pos.y);
+        worldRender.punchCamera(0.45);
       } else if (skillId === 'heal') {
         worldRender.spawnFx('heal', pos.x, pos.y);
+        worldRender.punchCamera(0.3);
       }
     }
     handleCastResult(res);
@@ -936,6 +952,7 @@ export function createGameApp(root: HTMLElement): GameApp {
         }
         st.character.hp = Math.max(1, st.character.hp - dmg);
         flashPlayerHit();
+        worldRender?.punchCamera(0.8);
         spawnFloatText(`-${dmg}`, px, r.getGroundHeight(px, py) + 2.2, py, 'float-dmg');
         if (st.character.hp <= 1) {
           void finishCombat(false);
@@ -1358,9 +1375,14 @@ export function createGameApp(root: HTMLElement): GameApp {
       return true;
     },
     getFxCount: (): number => (worldRender ? worldRender.getFxCount() : 0),
-    spawnFx: (kind: string, x: number, y: number): boolean => {
+    spawnFx: (kind: string, x: number, y: number, target?: { x: number; y: number }): boolean => {
       if (!worldRender) return false;
-      worldRender.spawnFx(kind as never, x, y);
+      worldRender.spawnFx(kind as never, x, y, target ? { target } : undefined);
+      return true;
+    },
+    punchCamera: (power = 1): boolean => {
+      if (!worldRender) return false;
+      worldRender.punchCamera(power);
       return true;
     },
     setWeather: (kind: string): boolean => {

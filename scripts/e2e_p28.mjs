@@ -377,6 +377,25 @@ try {
   await page.waitForFunction(() => window.__wjxxDebug?.getCombat()?.active === true, null, { timeout: 8000 });
   await page.waitForTimeout(600);
   await page.screenshot({ path: resolve(outDir, '28_combat.png') });
+
+  // 8.2 阶段 4d：剑光拖尾、飞剑实体飞行与战斗动作镜头
+  const swordFx = await page.evaluate(() => {
+    const dbg = window.__wjxxDebug;
+    const p = dbg.getRender().player;
+    const before = dbg.getFxCount();
+    dbg.spawnFx('swordTrail', p.x, p.y, { x: p.x + 5, y: p.y + 3 });
+    dbg.spawnFx('swordTrail', p.x, p.y, { x: p.x - 3.5, y: p.y + 4.5 });
+    dbg.spawnFx('swordFly', p.x, p.y, { x: p.x - 4, y: p.y - 3 });
+    dbg.punchCamera(1.4);
+    const cam = dbg.getRender().camera;
+    return { before, after: dbg.getFxCount(), zoom: cam.zoom, shake: cam.shake };
+  });
+  assert(swordFx.after > swordFx.before, `剑修特效应增加 fx 计数（before=${swordFx.before}, after=${swordFx.after}）`);
+  assert(swordFx.zoom > 0 && swordFx.shake > 0, `战斗动作镜头应触发推近与震动（zoom=${swordFx.zoom}, shake=${swordFx.shake}）`);
+  await page.waitForTimeout(160);
+  await page.screenshot({ path: resolve(outDir, '28_sword_fx.png') });
+  console.log(`✓ 剑修表现：剑光拖尾、飞剑实体飞行与动作镜头（fx ${swordFx.before} → ${swordFx.after}，zoom=${swordFx.zoom.toFixed(2)}，shake=${swordFx.shake.toFixed(2)}）`);
+
   let defeated = false;
   for (let i = 0; i < 80 && !defeated; i++) {
     await page.keyboard.press('KeyJ');

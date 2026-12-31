@@ -10,6 +10,7 @@ import {
 } from './constants';
 import type { GameState, MetaState, PastLife } from './types';
 import { ensureArts } from './arts';
+import { ensureSect } from './sect';
 
 function storage(): Storage | null {
   try {
@@ -80,6 +81,7 @@ function parseSave(raw: string | null): GameState | null {
     // 旧存档补齐背包与百艺字段
     if (!parsed.inventory || typeof parsed.inventory !== 'object') parsed.inventory = {};
     ensureArts(parsed);
+    ensureSect(parsed);
     return parsed;
   } catch {
     return null;

@@ -2,6 +2,7 @@
 import type { AttrKey, Element } from './constants';
 import type { Appearance } from './appearance';
 import type { ArtsState } from './arts';
+import type { SectState } from './sect';
 
 export type Attributes = Record<AttrKey, number>;
 
@@ -92,6 +93,8 @@ export interface GameState {
   inventory: Record<string, number>;
   /** 百艺状态：法宝、阵法、灵兽、驯服候选与图鉴 */
   arts: ArtsState;
+  /** 宗门状态：所属宗门、贡献、位阶与宗门任务 / 大比记录 */
+  sect?: SectState;
   /** 已探索地图掩码（每格 '0'/'1'，按行拼接），用于世界探索状态持久化 */
   exploredMask?: string;
 }

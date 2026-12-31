@@ -39,6 +39,7 @@ export function createNewGame(draft: CharacterDraft, seed?: number): { state: Ga
     flags: {},
     inventory: {},
     arts: { weapon: null, formation: null, beast: null, candidates: [], tamed: [] },
+    sect: { id: null, contribution: 0, questsDone: 0, tournaments: 0, tournamentWins: 0, joinedAt: 0 },
   };
   return { state, world };
 }

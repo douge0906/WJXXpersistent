@@ -1888,3 +1888,220 @@ html.font-large .poi-label {
 .market-message.has-message {
   color: var(--gold-bright);
 }
+
+/* ============================================================
+   阶段 10：宗门（拜入宗门 / 宗门任务 / 贡献位阶 / 宗门大比）
+   ============================================================ */
+.sect-modal {
+  width: min(780px, 94vw);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.sect-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(201, 162, 39, 0.35);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.28);
+}
+.sect-empty {
+  color: var(--ink-dim);
+  font-size: 13px;
+  text-align: center;
+  padding: 6px 0;
+}
+.sect-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sect-identity-text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.sect-name {
+  color: #f6ecd4;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+.sect-motto {
+  color: var(--gold);
+  font-size: 12px;
+  letter-spacing: 1px;
+  margin-top: 2px;
+}
+.sect-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+.sect-rank {
+  color: var(--gold-bright);
+}
+.sect-contribution {
+  color: var(--gold-bright);
+}
+.sect-rank-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.sect-rank-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #8a6a1c, #e8c25a);
+  transition: width 0.25s ease;
+}
+.sect-rank-next {
+  font-size: 11px;
+  color: var(--ink-dim);
+}
+.sect-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.sect-section-title {
+  color: var(--gold);
+  font-size: 13px;
+  letter-spacing: 2px;
+  margin-top: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(201, 162, 39, 0.25);
+}
+.sect-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid rgba(201, 162, 39, 0.3);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.sect-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sect-card-icon {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.32);
+}
+.sect-card-text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.sect-card-name {
+  color: #f6ecd4;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+.sect-card-motto {
+  color: var(--gold);
+  font-size: 11px;
+  margin-top: 2px;
+}
+.sect-card-desc {
+  color: var(--ink-dim);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.sect-card-meta {
+  color: var(--ink-dim);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.sect-card-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+.sect-quest {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid rgba(201, 162, 39, 0.22);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.025);
+}
+.sect-quest.locked {
+  opacity: 0.72;
+}
+.sect-quest-main {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sect-quest-title {
+  color: #f6ecd4;
+  font-size: 13px;
+}
+.sect-quest-desc {
+  color: var(--ink-dim);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.sect-quest-reward {
+  color: var(--gold);
+  font-size: 11px;
+}
+.sect-quest-hint {
+  color: #d9a0a0;
+  font-size: 11px;
+}
+.sect-tournament {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid rgba(201, 162, 39, 0.22);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.025);
+}
+.sect-tournament-desc {
+  color: var(--ink-dim);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.sect-tournament-log {
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-line;
+  min-height: 0;
+}
+.sect-tournament-result {
+  color: var(--gold-bright);
+  font-size: 12px;
+  min-height: 18px;
+}
+.sect-message {
+  min-height: 20px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--ink-dim);
+  text-align: center;
+}
+.sect-message.has-message {
+  color: var(--gold-bright);
+}

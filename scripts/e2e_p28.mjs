@@ -750,6 +750,109 @@ try {
   assert(marketClosed === null, `关闭坊市后应回到世界（modal=${marketClosed}）`);
   console.log(`✓ 坊市：买凝露草 -8 / 卖凝露草 +4 / 买玄铁剑 -90 并装备，灵石 ${marketBefore.stones} → ${afterWeapon.stones}`);
 
+  // 14. 宗门：宗门地标入口 → 拜入青云宗 → 完成宗门任务 → 宗门大比夺魁 → 存档落盘
+  const sectPois = await page.evaluate(() => window.__wjxxDebug.getWorldPois());
+  const sectPoi = sectPois.find((p) => p.kind === 'sect');
+  assert(sectPoi, '世界应存在宗门地标');
+  const sectBefore = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return {
+      sectId: st.sect?.id ?? null,
+      contribution: st.sect?.contribution ?? 0,
+      stones: st.character.spiritStones,
+      cultivation: st.character.cultivation,
+    };
+  });
+  assert(sectBefore.sectId === null, `初始应尚未拜入宗门（实际 ${sectBefore.sectId}）`);
+  await page.evaluate((id) => window.__wjxxDebug.forcePoi(id), sectPoi.id);
+  await waitFor(page, '#poi-modal', 15000, '宗门地标介绍弹窗');
+  assert((await page.locator('#btn-poi-sect').count()) === 1, '宗门地标应有「拜入宗门」入口');
+  const sectPoiText = await page.locator('#btn-poi-sect').innerText();
+  assert(sectPoiText.includes('拜入宗门'), `入口按钮文案应为「拜入宗门」，实际 ${sectPoiText}`);
+  await page.screenshot({ path: resolve(outDir, '28_sect_poi.png') });
+  await page.click('#btn-poi-sect');
+  await waitFor(page, '#sect-modal', 5000, '宗门弹窗');
+  assert((await page.locator('.sect-card').count()) === 3, '宗门弹窗应列出三大宗门');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: resolve(outDir, '28_sect_join.png') });
+
+  await page.click('#btn-sect-join-qingyun');
+  await page.waitForTimeout(200);
+  const afterJoin = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { sectId: st.sect?.id, contribution: st.sect?.contribution, stones: st.character.spiritStones };
+  });
+  assert(afterJoin.sectId === 'qingyun', `拜入后应属于青云宗（实际 ${afterJoin.sectId}）`);
+  assert(afterJoin.stones === sectBefore.stones + 30, `拜入宗门应获赠 30 灵石（前 ${sectBefore.stones}，后 ${afterJoin.stones}）`);
+  assert(afterJoin.contribution === 10, `拜入宗门后贡献应为 10（实际 ${afterJoin.contribution}）`);
+  const joinRank = await page.locator('#sect-rank').innerText();
+  assert(joinRank.includes('外门弟子'), `拜入后位阶应为外门弟子（实际：${joinRank}）`);
+  const joinMsg = await page.locator('#sect-message').innerText();
+  assert(joinMsg.includes('拜入「青云宗」'), `拜入提示应显示宗门名（实际：${joinMsg}）`);
+  await page.screenshot({ path: resolve(outDir, '28_sect_home.png') });
+
+  const beforeQuest = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { stones: st.character.spiritStones, cultivation: st.character.cultivation, contribution: st.sect.contribution };
+  });
+  await page.click('#btn-sect-quest-q_patrol');
+  await page.waitForTimeout(200);
+  const afterQuest = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { stones: st.character.spiritStones, cultivation: st.character.cultivation, contribution: st.sect.contribution, questsDone: st.sect.questsDone };
+  });
+  assert(afterQuest.contribution === beforeQuest.contribution + 15, `完成巡山护道应得贡献 +15（${beforeQuest.contribution} → ${afterQuest.contribution}）`);
+  assert(afterQuest.stones === beforeQuest.stones + 20, `完成巡山护道应得灵石 +20（${beforeQuest.stones} → ${afterQuest.stones}）`);
+  assert(afterQuest.cultivation === beforeQuest.cultivation + 6, `完成巡山护道应得修为 +6（${beforeQuest.cultivation} → ${afterQuest.cultivation}）`);
+  assert(afterQuest.questsDone === 1, `宗门任务完成数应为 1（实际 ${afterQuest.questsDone}）`);
+  const questMsg = await page.locator('#sect-message').innerText();
+  assert(questMsg.includes('完成「巡山护道」'), `宗门任务提示应显示完成信息（实际：${questMsg}）`);
+  assert(await page.locator('#btn-sect-quest-q_patrol').isDisabled(), '宗门任务完成后应进入冷却并禁用按钮');
+  await page.screenshot({ path: resolve(outDir, '28_sect_quest.png') });
+
+  // 提升战力以便在大比中三连胜夺魁
+  await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    st.character.realmIndex = 5;
+    st.character.attributes = { physique: 30, comprehension: 30, luck: 30, mind: 30 };
+  });
+  await page.waitForTimeout(100);
+  const beforeTour = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { stones: st.character.spiritStones, cultivation: st.character.cultivation, contribution: st.sect.contribution };
+  });
+  await page.click('#btn-sect-tournament');
+  await page.waitForTimeout(200);
+  const afterTour = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return {
+      stones: st.character.spiritStones,
+      cultivation: st.character.cultivation,
+      contribution: st.sect.contribution,
+      tournaments: st.sect.tournaments,
+      tournamentWins: st.sect.tournamentWins,
+      saved: JSON.parse(localStorage.getItem('wjxx.save.v3.slot1') || 'null')?.sect ?? null,
+    };
+  });
+  assert(afterTour.tournaments === 1, `参加大比次数应为 1（实际 ${afterTour.tournaments}）`);
+  assert(afterTour.tournamentWins === 1, `大比夺冠次数应为 1（实际 ${afterTour.tournamentWins}）`);
+  assert(afterTour.contribution === beforeTour.contribution + 90, `大比夺魁应得贡献 +90（${beforeTour.contribution} → ${afterTour.contribution}）`);
+  assert(afterTour.stones === beforeTour.stones + 110, `大比夺魁应得灵石 +110（${beforeTour.stones} → ${afterTour.stones}）`);
+  assert(afterTour.cultivation === beforeTour.cultivation + 35, `大比夺魁应得修为 +35（${beforeTour.cultivation} → ${afterTour.cultivation}）`);
+  assert(afterTour.saved?.id === 'qingyun', '宗门状态应即时写入存档');
+  const tourResult = await page.locator('#sect-tournament-result').innerText();
+  assert(tourResult.includes('力压群雄夺得头名'), `大比结果应显示夺魁（实际：${tourResult}）`);
+  const tourLog = await page.locator('#sect-tournament-log').innerText();
+  assert(tourLog.includes('第 3 场'), `大比战报应包含第 3 场（实际：${tourLog}）`);
+  assert(await page.locator('#btn-sect-tournament').isDisabled(), '大比结束后应进入冷却并禁用按钮');
+  await page.screenshot({ path: resolve(outDir, '28_sect_tournament.png') });
+
+  await page.click('#btn-sect-close');
+  await page.waitForSelector('#sect-modal', { state: 'detached', timeout: 5000 });
+  const sectClosed = await page.evaluate(() => window.__wjxxDebug.getModal());
+  assert(sectClosed === null, `关闭宗门弹窗后应回到世界（modal=${sectClosed}）`);
+  console.log(`✓ 宗门：拜入青云宗 +30 灵石 / 完成巡山护道 贡献+15 / 大比三连胜夺魁 灵石+110、贡献 ${sectBefore.contribution} → ${afterTour.contribution}`);
+
   if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));
   }

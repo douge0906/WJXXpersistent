@@ -95,6 +95,7 @@ import { createGuideModal, guideSeen } from './ui/guide';
 import { createHud, type Hud } from './ui/hud';
 import { createMapModal } from './ui/map';
 import { createMarketModal } from './ui/market';
+import { createSectModal } from './ui/sect';
 import { createDeathModal, createReincarnationModal } from './ui/reincarnation';
 import { createLogModal, createSettingsModal } from './ui/settings';
 import { createAssetsModal } from './ui/assets';
@@ -119,6 +120,7 @@ declare global {
       teleportToPoi(id: string): boolean;
       openArts(): boolean;
       openMarket(): boolean;
+      openSect(): boolean;
       openBreakthrough(): boolean;
       openCodex(): boolean;
       openReincarnation(): boolean;
@@ -191,6 +193,7 @@ export function createGameApp(root: HTMLElement): GameApp {
   let beastAttackTimer = 0;
   let artsWrap: HTMLDivElement | null = null;
   let marketWrap: HTMLDivElement | null = null;
+  let sectWrap: HTMLDivElement | null = null;
   let rng = createRng(((Date.now() ^ 0x51ed270b) >>> 0) || 1);
   const actorMap = new Map<string, { handle: ActorHandle; lastX: number; lastY: number }>();
   const enemyBars = new Map<string, { wrap: HTMLDivElement; fill: HTMLDivElement }>();
@@ -585,6 +588,34 @@ export function createGameApp(root: HTMLElement): GameApp {
     clear(modalLayer);
     marketWrap = handle.root;
     modalLayer.appendChild(marketWrap);
+  };
+
+  // ---------- 宗门弹窗 ----------
+  const openSect = (force = false): void => {
+    if (!state || combat.active) return;
+    if (modalOpen && !force) return;
+    if (sectWrap) return;
+    let handle: { root: HTMLDivElement; destroy(): void } | null = null;
+    handle = createSectModal({
+      state,
+      onChange: (message) => {
+        if (!state) return;
+        saveCurrent(state);
+        playSfx('success');
+        if (message) toast.show(message);
+      },
+      onClose: () => {
+        handle?.destroy();
+        sectWrap?.remove();
+        sectWrap = null;
+        closeModal();
+      },
+    });
+    modalOpen = true;
+    worldRender?.setInputEnabled(false);
+    clear(modalLayer);
+    sectWrap = handle.root;
+    modalLayer.appendChild(sectWrap);
   };
 
   // ---------- 采集（灵田 / 矿脉 / 妖穴） ----------
@@ -1049,10 +1080,20 @@ export function createGameApp(root: HTMLElement): GameApp {
                 },
               ]
             : []),
+          ...(poi.kind === 'sect'
+            ? [
+                {
+                  label: state?.sect?.id ? '宗门事务' : '拜入宗门',
+                  id: 'btn-poi-sect',
+                  className: 'btn btn-small btn-primary',
+                  onClick: () => openSect(true),
+                },
+              ]
+            : []),
           {
             label: '与人交谈',
             id: 'btn-poi-talk',
-            className: poi.kind === 'market' ? 'btn btn-small' : 'btn btn-small btn-primary',
+            className: poi.kind === 'market' || poi.kind === 'sect' ? 'btn btn-small' : 'btn btn-small btn-primary',
             onClick: () => void startDialogue(poi),
           },
           {
@@ -1418,6 +1459,12 @@ export function createGameApp(root: HTMLElement): GameApp {
       openCodex();
       return;
     }
+    if (ev.code === 'KeyN') {
+      if (modalOpen || actionLock || combat.active) return;
+      ev.preventDefault();
+      openSect();
+      return;
+    }
     if (modalOpen || actionLock) return;
     if (ev.code === 'Digit1') {
       ev.preventDefault();
@@ -1464,6 +1511,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     beastActor = null;
     artsWrap = null;
     marketWrap = null;
+    sectWrap = null;
     worldScreen?.remove();
     worldScreen = null;
     enemyBarLayer = null;
@@ -1662,7 +1710,7 @@ export function createGameApp(root: HTMLElement): GameApp {
         'story',
       );
       saveCurrent(st);
-      toast.show('WASD 移动 · Q/R 旋转视角 · E 互动 · G 采集 · B 百艺 · T 破境 · 左键/J 普攻 · 1–4 技能', 5200);
+      toast.show('WASD 移动 · Q/R 旋转视角 · E 互动 · G 采集 · B 百艺 · N 宗门 · C 图鉴 · T 破境 · 左键/J 普攻 · 1–4 技能', 5200);
       if (!guideSeen()) {
         // 首次踏入此界：先展示新手指引，关闭后再触发开局遭遇
         pendingEncounterAfterGuide = true;
@@ -1722,6 +1770,11 @@ export function createGameApp(root: HTMLElement): GameApp {
     openMarket: (): boolean => {
       if (!state || modalOpen || combat.active) return false;
       openMarket();
+      return true;
+    },
+    openSect: (): boolean => {
+      if (!state || modalOpen || combat.active) return false;
+      openSect();
       return true;
     },
     openBreakthrough: (): boolean => {

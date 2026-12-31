@@ -780,3 +780,33 @@
 
 ### 下一步
 - 阶段 6c：配置 `VITE_IMAGE_API_*` 后执行 `node scripts/gen_assets.mjs --source api` 用真实图像 API 替换程序化素材。
+
+
+## 2026-12-31 · 会话 39（P28 阶段 10：宗门系统）
+
+### 已完成
+- **宗门规则层**（新建 `src/core/sect.ts`）：
+  - 三大宗门 `SECTS`：青云宗（剑修 · 炼器；赠玄铁矿 ×2、寒铁 ×1）、丹霞谷（炼丹 · 灵植；赠凝露草 ×2、火灵花 ×2）、玄冥殿（符箓 · 阵法；赠灵晶 ×1、妖丹 ×1）。`sectForElement` 按五行灵根推荐宗门（火/木 → 丹霞谷，水 → 玄冥殿，金/土 → 青云宗）。
+  - `SECT_RANKS` 5 级位阶：外门弟子 0 / 内门弟子 80 / 真传弟子 220 / 执法长老 500 / 副宗主 1000；`sectRankOf` / `sectRankName`。
+  - `joinSect(state, sectId)`：校验宗门存在与未入宗；成功获赠灵石 +30 与宗门赠礼，贡献 +10 并记录入宗时间。
+  - `SECT_QUESTS` 4 项任务（各自 `minRealm` / `minRank` / `require` / 60 秒冷却 `SECT_QUEST_COOLDOWN_MS`）：巡山护道（贡献 15 / 灵石 20 / 修为 6）、上交灵材（凝露草 ×2；25 / 30 / 8）、献纳丹药（任意丹药 1 枚，需炼气；30 / 36 / 10）、除妖试炼（需筑基 + 内门弟子；50 / 60 / 16）。`sectQuestCheck` 依次返回「尚未拜入宗门。」「需达到「X」境界。」「需为「X」以上。」「尚缺 …（现有 N）。」「尚需再候 N 息方可再接此务。」；`takeSectQuest` 全部校验通过后才扣物品并发奖励，跨位阶追加晋升提示。
+  - `holdTournament(state)`：三场赛制（`TOURNAMENT_ROUNDS = 3`、冷却 60 秒），`tournamentPower` = 四维加权 + 境界 ×30 + 法宝加成 ×2 + 灵兽加成，`tournamentOpponentPower` 随境界与场次提升并带种子抖动；每胜贡献 +25 / 灵石 +30 / 修为 +10，三胜夺魁另加 +15 / +20 / +5，落败即止并写逐场战报。
+- **数据与存档**（`src/core/types.ts`、`src/core/game.ts`、`src/core/save.ts`）：`GameState.sect?: SectState`；`createNewGame` 初始化；`ensureSect` 在 `parseSave` 中补齐旧档默认字段并清理非法宗门 id。
+- **宗门界面**（新建 `src/ui/sect.ts`）：`createSectModal` — 未入宗时三张宗门卡（图标 / 箴言 / 描述 / 所长 / 入门赠礼 / 拜入按钮 `#btn-sect-join-${id}`）；入宗后显示宗门名、位阶进度条、距下一阶贡献、四项宗门任务卡（可接 / 锁定原因 / 冷却禁用）与宗门大比区（战力、逐场战报、结果、冷却禁用）；`#sect-message` 显示最近操作反馈。
+- **入口接入**（`src/app.ts`）：宗门地标（`poi.kind === 'sect'`）弹窗新增「拜入宗门 / 宗门事务」按钮 `#btn-poi-sect`（`openSect(true)` 绕过弹窗互斥）；`N` 快捷键打开宗门；调试接口 `window.__wjxxDebug.openSect()`；`destroyWorld` 重置 `sectWrap`；新手指引新增「N · 宗门事务」。
+- **样式**（`src/ui/styles.css`）：阶段 10 宗门样式块，弹窗采用弹性列布局（`max-height: 90vh`、`.sect-body` 内部滚动）保证底部按钮始终可见。
+- **模拟器接入**（`src/sim/simulate.ts`、`scripts/simulate.mjs`）：每世按五行灵根入宗；每 4 步完成一项可接任务；每 40 步参加大比；`LifeResult` 与 `totals` 新增 `sectId / sectQuests / tournaments / tournamentWins` 并纳入哈希；CLI 报告增加「宗门任务 / 宗门大比（夺魁）」。
+- **测试**（新建 `tests/phase10.test.ts`，14 项）：宗门目录与五行推荐、位阶阈值、旧档 `ensureSect`、拜入与赠礼、任务拦截提示、巡山护道与冷却、上交灵材与献纳丹药、晋升提示、除妖试炼、大比夺魁、大比首战失利、大比部分胜场、任务定义完整性、模拟器宗门集成（确定性与汇总）。
+- **E2E**（`scripts/e2e_p28.mjs` 第 14 步「宗门」）：宗门地标出现「拜入宗门」→ 宗门弹窗列出三大宗门 → 拜入青云宗（灵石 +30、贡献 10、外门弟子）→ 完成巡山护道（贡献 +15、灵石 +20、修为 +6、按钮进入冷却）→ 提升战力后大比三连胜夺魁（贡献 +90、灵石 +110、修为 +35、即时写入 `wjxx.save.v3.slot1`）→ 关闭弹窗；截图 `docs/screenshots/28_sect_{poi,join,home,quest,tournament}.png`。
+- **文档**：`docs/ROADMAP.md` 勾选阶段 10；`docs/plans/P28-open-world-2.5d-ai.md` 阶段表追加阶段 10；README 更新到 v0.34.0。
+- **版本**：`package.json` 0.34.0；`src/ui/title.ts` `BUILD_LABEL = '构建 v0.34 · 万劫问仙 P28 · 半立体 3D · 宗门系统'`。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 18 个测试文件 / 160 项全绿（`tests/phase10.test.ts` 14 项）。
+- `node scripts/vite-run.mjs build` 成功（dist/assets/index-qBbTcX-T.css 79.80 kB、index-BCd5ZlQs.js 752.67 kB）。
+- `node scripts/e2e_p28.mjs` 21 步全 ✓，最后输出「E2E P28 全部通过」。
+- 百局模拟 `node scripts/simulate.mjs --games=100`：耗时 4103ms，AI 调用 177264 次，提示 149453607 字，输出 25938510 字，约 43848030 token，平均每世 41.03ms、单次 AI 调用 0.023ms；结局 寿元耗尽坐化归道 ×60、登临绝巅飞升而去 ×40；终局 合体 53（53.0%）、大乘 7（7.0%）、渡劫 40（40.0%）；平均境界 7.87（最低 7 / 最高 9）；平均寿元 3162.4 岁；平均步数 1048.8；累计遭遇 52460、战斗 10862（胜 10862）、破境 747、天劫 487（成 487）、发现地标 2900、采集 36170、百艺 8654、坊市 14136、宗门任务 26243、宗门大比 2565（夺魁 2565）、传承点 2974；图鉴 49/52；哈希 962984983。
+
+### 下一步
+- 阶段 6c：配置 `VITE_IMAGE_API_*` 后执行 `node scripts/gen_assets.mjs --source api` 用真实图像 API 替换程序化素材。
+- 后续可继续扩展：宗门专属玩法（藏经阁功法、宗门秘境）、战斗难度档位与更多敌人种类。

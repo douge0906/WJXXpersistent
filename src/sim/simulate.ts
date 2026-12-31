@@ -81,6 +81,7 @@ import {
   unlockTalent,
 } from '../core/reincarnation';
 import { createRng, hashString, type Rng } from '../core/rng';
+import { SECT_QUESTS, TOURNAMENT_ROUNDS, holdTournament, joinSect, sectForElement, sectQuestCheck, takeSectQuest } from '../core/sect';
 import { defaultMeta } from '../core/save';
 import type { GameState, MetaState } from '../core/types';
 import { POI_DEFS, biomeAt, biomeName, type Poi, type World } from '../world/world';
@@ -119,6 +120,14 @@ export interface LifeResult {
   gathers: number;
   crafted: number;
   trades: number;
+  /** 拜入的宗门 id */
+  sectId: string | null;
+  /** 完成的宗门任务数 */
+  sectQuests: number;
+  /** 参加宗门大比次数 */
+  tournaments: number;
+  /** 大比夺冠次数 */
+  tournamentWins: number;
   legacy: number;
   aiCalls: number;
 }
@@ -165,6 +174,9 @@ export interface SimulationSummary {
     gathers: number;
     crafted: number;
     trades: number;
+    sectQuests: number;
+    tournaments: number;
+    tournamentWins: number;
     legacyPoints: number;
   };
   codexFound: number;
@@ -389,6 +401,9 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     gathers: 0,
     crafted: 0,
     trades: 0,
+    sectQuests: 0,
+    tournaments: 0,
+    tournamentWins: 0,
     legacyPoints: 0,
   };
   for (const l of lives) {
@@ -402,6 +417,9 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     totals.gathers += l.gathers;
     totals.crafted += l.crafted;
     totals.trades += l.trades;
+    totals.sectQuests += l.sectQuests;
+    totals.tournaments += l.tournaments;
+    totals.tournamentWins += l.tournamentWins;
     totals.legacyPoints += l.legacy;
   }
   const avg = (arr: number[]): number =>
@@ -444,7 +462,8 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     codexFound: base.codexFound,
     lives: lives.map((l) => [
       l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins,
-      l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.trades, l.legacy,
+      l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.trades,
+      l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.legacy,
     ]),
   })));
   return {
@@ -481,6 +500,8 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
     draft.name = `模拟道友${g + 1}`;
     const { state, world } = createNewGame(draft, (seed + g * 104729) >>> 0);
     if (meta.pastLives.length > 0) applyLegacyToState(state, meta);
+    // 按五行灵根拜入对应宗门
+    joinSect(state, sectForElement(state.character.element).id);
 
     const callsBefore = runtime.calls;
     let encounters = 0;
@@ -493,6 +514,9 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
     let gathers = 0;
     let crafted = 0;
     let trades = 0;
+    let sectQuests = 0;
+    let tournaments = 0;
+    let tournamentWins = 0;
     let steps = 0;
     let ended = false;
     let cause = '步数上限';
@@ -596,6 +620,36 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
         }
       }
 
+      // 5c) 宗门：每 4 步完成一项可接的宗门任务；每逢特定步数参加宗门大比
+      if (step % 4 === 0) {
+        for (const q of SECT_QUESTS) {
+          if (!sectQuestCheck(st, q.id).ok) continue;
+          const res = takeSectQuest(st, q.id);
+          if (res.ok) {
+            sectQuests += 1;
+            recordInventoryCodex(st, meta);
+            addJournal(st, '宗门任务', res.msg, 'event');
+          }
+          break;
+        }
+      }
+      if (step > 0 && step % 40 === 0) {
+        const before = st.character.spiritStones;
+        const res = holdTournament(st);
+        if (res.rounds > 0) {
+          tournaments += 1;
+          if (res.wins === TOURNAMENT_ROUNDS) tournamentWins += 1;
+          if (res.wins > 0) {
+            addJournal(
+              st,
+              '宗门大比',
+              `${res.msg}（灵石 ${before} → ${st.character.spiritStones}）`,
+              'event',
+            );
+          }
+        }
+      }
+
       // 6) 破境与天劫
       const bt = breakthroughStatus(st);
       if (bt.ready) {
@@ -670,6 +724,10 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       gathers,
       crafted,
       trades,
+      sectId: state.sect?.id ?? null,
+      sectQuests,
+      tournaments,
+      tournamentWins,
       legacy: life.legacy,
       aiCalls: callsAfter - callsBefore,
     });

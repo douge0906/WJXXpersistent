@@ -200,7 +200,10 @@ try {
   await installAiMock(page);
   await page.addInitScript(() => {
     try {
+      // 只在首次进入时清空；后续刷新保留存档，用于验证多档存档持久化
+      if (localStorage.getItem('wjxx.e2e.ready') === '1') return;
       localStorage.clear();
+      localStorage.setItem('wjxx.e2e.ready', '1');
       localStorage.setItem(
         'wjxx.ai.config.v3',
         JSON.stringify({
@@ -646,6 +649,39 @@ try {
   await waitFor(page, '#outcome-modal', 15000, '新一世结果弹窗');
   await page.click('#btn-outcome-close');
   console.log(`✓ 一世终了与轮回传承：传承点 +${metaAfterDeath.legacyPoints - metaBeforeDeath.legacyPoints}，新一世继承「前世余财」（灵石 ${life2.stones}）`);
+
+  // 12. 多档存档：刷新后存档仍在；第 2 卷另开一世互不覆盖；分别续玩回到对应角色
+  await page.reload({ waitUntil: 'networkidle' });
+  await waitFor(page, '#btn-new-game', 20000, '刷新后的标题页');
+  const slotsAfterReload = await page.evaluate(() => window.__wjxxDebug.getSlots());
+  assert(slotsAfterReload[0].exists && slotsAfterReload[0].name === '二世道友', '刷新后第 1 卷应为二世道友');
+  assert(!slotsAfterReload[1].exists, '第 2 卷此时应为空');
+  assert(!(await page.locator('#btn-slot-1-continue').isDisabled()), '有存档的第 1 卷应可续玩');
+  await page.click('#btn-slot-2-new');
+  await waitFor(page, '#btn-confirm-create', 10000, '第 2 卷创角界面');
+  await page.fill('#input-name', '三世道友');
+  await page.click('#btn-confirm-create');
+  await waitFor(page, 'canvas#world-canvas', 15000, '第 2 卷世界画布');
+  const slotsAfterSlot2 = await page.evaluate(() => window.__wjxxDebug.getSlots());
+  assert(slotsAfterSlot2[0].exists && slotsAfterSlot2[0].name === '二世道友', '第 1 卷保持二世道友不被覆盖');
+  assert(slotsAfterSlot2[1].exists && slotsAfterSlot2[1].name === '三世道友', '第 2 卷应为三世道友');
+  const rawSlots = await page.evaluate(() => ({
+    s1: JSON.parse(localStorage.getItem('wjxx.save.v3.slot1') || 'null')?.character?.name ?? null,
+    s2: JSON.parse(localStorage.getItem('wjxx.save.v3.slot2') || 'null')?.character?.name ?? null,
+    active: localStorage.getItem('wjxx.save.active'),
+  }));
+  assert(rawSlots.s1 === '二世道友' && rawSlots.s2 === '三世道友', `两卷存档应独立写入（实际：${JSON.stringify(rawSlots)}）`);
+  assert(rawSlots.active === '2', `激活卷应为 2（实际：${rawSlots.active}）`);
+  await page.screenshot({ path: resolve(outDir, '28_slot2_world.png') });
+  await page.reload({ waitUntil: 'networkidle' });
+  await waitFor(page, '#btn-new-game', 20000, '再次刷新后的标题页');
+  await page.screenshot({ path: resolve(outDir, '28_title_slots.png') });
+  assert((await page.locator('#title-slots .title-slot:not(.empty)').count()) === 2, '标题页应显示 2 个有存档的卷位');
+  await page.click('#btn-slot-1-continue');
+  await waitFor(page, 'canvas#world-canvas', 15000, '从第 1 卷续玩进入世界');
+  const resumedName = await page.evaluate(() => window.__wjxxDebug.getState().character.name);
+  assert(resumedName === '二世道友', `从第 1 卷续玩应恢复二世道友，实际 ${resumedName}`);
+  console.log('✓ 多档存档：两卷独立保存（二世道友 / 三世道友），刷新后可分别续玩');
 
   if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));

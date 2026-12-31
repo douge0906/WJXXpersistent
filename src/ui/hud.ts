@@ -119,6 +119,8 @@ export function createHud(opts: HudOptions): Hud {
   const cultValue = el('span', { className: 'bar-value', attrs: { id: 'hud-cult-value' } });
   const stonesEl = el('span', { attrs: { id: 'hud-stones' } });
   const karmaEl = el('span', { attrs: { id: 'hud-karma' } });
+  // 位置提示放在角色面板内，避免与右上功能按钮重叠
+  const locationEl = el('div', { className: 'hud-hint', attrs: { id: 'hud-location', text: '……' } });
 
   const topLeft = el('div', { className: 'hud-top-left' }, [
     el('div', { className: 'hud-head' }, [portrait, el('div', { className: 'hud-head-text' }, [nameEl, realmEl])]),
@@ -126,10 +128,10 @@ export function createHud(opts: HudOptions): Hud {
     el('div', { className: 'bar-row' }, [el('span', { className: 'bar-label', text: '灵力' }), mp.root, mpValue]),
     el('div', { className: 'bar-row' }, [el('span', { className: 'bar-label', text: '修为' }), cult.root, cultValue]),
     el('div', { className: 'hud-stones' }, [stonesEl, karmaEl]),
+    locationEl,
   ]);
 
-  // ----- 顶部：位置与通用提示 -----
-  const locationEl = el('div', { className: 'hud-hint', attrs: { id: 'hud-location', text: '……' } });
+  // ----- 顶部：通用提示 -----
   const errorBanner = el('div', { className: 'error-box hud-error-banner', attrs: { id: 'ai-error-banner' } });
   errorBanner.style.display = 'none';
 
@@ -213,7 +215,6 @@ export function createHud(opts: HudOptions): Hud {
   const root = el('div', { className: 'hud', attrs: { id: 'hud' } }, [
     topLeft,
     topRight,
-    locationEl,
     errorBanner,
     combatBanner,
     interactEl,

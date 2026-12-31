@@ -3,6 +3,16 @@ import type { AiConfig } from '../config';
 import type { AiProvider } from '../types';
 import { MockAiProvider, type MockResponder } from './mock';
 import { OpenAICompatProvider, type FetchLike } from './openai-compat';
+import {
+  ReplayAiProvider,
+  ScriptedAiProvider,
+  estimateTokens,
+  promptHashOf,
+  scriptedReply,
+  type ReplayAiOptions,
+  type ScriptedAiOptions,
+  type ScriptedAiRecord,
+} from './scripted';
 
 export interface ProviderOptions {
   fetchImpl?: FetchLike;
@@ -18,5 +28,5 @@ export function createProvider(config: AiConfig, opts: ProviderOptions = {}): Ai
   return new OpenAICompatProvider(config, { fetchImpl: opts.fetchImpl, sessionId: opts.sessionId });
 }
 
-export { MockAiProvider, OpenAICompatProvider };
-export type { FetchLike, MockResponder };
+export { MockAiProvider, OpenAICompatProvider, ScriptedAiProvider, ReplayAiProvider, estimateTokens, promptHashOf, scriptedReply };
+export type { FetchLike, MockResponder, ScriptedAiRecord, ScriptedAiOptions, ReplayAiOptions };

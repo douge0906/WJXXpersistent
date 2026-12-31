@@ -65,6 +65,12 @@ try {
 }
 const content = body?.choices?.[0]?.message?.content ?? '';
 console.log(`HTTP 200 · ${ms}ms · model=${body?.model ?? model}`);
+if (body?.usage) {
+  const u = body.usage;
+  console.log(
+    `tokens：prompt=${u.prompt_tokens ?? '?'} completion=${u.completion_tokens ?? '?'} total=${u.total_tokens ?? '?'}`,
+  );
+}
 console.log('内容：', content);
 const m = content.match(/\{[\s\S]*\}/);
 if (!m) {

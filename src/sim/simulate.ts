@@ -1,0 +1,639 @@
+// 万劫问仙 · 规则内核批量模拟器（P28 阶段 8）
+// 特征：
+// - 脱离全局 RNG 耦合：所有随机都来自显式种子的 createRng，AI 由 ScriptedAiProvider 确定性应答
+// - 跑真实规则层：创角/世界生成/采集/炼丹/炼器/符箓/阵法/御兽/即时战斗/破境/天劫/轮回传承/图鉴
+// - 输出可复算的汇总与哈希；同一 seed/games 永远得到同一 hash
+import { AiRuntime } from '../ai/runtime';
+import {
+  generateCombatIntro,
+  generateDialogue,
+  generateEncounter,
+  generateNpc,
+  generateOutcome,
+  generatePoiIntro,
+} from '../ai/director';
+import type { SceneContext } from '../ai/prompts';
+import { ScriptedAiProvider, type ScriptedAiRecord } from '../ai/providers/scripted';
+import type { AiProvider } from '../ai/types';
+import { DEFAULT_AI_CONFIG } from '../ai/config';
+import { AGE_MS_PER_YEAR, REALMS, lifespanFor, realmName } from '../core/constants';
+import {
+  PILLS,
+  TALISMANS,
+  WEAPONS,
+  alchemyAttempt,
+  beastAttackBonus,
+  beastDrops,
+  consumeTalisman,
+  ensureArts,
+  forgeAttempt,
+  gatherAtPoi,
+  hasAll,
+  itemCount,
+  pillKey,
+  recordBeastCandidate,
+  setFormation,
+  talismanAttempt,
+  tameBeast,
+  usePill,
+  weaponAttackBonus,
+  type BeastKind,
+} from '../core/arts';
+import {
+  TRIBULATION_GUARD_MP,
+  breakthroughStatus,
+  completeTribulation,
+  createTribulation,
+  takeTribulationWave,
+} from '../core/breakthrough';
+import { rollCharacter } from '../core/character';
+import { codexIdForInventoryKey, codexProgress, recordCodexEntry, syncCodexFromState } from '../core/codex';
+import {
+  ENEMY_NAMES,
+  allEnemiesDead,
+  castBasicAttack,
+  castSkill,
+  createCombatState,
+  enemyKindsForPoi,
+  nearestEnemy,
+  playerSkills,
+  spawnEnemies,
+  tickCombat,
+  type EnemyKind,
+} from '../core/combat';
+import {
+  addJournal,
+  addMemory,
+  advanceAge,
+  applyEffects,
+  createNewGame,
+  hourOfDay,
+  timeOfDayLabel,
+  forceBreakthrough,
+} from '../core/game';
+import {
+  LEGACY_TALENTS,
+  applyLegacyToState,
+  canUnlockTalent,
+  hasTalent,
+  recordPastLife,
+  unlockTalent,
+} from '../core/reincarnation';
+import { createRng, hashString, type Rng } from '../core/rng';
+import { defaultMeta } from '../core/save';
+import type { GameState, MetaState } from '../core/types';
+import { POI_DEFS, biomeAt, biomeName, type Poi, type World } from '../world/world';
+
+export const SIM_VERSION = 'p28-sim-1';
+
+export interface SimulateOptions {
+  /** 连续转世的局数（每一局是一世） */
+  games?: number;
+  /** 总种子：同 seed/games 必得同一结果 */
+  seed?: number;
+  /** 单世最多步数 */
+  maxSteps?: number;
+  /** 每步消耗的寿元（年） */
+  yearsPerStep?: number;
+  /** 注入自定义 Provider（默认 ScriptedAiProvider） */
+  provider?: AiProvider;
+}
+
+export interface LifeResult {
+  index: number;
+  name: string;
+  ended: boolean;
+  cause: string;
+  realmIndex: number;
+  realm: string;
+  age: number;
+  steps: number;
+  encounters: number;
+  combats: number;
+  wins: number;
+  breakthroughs: number;
+  tribulations: number;
+  tribulationsPassed: number;
+  discoveries: number;
+  gathers: number;
+  crafted: number;
+  legacy: number;
+  aiCalls: number;
+}
+
+export interface RealmBucket {
+  realmIndex: number;
+  realm: string;
+  count: number;
+  ratio: number;
+}
+
+export interface SimulationSummary {
+  version: string;
+  games: number;
+  seed: number;
+  yearsPerStep: number;
+  maxSteps: number;
+  elapsedMs: number;
+  /** 单次 AI 调用平均耗时（毫秒，含脚本化 Provider 的进程内开销） */
+  msPerAiCall: number;
+  /** 平均每世耗时（毫秒） */
+  msPerLife: number;
+  aiCalls: number;
+  promptChars: number;
+  completionChars: number;
+  /** 粗略 token 估算（4 字符约 1 token，仅离线统计） */
+  approxTokens: number;
+  ended: number;
+  causes: Record<string, number>;
+  realms: RealmBucket[];
+  avgRealm: number;
+  minRealm: number;
+  maxRealm: number;
+  avgAge: number;
+  avgSteps: number;
+  totals: {
+    encounters: number;
+    combats: number;
+    wins: number;
+    breakthroughs: number;
+    tribulations: number;
+    tribulationsPassed: number;
+    discoveries: number;
+    gathers: number;
+    crafted: number;
+    legacyPoints: number;
+  };
+  codexFound: number;
+  codexTotal: number;
+  lives: LifeResult[];
+  hash: string;
+}
+
+export interface SimulationRun {
+  summary: SimulationSummary;
+  records: ScriptedAiRecord[];
+  meta: MetaState;
+}
+
+function sceneFor(state: GameState, world: World, poi: Poi): SceneContext {
+  const bx = Math.max(0, Math.min(world.width - 1, Math.floor(poi.x)));
+  const by = Math.max(0, Math.min(world.height - 1, Math.floor(poi.y)));
+  const biome = biomeAt(world, bx, by);
+  return {
+    locationName: poi.name,
+    biomeName: biomeName(biome),
+    poiKind: poi.kind,
+    x: Math.round(poi.x),
+    y: Math.round(poi.y),
+    timeOfDay: timeOfDayLabel(hourOfDay(state)),
+  };
+}
+
+/** 记录背包里所有可入图鉴的条目 */
+function recordInventoryCodex(state: GameState, meta: MetaState): void {
+  for (const key of Object.keys(state.inventory ?? {})) {
+    const id = codexIdForInventoryKey(key);
+    if (id) recordCodexEntry(meta, id);
+  }
+}
+
+/** 尝试炼丹并立刻服下增长类丹药 */
+function tryAlchemy(state: GameState, meta: MetaState, rng: Rng): number {
+  let crafted = 0;
+  const order = ['pill_break', 'pill_qi', 'pill_spirit', 'pill_heal'] as const;
+  for (const pillId of order) {
+    const def = PILLS.find((p) => p.id === pillId);
+    if (!def) continue;
+    if (!hasAll(state, def.need)) continue;
+    const res = alchemyAttempt(state, pillId, 0.35 + rng.next() * 0.35);
+    if (!res.ok || !res.quality) continue;
+    crafted += 1;
+    const key = pillKey(pillId, res.quality);
+    const cid = codexIdForInventoryKey(key);
+    if (cid) recordCodexEntry(meta, cid);
+    if (def.effect.kind === 'cultivation') {
+      usePill(state, key);
+    }
+  }
+  return crafted;
+}
+
+/** 尝试炼器 / 布阵 / 画符 */
+function tryArts(state: GameState, meta: MetaState): number {
+  let crafted = 0;
+  const arts = ensureArts(state);
+  if (!arts.weapon) {
+    const w =
+      WEAPONS.find((x) => x.id === 'sword_cold' && hasAll(state, x.need)) ??
+      WEAPONS.find((x) => x.id === 'sword_iron' && hasAll(state, x.need));
+    if (w) {
+      const res = forgeAttempt(state, w.id, [0.5, 0.5, 0.5]);
+      if (res.ok) {
+        crafted += 1;
+        recordCodexEntry(meta, `weapon:${w.id}`);
+      }
+    }
+  }
+  if (!arts.formation && itemCount(state, 'crystal') >= 1 && state.character.spiritStones >= 20) {
+    const id = state.character.realmIndex >= 3 ? 'hu_shen' : 'ju_ling';
+    const res = setFormation(state, id);
+    if (res.ok) {
+      crafted += 1;
+      recordCodexEntry(meta, `formation:${id}`);
+    }
+  }
+  for (const t of TALISMANS) {
+    if (!hasAll(state, t.need)) continue;
+    const res = talismanAttempt(state, t.id, [...t.runes]);
+    if (res.ok) {
+      crafted += 1;
+      recordCodexEntry(meta, `talisman:${t.id}`);
+    }
+  }
+  return crafted;
+}
+
+/** 尝试驯服战斗后留下的候选灵兽 */
+function tryTame(state: GameState, meta: MetaState, rng: Rng): boolean {
+  const arts = ensureArts(state);
+  if (arts.beast || arts.candidates.length === 0 || itemCount(state, 'core') < 1) return false;
+  const kind = arts.candidates[0] as BeastKind;
+  const res = tameBeast(state, kind, rng);
+  if (res.ok) {
+    recordCodexEntry(meta, `beast:${kind}`);
+    return true;
+  }
+  return false;
+}
+
+export interface SimCombatResult {
+  won: boolean;
+  ticks: number;
+  kills: number;
+}
+
+/** 用真实战斗规则打一场：逼近最近的敌人、按键位依次施放技能、结算敌人攻击 */
+export function simulateCombat(state: GameState, kinds: EnemyKind[], rng: Rng): SimCombatResult {
+  const c = state.character;
+  const combat = createCombatState();
+  combat.active = true;
+  combat.enemies = spawnEnemies(kinds, state.position, c.realmIndex, rng);
+  const skills = playerSkills(c);
+  const dt = 0.05;
+  const maxTicks = 2400;
+  for (let ticks = 0; ticks < maxTicks; ticks++) {
+    if (allEnemiesDead(combat)) return { won: true, ticks, kills: combat.enemiesDefeated };
+    const target = nearestEnemy(combat, state.position, 40);
+    if (target) {
+      const dx = target.x - state.position.x;
+      const dy = target.y - state.position.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 1.5) {
+        const step = Math.min(dist - 1.5, 4.4 * dt);
+        state.position.x += (dx / dist) * step;
+        state.position.y += (dy / dist) * step;
+      }
+    }
+    const aim = target ? { x: target.x, y: target.y } : { x: state.position.x, y: state.position.y };
+    const bonus = weaponAttackBonus(state) + beastAttackBonus(state);
+
+    if (c.hp < c.maxHp * 0.45) {
+      castSkill(combat, c, skills, 'heal', state.position, aim, rng, bonus);
+    }
+    if (combat.sword.intent >= 100) {
+      castSkill(combat, c, skills, 'swordIntent', state.position, aim, rng, bonus);
+    }
+    if (target) {
+      castSkill(combat, c, skills, 'swordFly', state.position, aim, rng, bonus);
+      castSkill(combat, c, skills, 'spell', state.position, aim, rng, bonus);
+      castSkill(combat, c, skills, 'sword', state.position, aim, rng, bonus);
+      castSkill(combat, c, skills, 'talisman', state.position, aim, rng, bonus);
+      castBasicAttack(combat, c, aim, rng, bonus);
+    }
+
+    const tick = tickCombat(combat, state.position, c, dt, rng);
+    if (tick.damageToPlayer > 0) {
+      let dmg = tick.damageToPlayer;
+      if (itemCount(state, 'tali_guard') > 0 && consumeTalisman(state, 'tali_guard')) {
+        dmg = Math.max(1, Math.round(dmg * 0.85));
+      }
+      c.hp = Math.max(1, c.hp - dmg);
+      if (c.hp <= 1) return { won: false, ticks, kills: combat.enemiesDefeated };
+    }
+    if (allEnemiesDead(combat)) return { won: true, ticks, kills: combat.enemiesDefeated };
+  }
+  return { won: allEnemiesDead(combat), ticks: maxTicks, kills: combat.enemiesDefeated };
+}
+
+function summarize(lives: LifeResult[], meta: MetaState, ctx: {
+  games: number;
+  seed: number;
+  yearsPerStep: number;
+  maxSteps: number;
+  elapsedMs: number;
+  aiCalls: number;
+  promptChars: number;
+  completionChars: number;
+}): SimulationSummary {
+  const realms: RealmBucket[] = REALMS.map((r, i) => ({
+    realmIndex: i,
+    realm: r.name,
+    count: lives.filter((l) => l.realmIndex === i).length,
+    ratio: 0,
+  }));
+  for (const b of realms) b.ratio = lives.length > 0 ? b.count / lives.length : 0;
+  const causes: Record<string, number> = {};
+  for (const l of lives) causes[l.cause] = (causes[l.cause] ?? 0) + 1;
+  const totals = {
+    encounters: 0,
+    combats: 0,
+    wins: 0,
+    breakthroughs: 0,
+    tribulations: 0,
+    tribulationsPassed: 0,
+    discoveries: 0,
+    gathers: 0,
+    crafted: 0,
+    legacyPoints: 0,
+  };
+  for (const l of lives) {
+    totals.encounters += l.encounters;
+    totals.combats += l.combats;
+    totals.wins += l.wins;
+    totals.breakthroughs += l.breakthroughs;
+    totals.tribulations += l.tribulations;
+    totals.tribulationsPassed += l.tribulationsPassed;
+    totals.discoveries += l.discoveries;
+    totals.gathers += l.gathers;
+    totals.crafted += l.crafted;
+    totals.legacyPoints += l.legacy;
+  }
+  const avg = (arr: number[]): number =>
+    arr.length === 0 ? 0 : Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 100) / 100;
+  const codex = codexProgress(meta);
+  const base = {
+    version: SIM_VERSION,
+    games: ctx.games,
+    seed: ctx.seed,
+    yearsPerStep: ctx.yearsPerStep,
+    maxSteps: ctx.maxSteps,
+    aiCalls: ctx.aiCalls,
+    promptChars: ctx.promptChars,
+    completionChars: ctx.completionChars,
+    approxTokens: Math.ceil((ctx.promptChars + ctx.completionChars) / 4),
+    ended: lives.filter((l) => l.ended).length,
+    causes,
+    realms,
+    avgRealm: avg(lives.map((l) => l.realmIndex)),
+    minRealm: lives.length ? Math.min(...lives.map((l) => l.realmIndex)) : 0,
+    maxRealm: lives.length ? Math.max(...lives.map((l) => l.realmIndex)) : 0,
+    avgAge: avg(lives.map((l) => l.age)),
+    avgSteps: avg(lives.map((l) => l.steps)),
+    totals,
+    codexFound: codex.found,
+    codexTotal: codex.total,
+    lives,
+  };
+  const hash = String(hashString(JSON.stringify({
+    version: base.version,
+    games: base.games,
+    seed: base.seed,
+    yearsPerStep: base.yearsPerStep,
+    maxSteps: base.maxSteps,
+    aiCalls: base.aiCalls,
+    ended: base.ended,
+    causes: base.causes,
+    realms: base.realms.map((r) => ({ i: r.realmIndex, c: r.count })),
+    totals: base.totals,
+    codexFound: base.codexFound,
+    lives: lives.map((l) => [
+      l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins,
+      l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.legacy,
+    ]),
+  })));
+  return {
+    ...base,
+    elapsedMs: ctx.elapsedMs,
+    msPerAiCall: ctx.aiCalls > 0 ? Math.round((ctx.elapsedMs / ctx.aiCalls) * 1000) / 1000 : 0,
+    msPerLife: ctx.games > 0 ? Math.round((ctx.elapsedMs / ctx.games) * 100) / 100 : 0,
+    hash,
+  };
+}
+
+export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRun> {
+  const startedAt = Date.now();
+  const games = Math.max(1, Math.floor(opts.games ?? 50));
+  const seed = (opts.seed ?? 20261231) >>> 0;
+  const maxSteps = Math.max(10, Math.floor(opts.maxSteps ?? 2500));
+  const yearsPerStep = Math.max(1, Math.floor(opts.yearsPerStep ?? 3));
+  const scripted = opts.provider ? null : new ScriptedAiProvider();
+  const provider: AiProvider = opts.provider ?? scripted!;
+  const runtime = new AiRuntime({
+    // 离线模拟不依赖真实密钥；注入自定义 provider 后不会发起网络请求
+    config: { ...DEFAULT_AI_CONFIG, provider: 'mock' },
+    provider,
+    cacheTtlMs: 0,
+    retryDelayMs: 0,
+  });
+
+  const meta = defaultMeta();
+  const lives: LifeResult[] = [];
+
+  for (let g = 0; g < games; g++) {
+    const lifeRng = createRng((seed + g * 101) >>> 0);
+    const draft = rollCharacter((seed + g * 7919) >>> 0);
+    draft.name = `模拟道友${g + 1}`;
+    const { state, world } = createNewGame(draft, (seed + g * 104729) >>> 0);
+    if (meta.pastLives.length > 0) applyLegacyToState(state, meta);
+
+    const callsBefore = runtime.calls;
+    let encounters = 0;
+    let combats = 0;
+    let wins = 0;
+    let breakthroughs = 0;
+    let tribulations = 0;
+    let tribulationsPassed = 0;
+    let discoveries = 0;
+    let gathers = 0;
+    let crafted = 0;
+    let steps = 0;
+    let ended = false;
+    let cause = '步数上限';
+    const visited = new Set<string>();
+
+    for (let step = 0; step < maxSteps; step++) {
+      steps = step + 1;
+      const st = state;
+      st.playTimeMs += AGE_MS_PER_YEAR * yearsPerStep * 0.5;
+      st.turn += 1;
+
+      // 选一个地标作为当前停留点（按固定顺序轮转，确保种类多样）
+      const poi = world.pois[(g + step) % world.pois.length];
+      st.position = { x: poi.x + 0.5, y: poi.y + 0.5 };
+      const scene = sceneFor(st, world, poi);
+
+      if (!st.discoveredPoiIds.includes(poi.id)) {
+        st.discoveredPoiIds.push(poi.id);
+        discoveries += 1;
+        recordCodexEntry(meta, `poi:${poi.kind}`);
+        addJournal(st, '发现地标', `你来到${poi.name}（${POI_DEFS[poi.kind].label}）。`, 'explore');
+      }
+      if (!visited.has(poi.id)) {
+        visited.add(poi.id);
+        st.visitedPoiIds.push(poi.id);
+      }
+
+      // 1) 采集
+      if (poi.kind === 'herb' || poi.kind === 'vein' || poi.kind === 'den') {
+        const gr = gatherAtPoi(st, poi, lifeRng);
+        if (gr && gr.items.length > 0) {
+          gathers += 1;
+          recordInventoryCodex(st, meta);
+        }
+      }
+
+      // 2) 社交：非敌对地标首次到访时与 NPC 对话
+      if (!POI_DEFS[poi.kind].hostile && step % 3 === 0) {
+        const intro = await generatePoiIntro(runtime, st, scene, poi.name, POI_DEFS[poi.kind].label);
+        const npc = await generateNpc(runtime, st, scene, POI_DEFS[poi.kind].role);
+        const reply = await generateDialogue(runtime, st, scene, npc, [], '请教此地风物。');
+        addMemory(st, reply.memory);
+        addJournal(st, `${intro.title} · ${npc.name}`, reply.reply, 'explore');
+      }
+
+      // 3) 遭遇与因果（AI 只提案，效果由规则层白名单结算）
+      if (step % 2 === 0) {
+        const enc = await generateEncounter(runtime, st, scene, '自由探索');
+        const choice = enc.choices[step % enc.choices.length];
+        const outcome = await generateOutcome(runtime, st, scene, enc, choice);
+        applyEffects(st, outcome.effects);
+        addMemory(st, outcome.memory);
+        addJournal(st, enc.title, outcome.outcome, 'event');
+        encounters += 1;
+      }
+
+      // 4) 战斗：敌对地标（每 4 步一次）或固定周期遇敌
+      if (POI_DEFS[poi.kind].hostile && step % 4 === 0) {
+        const kinds = enemyKindsForPoi(poi.kind, lifeRng);
+        await generateCombatIntro(runtime, st, scene, ENEMY_NAMES[kinds[0]] ?? '妖物');
+        const res = simulateCombat(st, kinds, lifeRng);
+        combats += 1;
+        if (res.won) {
+          wins += 1;
+          for (const k of kinds) {
+            recordCodexEntry(meta, `enemy:${k}`);
+            if (k === 'wolf' || k === 'tiger' || k === 'serpent') {
+              recordCodexEntry(meta, `beast:${k}`);
+              recordBeastCandidate(st, k);
+            }
+          }
+          for (const drop of beastDrops(kinds, lifeRng)) {
+            st.inventory[drop.id] = (st.inventory[drop.id] ?? 0) + drop.count;
+            recordInventoryCodex(st, meta);
+          }
+          tryTame(st, meta, lifeRng);
+        }
+        addJournal(st, `遭遇 ${kinds.map((k) => ENEMY_NAMES[k]).join('、')}`, res.won ? '战斗胜利' : '力战不敌，重伤退走', 'combat');
+        // 战后调息
+        st.character.hp = Math.min(st.character.maxHp, st.character.hp + Math.round(st.character.maxHp * 0.25));
+        st.character.mp = Math.min(st.character.maxMp, st.character.mp + Math.round(st.character.maxMp * 0.25));
+      }
+
+      // 5) 百艺：炼丹 / 炼器 / 阵法 / 符箓
+      crafted += tryAlchemy(st, meta, lifeRng);
+      crafted += tryArts(st, meta);
+
+      // 6) 破境与天劫
+      const bt = breakthroughStatus(st);
+      if (bt.ready) {
+        if (!bt.needsTribulation) {
+          const next = forceBreakthrough(st);
+          if (next) {
+            st.character.cultivation = Math.max(0, st.character.cultivation - bt.need);
+            breakthroughs += 1;
+          }
+        } else {
+          const trib = createTribulation(st);
+          tribulations += 1;
+          let guard = 0;
+          while (!trib.finished && guard++ < 64) {
+            const action = trib.mp >= TRIBULATION_GUARD_MP ? 'guard' : 'resist';
+            takeTribulationWave(st, trib, action, {
+              talentReduce: hasTalent(meta, 'talent_tribulation') ? 0.2 : 0,
+            });
+          }
+          if (trib.finished && trib.success) {
+            const before = st.character.realmIndex;
+            completeTribulation(st, trib);
+            if (st.character.realmIndex > before) {
+              breakthroughs += 1;
+              tribulationsPassed += 1;
+            }
+          }
+        }
+      }
+
+      // 7) 寿元推进
+      const ageEnded = advanceAge(st, AGE_MS_PER_YEAR * yearsPerStep);
+
+      if (st.character.realmIndex >= REALMS.length - 1) {
+        ended = true;
+        cause = '登临绝巅，飞升而去';
+        break;
+      }
+      if (ageEnded || st.character.age >= lifespanFor(st.character.realmIndex)) {
+        ended = true;
+        cause = '寿元耗尽，坐化归道';
+        break;
+      }
+    }
+
+    // 一世结算：图鉴同步 → 前世记录 → 自动领悟传承天赋
+    syncCodexFromState(meta, state);
+    recordInventoryCodex(state, meta);
+    for (let r = 0; r <= state.character.realmIndex; r++) recordCodexEntry(meta, `realm:${r}`);
+    const life = recordPastLife(state, meta, cause);
+    for (const t of LEGACY_TALENTS) {
+      if (canUnlockTalent(meta, t.id)) unlockTalent(meta, t.id);
+    }
+
+    const callsAfter = runtime.calls;
+    lives.push({
+      index: g + 1,
+      name: state.character.name,
+      ended,
+      cause,
+      realmIndex: state.character.realmIndex,
+      realm: realmName(state.character.realmIndex),
+      age: state.character.age,
+      steps,
+      encounters,
+      combats,
+      wins,
+      breakthroughs,
+      tribulations,
+      tribulationsPassed,
+      discoveries,
+      gathers,
+      crafted,
+      legacy: life.legacy,
+      aiCalls: callsAfter - callsBefore,
+    });
+  }
+
+  const stats = scripted
+    ? scripted.getStats()
+    : { calls: runtime.calls, promptChars: 0, completionChars: 0 };
+  const summary = summarize(lives, meta, {
+    games,
+    seed,
+    yearsPerStep,
+    maxSteps,
+    elapsedMs: Date.now() - startedAt,
+    aiCalls: stats.calls,
+    promptChars: stats.promptChars,
+    completionChars: stats.completionChars,
+  });
+  return { summary, records: scripted ? scripted.records : [], meta };
+}

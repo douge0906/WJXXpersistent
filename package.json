@@ -1,6 +1,6 @@
 {
   "name": "wanjie-wenxian",
-  "version": "0.31.0",
+  "version": "0.32.0",
   "private": true,
   "type": "module",
   "description": "万劫问仙 - 半立体 3D 开放世界 AI 实时生成修仙沙盒",
@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "ai:smoke": "node scripts/ai-smoke.mjs",
-    "e2e": "node scripts/e2e_p28.mjs"
+    "e2e": "node scripts/e2e_p28.mjs",
+    "simulate": "node scripts/simulate.mjs"
   },
   "dependencies": {
     "@fontsource/fusion-pixel-12px-proportional-sc": "^6.0.0",

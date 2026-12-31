@@ -722,3 +722,36 @@
 
 ### 下一步
 - 阶段 8 · 测试/模拟/E2E 全面改造与平衡验证（模拟器脱离 RNG 耦合、AI mock 回放、多玩法测试）；阶段 6c 待配置真实图像 API 密钥。
+
+
+## 2026-12-31 · 会话 37（P28 阶段 8：测试、模拟、E2E 全面改造与平衡验证）
+
+### 已完成
+- **脚本化 / 回放 AI Provider**（新增 `src/ai/providers/scripted.ts`，`src/ai/providers/index.ts` 导出）：
+  - `ScriptedAiProvider`（id `scripted`，名「脚本化模拟（离线）」）：按请求 `kind` 确定性生成合法 JSON（event / causality / story / npc / dialogue / combat），同时统计 `calls`、`promptChars`、`completionChars` 并保留每条 `ScriptedAiRecord{kind, promptHash, text}`；`estimateTokens(chars) = ceil(chars / 4)` 估算 token。
+  - `ReplayAiProvider(records, { strict })`（id `replay`）：按顺序回放录制结果；`strict` 时校验 `kind` 与 `promptHash`（`promptHashOf` = `hashString(messages.map(m => m.role + ':' + m.content).join('\n'))`），不匹配抛 `AiError('INVALID_SCHEMA', '回放不匹配：…')`，记录耗尽抛 `AiError('NETWORK', '回放记录已耗尽…')`；`remaining()` 返回剩余条数。
+- **批量模拟器**（新增 `src/sim/simulate.ts`，常量 `SIM_VERSION = 'p28-sim-1'`）：
+  - `simulate({games, seed, maxSteps, yearsPerStep, provider})`：默认 50 局、种子 20261231、2500 步、每步 3 年；每世用真实规则层跑完整循环：生成世界 → 捏脸创角 → 轮回传承生效 → 探索发现地标 → 采集 → AI 遭遇与因果结算 → AI 地标介绍 / NPC / 对话 / 战斗开场 → 即时战斗 → 炼丹 / 炼器 / 符箓 / 阵法 / 御兽 → 自动破境或天劫 → 寿元推进 → 死亡结算传承点与前世记录 → 自动领悟传承天赋；`ScriptedAiProvider` 替代真实大模型，全程不依赖 HTTP，输出确定性哈希。
+  - `simulateCombat(state, kinds, rng)`（导出）：以真实战斗内核（`createCombatState` / `spawnEnemies` / `tickCombat` / `castSkill` / `castBasicAttack`）按 0.05 秒步长驱动一局即时战斗，返回 `{won, ticks, kills}`；血量低于 45% 时使用回气丹，剑意满 100 时释放「剑意·破军」。
+  - `SimulationSummary` 含 `version/games/seed/yearsPerStep/maxSteps/elapsedMs/msPerAiCall/msPerLife/aiCalls/promptChars/completionChars/approxTokens/ended/causes/realms/avgRealm/minRealm/maxRealm/avgAge/avgSteps/totals{encounters,combats,wins,breakthroughs,tribulations,tribulationsPassed,discoveries,gathers,crafted,legacyPoints}/codexFound/codexTotal/lives/hash`；`elapsedMs`、`msPerAiCall`、`msPerLife` 不参与哈希。
+- **模拟命令行**（新增 `scripts/simulate.mjs`，`package.json` 新增 `"simulate": "node scripts/simulate.mjs"`）：用 Vite `ssrLoadModule` 直接加载 TypeScript 规则层，支持 `--games`、`--seed`、`--years-per-step`、`--max-steps`、`--json`、`--replay-out`（写出 `{version, games, seed, yearsPerStep, maxSteps, hash, summary, records}`）、`--replay-in`（读取回放文件并校验 `remaining() === 0` 与 `hash` 一致，不一致退出码 1）；存在未自然结束的局时退出码 2。默认 `--years-per-step=3 --max-steps=2500`；用法：`node scripts/simulate.mjs --games=100 --seed=20261231 --years-per-step=3 --max-steps=2500`。
+- **多玩法与平衡测试**（新增 `tests/phase8.test.ts`，14 项）：脚本化响应按 kind 合法且确定、`estimateTokens`、`ScriptedAiProvider` 统计、`ReplayAiProvider` 回放/指纹校验/耗尽/非严格模式；同种子同参数哈希一致且不同种子哈希不同；用录制记录回放得到相同哈希且 `remaining() === 0`；摘要汇总与逐世结果一致；连续 4 世 `pastLives = 4`、`runs = 4`、`legacyTotal > 0`、`bestRealm` 正确；多玩法覆盖（遭遇、战斗、采集、百艺、破境、天劫、发现地标均 > 0，天劫全成，图鉴 > 20，最高境界 ≥ 3）；默认参数 20 局全部自然结束、平均境界 4–8、平均寿元 > 100、`wins === combats`；`yearsPerStep = 5` 相比 3 平均境界与平均寿元更低；`maxSteps = 10` 时出现「步数上限」；`simulateCombat` 凡人带玄铁剑可胜苍狼、低属性残血遇三敌落败且气血保持 1。
+- **E2E 多档存档**（`scripts/e2e_p28.mjs`）：`addInitScript` 首次注入后写入 `wjxx.e2e.ready` 标记，使 `page.reload()` 可以验证真实存档持久化；新增第 12 步「多档存档」：刷新后标题页三卷存档（第 1 卷「二世道友」、第 2 卷空卷）→ 点 `#btn-slot-2-new` 创建「三世道友」→ 断言两卷独立、`wjxx.save.v3.slot1/slot2` 与 `wjxx.save.active` 正确 → 再次刷新后截图 → 点 `#btn-slot-1-continue` 回到「二世道友」。E2E 共 20 步全过。
+- **界面修正**（`src/ui/hud.ts`、`src/ui/styles.css`）：把位置提示 `#hud-location`（`.hud-hint`）从屏幕顶部居中移入左上角色面板底部，避免与右上 9 个功能按钮在 1280 宽度下重叠；标题页/世界截图确认无遮挡。
+- **AI 冒烟脚本**（`scripts/ai-smoke.mjs`）：响应含 `usage` 时额外打印 `tokens：prompt=… completion=… total=…`。
+- **版本**：`package.json` 0.32.0；`src/ui/title.ts` `BUILD_LABEL = '构建 v0.32 · 万劫问仙 P28 · 半立体 3D · 测试与模拟'`。
+
+### 验证
+- `npx tsc --noEmit` 通过；`npx vitest run` 16 个测试文件 / 131 项全绿（`tests/phase8.test.ts` 14 项）。
+- `node scripts/vite-run.mjs build` 成功（dist/assets/index-BDCpyy-n.css 75.20 kB、index-BVx8cr9c.js 734.19 kB）。
+- `node scripts/e2e_p28.mjs` 全流程通过（20 步全 ✓，AI mock 调用 10 次）。
+- 百局模拟 `node scripts/simulate.mjs --games=100`：耗时 4608ms，AI 调用 128404 次，提示 108126401 字，输出 18788780 字，约 31728796 token，单次 AI 调用平均 0.036ms；100 局全部以「寿元耗尽，坐化归道」结束；终局境界：化神 2（2%）、炼虚 46（46%）、合体 36（36%）、大乘 16（16%），平均境界 6.66（5–8），平均寿元 2296 岁，平均步数 760；累计遭遇 38000、战斗 7869（胜 7869）、破境 628、天劫 366（成 366）、发现地标 2900、采集 26217、百艺 6422、传承点 2732；图鉴 47/52；哈希 3588463839。
+- 录制/回放：`--games=5 --seed=20261231 --years-per-step=3 --replay-out=.tmp/ai-replay.json` 与随后 `--replay-in=.tmp/ai-replay.json` 均得哈希 1256090268，校验通过。
+- 人工查看截图：`docs/screenshots/28_title_slots.png`（三卷存档）、`28_slot2_world.png`（三世道友开局与轮回去传承提示）、`28_combat.png`（位置提示移入左上面板后无重叠）。
+
+### 平衡观察
+- 当前即时战斗非常宽松：100 局模拟中 7869 场战斗全胜；`simulateCombat` 探测中，凡人境界、气血仅剩 1 的测试号面对 3 个敌人也能在首帧连放术法/剑诀/符箓/普攻并服回气丹清场（因初始冷却全为 0）。阶段 8 只做验证与记录，未改动数值；后续可考虑提高敌人强度或加入难度档位。
+
+### 下一步
+- 阶段 6c：配置 `VITE_IMAGE_API_*` 后执行 `node scripts/gen_assets.mjs --source api` 用真实图像 API 替换程序化素材。
+- 如需继续做平衡调整，可在 `src/core/combat.ts` 的 `ENEMY_BASE`、技能冷却与 `tickCombat` 伤害公式上增加难度档位。

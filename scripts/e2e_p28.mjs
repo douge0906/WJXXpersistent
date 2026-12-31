@@ -1481,6 +1481,62 @@ try {
   await page.waitForFunction(() => window.__wjxxDebug.getModal() === null, null, { timeout: 8000 });
   console.log(`✓ 修炼系统：长闭关修为 ${cultBeforeSeclude} → ${afterLong.cultivation} 且心魔 +${afterLong.demon}，死关触发走火入魔`);
 
+  // 第 21 步：五行反应（术法元素残留光环 × 灵兽异种元素命中）
+  const elInfo = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return {
+      playerEl: st.character.element,
+      beastKind: st.arts.beast?.kind ?? '',
+      stableKinds: (st.arts.stable ?? []).map((b) => b.kind),
+    };
+  });
+  const BEAST_EL = { wolf: 'wood', tiger: 'metal', serpent: 'water' };
+  let targetKind = BEAST_EL[elInfo.beastKind] && BEAST_EL[elInfo.beastKind] !== elInfo.playerEl ? elInfo.beastKind : '';
+  if (!targetKind) {
+    targetKind = elInfo.stableKinds.find((k) => BEAST_EL[k] && BEAST_EL[k] !== elInfo.playerEl) ?? '';
+  }
+  assert(targetKind, `应有一只异元素灵兽可出战（玩家 ${elInfo.playerEl}，当前 ${elInfo.beastKind}，兽栏 ${elInfo.stableKinds.join('/') || '无'}）`);
+  if (targetKind !== elInfo.beastKind) {
+    await page.evaluate(() => window.__wjxxDebug.openArts());
+    await page.evaluate((kind) => {
+      if (!document.querySelector('#btn-beast-switch-' + kind)) {
+        const tab = [...document.querySelectorAll('#arts-modal button')].find((b) => b.textContent.includes('御兽'));
+        tab?.click();
+      }
+    }, targetKind);
+    await page.waitForSelector('#btn-beast-switch-' + targetKind, { timeout: 8000 });
+    await page.click('#btn-beast-switch-' + targetKind);
+    await page.waitForTimeout(300);
+    await page.click('#btn-arts-close');
+    await page.waitForFunction(() => window.__wjxxDebug.getModal() === null, null, { timeout: 8000 });
+  }
+  await page.evaluate(() => {
+    const dbg = window.__wjxxDebug;
+    const st = dbg.getState();
+    st.character.attributes = { physique: 99, comprehension: 99, luck: 99, mind: 99 };
+    dbg.setRealm(8);
+    dbg.setDifficulty('normal');
+    st.character.hp = st.character.maxHp;
+    st.character.mp = st.character.maxMp;
+  });
+  await page.evaluate(() => window.__wjxxDebug.forceCombat(['demonLord']));
+  await page.waitForFunction(() => window.__wjxxDebug?.getCombat()?.active === true, null, { timeout: 8000 });
+  let reactionName = '';
+  for (let i = 0; i < 90 && !reactionName; i++) {
+    await page.keyboard.press('Digit1');
+    if (i % 2 === 0) await page.keyboard.press('KeyJ');
+    await page.waitForTimeout(350);
+    reactionName = await page.evaluate(() => {
+      const t = document.body.innerText;
+      if (t.includes('五行爆裂')) return '五行爆裂';
+      if (t.includes('五行连锁')) return '五行连锁';
+      return '';
+    });
+  }
+  assert(reactionName, '术法与灵兽异种元素交替命中应触发五行反应浮字');
+  await page.screenshot({ path: resolve(outDir, '29_reaction.png') });
+  console.log(`✓ 五行反应：玩家${elInfo.playerEl}术法 × 灵兽${targetKind}(${BEAST_EL[targetKind]})异种命中触发「${reactionName}」`);
+
   if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));
   }

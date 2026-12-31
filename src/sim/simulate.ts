@@ -53,6 +53,7 @@ import {
 import {
   applyBeastSkillEffect,
   beastAttackTotal,
+  beastElement,
   beastEvolutionCheck,
   beastSkillOf,
   evolveBeast,
@@ -83,6 +84,7 @@ import {
   ENEMY_NAMES,
   allEnemiesDead,
   castBasicAttack,
+  damageEnemy,
   castSkill,
   combatReward,
   createCombatState,
@@ -175,6 +177,7 @@ export interface LifeResult {
   techniquesLearned: number;
   /** 灵兽在战斗中施展兽技的次数 */
   beastSkills: number;
+  reactions: number;
   /** 金手指主动使用/领奖次数 */
   goldenUses: number;
   /** 闭关修炼次数 */
@@ -239,6 +242,7 @@ export interface SimulationSummary {
     tournamentWins: number;
     techniquesLearned: number;
     beastSkills: number;
+    reactions: number;
     goldenUses: number;
     seclusions: number;
     devilBacklash: number;
@@ -427,6 +431,8 @@ export interface SimCombatResult {
   reward: CombatReward;
   /** 本场灵兽施展兽技的次数 */
   beastSkills: number;
+  /** 本场五行反应次数 */
+  reactions: number;
 }
 
 /** 用真实战斗规则打一场：逼近最近的敌人、按键位依次施放技能、结算敌人攻击 */
@@ -441,10 +447,11 @@ export function simulateCombat(state: GameState, kinds: EnemyKind[], rng: Rng): 
   const dt = 0.05;
   const maxTicks = 2400;
   let beastSkills = 0;
+  let reactions = 0;
   let beastSkillTimer = 0;
   for (let ticks = 0; ticks < maxTicks; ticks++) {
     if (allEnemiesDead(combat)) {
-      return { won: true, ticks, kills: combat.enemiesDefeated, reward: rewardFor(combat.enemies), beastSkills };
+      return { won: true, ticks, kills: combat.enemiesDefeated, reward: rewardFor(combat.enemies), beastSkills, reactions };
     }
     const target = nearestEnemy(combat, state.position, 40);
     if (target) {
@@ -468,7 +475,8 @@ export function simulateCombat(state: GameState, kinds: EnemyKind[], rng: Rng): 
     }
     if (target) {
       castSkill(combat, c, skills, 'swordFly', state.position, aim, rng, bonus);
-      castSkill(combat, c, skills, 'spell', state.position, aim, rng, bonus);
+      const spellRes = castSkill(combat, c, skills, 'spell', state.position, aim, rng, bonus);
+      if (spellRes.ok) reactions += spellRes.hits.filter((h) => h.reaction).length;
       castSkill(combat, c, skills, 'sword', state.position, aim, rng, bonus);
       castSkill(combat, c, skills, 'talisman', state.position, aim, rng, bonus);
       castBasicAttack(combat, c, aim, rng, bonus);
@@ -483,17 +491,12 @@ export function simulateCombat(state: GameState, kinds: EnemyKind[], rng: Rng): 
         if (skill && skillTarget) {
           beastSkillTimer = skill.cooldown;
           const bBonus = beastAttackTotal(state);
-          const dmg = Math.max(
-            1,
-            Math.round((bBonus + c.realmIndex * 3) * skill.damageMult * (0.9 + rng.next() * 0.2)),
-          );
-          skillTarget.hp = Math.max(0, skillTarget.hp - dmg);
+          const res = damageEnemy(combat, skillTarget, (bBonus + c.realmIndex * 3) * skill.damageMult, rng, {
+            element: beastElement(state.arts.beast.kind),
+          });
           applyBeastSkillEffect(skillTarget, skill);
           beastSkills += 1;
-          if (skillTarget.hp <= 0 && skillTarget.alive) {
-            skillTarget.alive = false;
-            combat.enemiesDefeated += 1;
-          }
+          if (res.reaction) reactions += 1;
         } else {
           beastSkillTimer = 0.5;
         }
@@ -507,10 +510,10 @@ export function simulateCombat(state: GameState, kinds: EnemyKind[], rng: Rng): 
         dmg = Math.max(1, Math.round(dmg * 0.85));
       }
       c.hp = Math.max(1, c.hp - dmg);
-      if (c.hp <= 1) return { won: false, ticks, kills: combat.enemiesDefeated, reward: { stones: 0, cultivation: 0 }, beastSkills };
+      if (c.hp <= 1) return { won: false, ticks, kills: combat.enemiesDefeated, reward: { stones: 0, cultivation: 0 }, beastSkills, reactions };
     }
     if (allEnemiesDead(combat)) {
-      return { won: true, ticks, kills: combat.enemiesDefeated, reward: rewardFor(combat.enemies), beastSkills };
+      return { won: true, ticks, kills: combat.enemiesDefeated, reward: rewardFor(combat.enemies), beastSkills, reactions };
     }
   }
   const won = allEnemiesDead(combat);
@@ -520,6 +523,7 @@ export function simulateCombat(state: GameState, kinds: EnemyKind[], rng: Rng): 
     kills: combat.enemiesDefeated,
     reward: won ? rewardFor(combat.enemies) : { stones: 0, cultivation: 0 },
     beastSkills,
+    reactions,
   };
 }
 
@@ -560,6 +564,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     tournamentWins: 0,
     techniquesLearned: 0,
     beastSkills: 0,
+    reactions: 0,
     goldenUses: 0,
     seclusions: 0,
     devilBacklash: 0,
@@ -584,6 +589,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     totals.tournamentWins += l.tournamentWins;
     totals.techniquesLearned += l.techniquesLearned;
     totals.beastSkills += l.beastSkills;
+    totals.reactions += l.reactions;
     totals.goldenUses += l.goldenUses;
     totals.seclusions += l.seclusions;
     totals.devilBacklash += l.devilBacklash;
@@ -633,7 +639,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     lives: lives.map((l) => [
       l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins, l.losses,
       l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.trades,
-      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.goldenUses, l.seclusions, l.devilBacklash, l.legacy,
+      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.reactions, l.goldenUses, l.seclusions, l.devilBacklash, l.legacy,
     ]),
   })));
   return {
@@ -750,6 +756,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
     let tournamentWins = 0;
     let techniquesLearned = 0;
     let beastSkills = 0;
+    let reactions = 0;
     let goldenUses = 0;
     let seclusions = 0;
     let devilBacklash = 0;
@@ -818,6 +825,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
         const res = simulateCombat(st, kinds, lifeRng);
         combats += 1;
         beastSkills += res.beastSkills;
+        reactions += res.reactions;
         if (res.won) {
           wins += 1;
           // 战利品：与游戏内 finishCombat 一致（敌人种类 × 精英 × 难度）
@@ -1005,6 +1013,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       tournamentWins,
       techniquesLearned,
       beastSkills,
+      reactions,
       goldenUses,
       seclusions,
       devilBacklash,

@@ -16,6 +16,7 @@ import {
   ENEMY_NAMES,
   allEnemiesDead,
   castBasicAttack,
+  damageEnemy,
   castSkill,
   combatReward,
   createCombatState,
@@ -81,7 +82,7 @@ import {
   inventoryLabel,
   type ItemId,
 } from './core/arts';
-import { BEAST_DEFS, applyBeastSkillEffect, beastAttackTotal, beastSkillOf } from './core/beasts';
+import { BEAST_DEFS, applyBeastSkillEffect, beastAttackTotal, beastElement, beastSkillOf } from './core/beasts';
 import { createCreatureModel } from './render/models';
 import { createEnemyModel } from './render/models';
 import { WorldRender, type ActorHandle, type RenderDebug } from './render/world-render';
@@ -987,7 +988,7 @@ export function createGameApp(root: HTMLElement): GameApp {
 
   const handleCastResult = (res: {
     ok: boolean;
-    hits: Array<{ enemyId: string; damage: number; killed: boolean; relation?: string }>;
+    hits: Array<{ enemyId: string; damage: number; killed: boolean; relation?: string; reaction?: { name: string; damage: number } }>;
     heal?: number;
     combo?: { name: string; desc: string } | null;
   }): void => {
@@ -999,6 +1000,9 @@ export function createGameApp(root: HTMLElement): GameApp {
       spawnFloatText(`-${h.damage}`, e.x, gy + 2.0, e.y, 'float-dmg');
       if (h.relation) {
         spawnFloatText(h.relation, e.x - 0.6, gy + 2.35, e.y, h.relation === '克制' ? 'float-crit' : 'float-info');
+      }
+      if (h.reaction) {
+        spawnFloatText(`${h.reaction.name} -${h.reaction.damage}`, e.x - 0.6, gy + 2.7, e.y, 'float-crit');
       }
       if (h.killed) {
         spawnFloatText(`击倒 ${e.name}`, e.x, gy + 2.45, e.y, 'float-info');
@@ -1513,13 +1517,14 @@ export function createGameApp(root: HTMLElement): GameApp {
           const target = nearestEnemy(combat, { x: px, y: py }, 6);
           if (target) {
             const bonus = beastAttackTotal(st);
-            const dmg = Math.max(1, Math.round((bonus + st.character.realmIndex * 3) * (0.9 + rng.next() * 0.2)));
-            target.hp = Math.max(0, target.hp - dmg);
-            target.hitFlash = 0.18;
-            spawnFloatText(`-${dmg}`, target.x, r.getGroundHeight(target.x, target.y) + 2.0, target.y, 'float-dmg');
-            if (target.hp <= 0 && target.alive) {
-              target.alive = false;
-              combat.enemiesDefeated += 1;
+            const res = damageEnemy(combat, target, bonus + st.character.realmIndex * 3, rng, {
+              element: beastElement(st.arts.beast.kind),
+            });
+            spawnFloatText(`-${res.damage}`, target.x, r.getGroundHeight(target.x, target.y) + 2.0, target.y, 'float-dmg');
+            if (res.reaction) {
+              spawnFloatText(`${res.reaction.name} -${res.reaction.damage}`, target.x - 0.6, r.getGroundHeight(target.x, target.y) + 2.35, target.y, 'float-crit');
+            }
+            if (res.killed) {
               spawnFloatText(`击倒 ${target.name}`, target.x, r.getGroundHeight(target.x, target.y) + 2.45, target.y, 'float-info');
               removeEnemyActor(target.id);
             }
@@ -1535,23 +1540,27 @@ export function createGameApp(root: HTMLElement): GameApp {
             if (skillTarget) {
               beastSkillTimer = skill.cooldown;
               const bonus = beastAttackTotal(st);
-              const dmg = Math.max(
-                1,
-                Math.round((bonus + st.character.realmIndex * 3) * skill.damageMult * (0.9 + rng.next() * 0.2)),
-              );
-              skillTarget.hp = Math.max(0, skillTarget.hp - dmg);
-              skillTarget.hitFlash = 0.18;
+              const res = damageEnemy(combat, skillTarget, (bonus + st.character.realmIndex * 3) * skill.damageMult, rng, {
+                element: beastElement(st.arts.beast.kind),
+              });
               applyBeastSkillEffect(skillTarget, skill);
               spawnFloatText(
-                `${skill.name} -${dmg}`,
+                `${skill.name} -${res.damage}`,
                 skillTarget.x,
                 r.getGroundHeight(skillTarget.x, skillTarget.y) + 2.0,
                 skillTarget.y,
                 'float-dmg',
               );
-              if (skillTarget.hp <= 0 && skillTarget.alive) {
-                skillTarget.alive = false;
-                combat.enemiesDefeated += 1;
+              if (res.reaction) {
+                spawnFloatText(
+                  `${res.reaction.name} -${res.reaction.damage}`,
+                  skillTarget.x - 0.6,
+                  r.getGroundHeight(skillTarget.x, skillTarget.y) + 2.35,
+                  skillTarget.y,
+                  'float-crit',
+                );
+              }
+              if (res.killed) {
                 spawnFloatText(
                   `击倒 ${skillTarget.name}`,
                   skillTarget.x,

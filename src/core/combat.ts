@@ -28,6 +28,7 @@ import {
   type SwordDef,
   type SwordState,
 } from './sword';
+import { resolveAura, type AuraState } from './reactions';
 
 export type SkillId = 'spell' | 'sword' | 'talisman' | 'heal' | 'swordIntent' | 'swordFly';
 export type EnemyKind =
@@ -230,6 +231,8 @@ export interface EnemyState {
   burnDps: number;
   /** 精英敌人：气血与伤害更高、名字带前缀、战利品更丰 */
   elite: boolean;
+  /** 五行反应残留光环：最近一次元素命中留下的元素，4 秒内有效 */
+  aura?: AuraState;
 }
 
 export interface CombatState {
@@ -454,7 +457,7 @@ export interface CastResult {
   reason?: string;
   skill?: SkillDef;
   totalDamage: number;
-  hits: Array<{ enemyId: string; damage: number; killed: boolean; relation?: string }>;
+  hits: Array<{ enemyId: string; damage: number; killed: boolean; relation?: string; reaction?: { name: string; damage: number } }>;
   heal?: number;
   /** 本次施放触发的五行连携 */
   combo?: ComboDef;
@@ -464,35 +467,67 @@ export interface CastResult {
   statuses?: Array<{ enemyId: string; status: SpellStatus }>;
 }
 
+/** 单敌伤害结算：五行相克倍率、破甲增伤、元素光环反应（异种元素追加爆裂/连锁） */
+export interface EnemyHitResult {
+  damage: number;
+  killed: boolean;
+  relation?: string;
+  reaction?: { name: string; damage: number };
+}
+
+export function damageEnemy(
+  combat: CombatState,
+  e: EnemyState,
+  raw: number,
+  rng: Rng,
+  opts?: { element?: Element; skipElement?: boolean },
+): EnemyHitResult {
+  let rawDmg = raw;
+  let relation: string | undefined;
+  if (opts?.element && !opts.skipElement) {
+    const mult = elementBeats(opts.element, e.element);
+    rawDmg = raw * mult;
+    relation = mult > 1 ? '克制' : mult < 1 ? '被克' : undefined;
+  }
+  // 破甲：敌人受伤 +25%
+  if (e.armorBreak > 0) rawDmg *= 1.25;
+  const dmg = Math.max(1, Math.round(rawDmg * (0.9 + rng.next() * 0.2)));
+  e.hp = Math.max(0, e.hp - dmg);
+  e.hitFlash = 0.18;
+  let killed = e.hp <= 0;
+  let reaction: { name: string; damage: number } | undefined;
+  let total = dmg;
+  // 五行反应：敌人存活时，异种元素命中在残留光环上爆发追加伤害，反应后光环转为本次元素
+  if (!killed && opts?.element && !opts.skipElement) {
+    const rx = resolveAura(e, opts.element, combat.elapsed);
+    if (rx) {
+      const extra = Math.max(1, Math.round(dmg * rx.mult));
+      e.hp = Math.max(0, e.hp - extra);
+      reaction = { name: rx.name, damage: extra };
+      total += extra;
+      killed = e.hp <= 0;
+    }
+  }
+  if (killed) {
+    e.alive = false;
+    combat.enemiesDefeated += 1;
+  }
+  return { damage: total, killed, relation, reaction };
+}
+
 function dealDamage(
   combat: CombatState,
   enemies: EnemyState[],
   raw: number,
   rng: Rng,
   opts?: { element?: Element; skipElement?: boolean },
-): { totalDamage: number; hits: Array<{ enemyId: string; damage: number; killed: boolean; relation?: string }> } {
-  const hits: Array<{ enemyId: string; damage: number; killed: boolean; relation?: string }> = [];
+): { totalDamage: number; hits: Array<{ enemyId: string } & EnemyHitResult> } {
+  const hits: Array<{ enemyId: string } & EnemyHitResult> = [];
   let totalDamage = 0;
   for (const e of enemies) {
-    let rawDmg = raw;
-    let relation: string | undefined;
-    if (opts?.element && !opts.skipElement) {
-      const mult = elementBeats(opts.element, e.element);
-      rawDmg = raw * mult;
-      relation = mult > 1 ? '克制' : mult < 1 ? '被克' : undefined;
-    }
-    // 破甲：敌人受伤 +25%
-    if (e.armorBreak > 0) rawDmg *= 1.25;
-    const dmg = Math.max(1, Math.round(rawDmg * (0.9 + rng.next() * 0.2)));
-    e.hp = Math.max(0, e.hp - dmg);
-    e.hitFlash = 0.18;
-    totalDamage += dmg;
-    const killed = e.hp <= 0;
-    if (killed) {
-      e.alive = false;
-      combat.enemiesDefeated += 1;
-    }
-    hits.push({ enemyId: e.id, damage: dmg, killed, relation });
+    const res = damageEnemy(combat, e, raw, rng, opts);
+    totalDamage += res.damage;
+    hits.push({ enemyId: e.id, ...res });
   }
   return { totalDamage, hits };
 }

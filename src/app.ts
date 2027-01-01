@@ -117,7 +117,7 @@ import {
 } from './core/golden';
 import { ensureCave } from './core/cave';
 import { ensureCustomSpells } from './core/customSpells';
-import { bossName, bossReward, rollBoss } from './core/boss';
+import { BOSS_DROP_NAMES, bossName, bossReward, rollBoss } from './core/boss';
 import { demonBlocksBreakthrough, ensureCultivation, innerDemonOf, relieveDemon, seclude } from './core/cultivation';
 import { goldenFingerDef } from './core/constants';
 import { createDeathModal, createReincarnationModal } from './ui/reincarnation';
@@ -1217,13 +1217,16 @@ export function createGameApp(root: HTMLElement): GameApp {
       }
       if (victory && combat.enemies.some((e) => e.boss)) {
         const wasEnraged = combat.enemies.some((e) => e.boss && (e.enrageTier ?? 0) >= 1);
-        const br = bossReward(state, wasEnraged);
+        const bossKind = combat.enemies.find((e) => e.boss)?.kind ?? 'demonLord';
+        const br = bossReward(state, wasEnraged, bossKind);
         state.character.spiritStones += br.stones;
         state.character.cultivation += br.cultivation;
         state.inventory = state.inventory ?? {};
         state.inventory.core = (state.inventory.core ?? 0) + 2;
         state.inventory.pill_break = (state.inventory.pill_break ?? 0) + 1;
-        lines.push(`魔君讨伐：灵石 +${br.stones}`, `魔君讨伐：修为 +${br.cultivation}`, '魔君讨伐：妖丹 ×2、破境丹 ×1');
+        for (const it of br.items) state.inventory[it.id] = (state.inventory[it.id] ?? 0) + it.count;
+        const dropText = br.items.map((it) => `${BOSS_DROP_NAMES[it.id] ?? it.id} ×${it.count}`).join('、');
+        lines.push(`魔君讨伐：灵石 +${br.stones}`, `魔君讨伐：修为 +${br.cultivation}`, '魔君讨伐：妖丹 ×2、破境丹 ×1', `魔君讨伐：${dropText}`);
         if (wasEnraged) lines.push('魔君讨伐（狂暴加成 ×1.5）：灵石与修为酬谢翻倍');
       }
       cleanupCombat();

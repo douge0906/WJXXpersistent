@@ -121,8 +121,8 @@ describe('阶段 21：狂暴后的战斗变化与奖励', () => {
   it('狂暴讨伐奖励 ×1.5', () => {
     const st = makeState(9);
     st.character.realmIndex = 3;
-    expect(bossReward(st)).toEqual({ stones: 90, cultivation: 40 });
-    expect(bossReward(st, true)).toEqual({ stones: 135, cultivation: 60 });
+    expect(bossReward(st)).toEqual(expect.objectContaining({ stones: 90, cultivation: 40 }));
+    expect(bossReward(st, true)).toEqual(expect.objectContaining({ stones: 135, cultivation: 60 }));
   });
 });
 

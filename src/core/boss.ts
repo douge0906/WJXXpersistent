@@ -51,13 +51,27 @@ export function rollBoss(state: GameState, poiKind: string, rng: Rng): BossRoll 
 export interface BossReward {
   stones: number;
   cultivation: number;
+  /** 魔君专属掉落（按魔君种类：罗睺→魔君残魂、幽姬→镇魂玉、无相→傀儡芯核；狂暴时残魂/镇魂玉加成） */
+  items: Array<{ id: string; count: number }>;
 }
 
+export const BOSS_DROP_NAMES: Record<string, string> = {
+  boss_soul: '魔君残魂',
+  ghost_jade: '镇魂玉',
+  puppet_core: '傀儡芯核',
+};
+
 /** 讨伐魔君的额外奖励（随境界成长；妖丹×2 与破境丹×1 由上层发放） */
-export function bossReward(state: GameState, enraged = false): BossReward {
+export function bossReward(state: GameState, enraged = false, kind: EnemyKind = 'demonLord'): BossReward {
   const r = state.character.realmIndex;
   const mult = enraged ? BOSS_ENRAGE_REWARD_MULT : 1;
-  return { stones: Math.round((60 + r * 10) * mult), cultivation: Math.round((25 + r * 5) * mult) };
+  const items =
+    kind === 'ghost'
+      ? [{ id: 'ghost_jade', count: enraged ? 3 : 2 }]
+      : kind === 'puppet'
+        ? [{ id: 'puppet_core', count: 1 }]
+        : [{ id: 'boss_soul', count: enraged ? 2 : 1 }];
+  return { stones: Math.round((60 + r * 10) * mult), cultivation: Math.round((25 + r * 5) * mult), items };
 }
 
 /** 狂暴阶段（0 常态 / 1 狂暴 / 2 嗜血）对应的伤害倍率 */

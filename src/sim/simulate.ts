@@ -28,6 +28,7 @@ import {
   systemTasks,
 } from '../core/golden';
 import { ensureCave, upgradeCave, cavePlant, caveHarvest, caveMatureIn, CAVE_CROPS } from '../core/cave';
+import { bossReward } from '../core/boss';
 import { createCustomSpell, ensureCustomSpells, MAX_CUSTOM_SPELLS } from '../core/customSpells';
 import { relieveDemon, seclude } from '../core/cultivation';
 import {
@@ -51,6 +52,7 @@ import {
   tameBeast,
   usePill,
   weaponAttackBonus,
+  addItem,
 } from '../core/arts';
 import {
   applyBeastSkillEffect,
@@ -187,6 +189,8 @@ export interface LifeResult {
   customCreated: number;
   bossKills: number;
   bossEnrages: number;
+  /** 魔君专属掉落入囊件数 */
+  bossDrops: number;
   /** 洞府晋升次数 */
   caveUpgrades: number;
   /** 灵田收获次数 */
@@ -257,6 +261,7 @@ export interface SimulationSummary {
   customCreated: number;
   bossKills: number;
   bossEnrages: number;
+  bossDrops: number;
   caveUpgrades: number;
   caveHarvests: number;
     devilBacklash: number;
@@ -616,7 +621,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     beastSkills: 0,
     reactions: 0,
     goldenUses: 0,
-    seclusions: 0, customCreated: 0, bossKills: 0, bossEnrages: 0, caveUpgrades: 0, caveHarvests: 0,
+    seclusions: 0, customCreated: 0, bossKills: 0, bossEnrages: 0, caveUpgrades: 0, caveHarvests: 0, bossDrops: 0,
     devilBacklash: 0,
     losses: 0,
     legacyPoints: 0,
@@ -647,6 +652,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     totals.bossEnrages += l.bossEnrages;
     totals.caveUpgrades += l.caveUpgrades;
     totals.caveHarvests += l.caveHarvests;
+    totals.bossDrops += l.bossDrops;
     totals.devilBacklash += l.devilBacklash;
     totals.legacyPoints += l.legacy;
   }
@@ -694,7 +700,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     lives: lives.map((l) => [
       l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins, l.losses,
       l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.trades,
-      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.reactions, l.goldenUses, l.seclusions, l.devilBacklash, l.customCreated, l.bossKills, l.bossEnrages, l.caveUpgrades, l.caveHarvests, l.legacy,
+      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.reactions, l.goldenUses, l.seclusions, l.devilBacklash, l.customCreated, l.bossKills, l.bossEnrages, l.caveUpgrades, l.caveHarvests, l.bossDrops, l.legacy,
     ]),
   })));
   return {
@@ -817,6 +823,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
   let bossKills = 0;
   let caveUpgrades = 0;
   let caveHarvests = 0;
+  let bossDrops = 0;
   let bossEnrages = 0;
     let seclusions = 0;
     let devilBacklash = 0;
@@ -885,6 +892,13 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
         const res = simulateCombat(st, kinds, lifeRng);
         bossKills += res.bossKills;
         bossEnrages += res.bossEnrages;
+        if (res.won && res.bossKills > 0) {
+          const br = bossReward(st, res.bossEnrages > 0, 'demonLord');
+          for (const it of br.items) {
+            addItem(st, it.id as never, it.count);
+            bossDrops += it.count;
+          }
+        }
         combats += 1;
         beastSkills += res.beastSkills;
         reactions += res.reactions;
@@ -1080,7 +1094,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       reactions,
       goldenUses,
       seclusions,
-      customCreated, bossKills, bossEnrages, caveUpgrades, caveHarvests, devilBacklash,
+      customCreated, bossKills, bossEnrages, caveUpgrades, caveHarvests, bossDrops, devilBacklash,
       losses,
       legacy: life.legacy,
       aiCalls: callsAfter - callsBefore,

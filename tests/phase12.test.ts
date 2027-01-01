@@ -194,13 +194,13 @@ describe('战斗难度（阶段 12）', () => {
     for (const k of seen) expect(ENEMY_KINDS).toContain(k);
   });
 
-  it('图鉴自动收录新敌人（共 55 项）', () => {
+  it('图鉴自动收录新敌人与魔君掉落物（共 60 项）', () => {
     const ids = CODEX_ENTRIES.map((e) => e.id);
     expect(ids).toContain('enemy:ghost');
     expect(ids).toContain('enemy:puppet');
     expect(ids).toContain('enemy:demonLord');
-    expect(CODEX_ENTRIES).toHaveLength(55);
-    expect(codexProgress(defaultMeta()).total).toBe(55);
+    expect(CODEX_ENTRIES).toHaveLength(60);
+    expect(codexProgress(defaultMeta()).total).toBe(60);
   });
 
   it('新局默认标准难度，可指定难度；旧存档缺失或非法难度时归一化为标准', () => {

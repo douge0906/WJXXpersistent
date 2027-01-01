@@ -63,6 +63,9 @@ export const MATERIAL_PRICE: Record<ItemId, number> = {
   crystal: 20,
   bone: 8,
   core: 36,
+  boss_soul: 120,
+  ghost_jade: 80,
+  puppet_core: 90,
 };
 
 /** 丹药基础价（中品价，其它品质按 QUALITY_MULT 折算） */
@@ -85,6 +88,8 @@ export const WEAPON_PRICE: Record<WeaponId, number> = {
   sword_iron: 90,
   sword_cold: 180,
   seal_crystal: 210,
+  sword_devour: 360,
+  puppet_arm: 300,
 };
 
 const MATERIAL_ICON: Record<ItemId, string> = {
@@ -97,6 +102,9 @@ const MATERIAL_ICON: Record<ItemId, string> = {
   crystal: 'rune_array',
   bone: 'rune_talisman',
   core: 'rune_array',
+  boss_soul: 'rune_talisman',
+  ghost_jade: 'rune_array',
+  puppet_core: 'rune_array',
 };
 
 const MATERIAL_GOODS: MarketGood[] = ITEM_IDS.map((id) => ({

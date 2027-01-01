@@ -132,9 +132,9 @@ describe('阶段 20：讨伐奖励与模拟集成', () => {
   it('讨伐奖励随境界成长', () => {
     const st = makeState(17);
     st.character.realmIndex = 3;
-    expect(bossReward(st)).toEqual({ stones: 90, cultivation: 40 });
+    expect(bossReward(st)).toEqual(expect.objectContaining({ stones: 90, cultivation: 40 }));
     st.character.realmIndex = 8;
-    expect(bossReward(st)).toEqual({ stones: 140, cultivation: 65 });
+    expect(bossReward(st)).toEqual(expect.objectContaining({ stones: 140, cultivation: 65 }));
   });
 
   it('模拟战斗：魔君可被讨伐且计入 bossKills', () => {

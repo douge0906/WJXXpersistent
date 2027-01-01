@@ -1755,6 +1755,57 @@ try {
   await page.click('#btn-cave-close');
   console.log('✓ 洞府经营：晋升「清修洞府」开二畦（灵石 500→350），播种凝露草，未熟禁采，成熟收获入囊');
 
+  // 26. 魔君专属掉落：讨伐罗睺得魔君残魂，以残魂锻造噬魂剑
+  await page.waitForSelector('#outcome-modal', { timeout: 15000 }).catch(() => {});
+  if (await page.locator('#outcome-modal').isVisible().catch(() => false)) {
+    await page.click('#btn-outcome-close').catch(() => {});
+  }
+  await page.waitForFunction(() => window.__wjxxDebug.getModal() === null && !window.__wjxxDebug.getCombat()?.active, null, { timeout: 15000 }).catch(() => {});
+  await page.evaluate(() => {
+    const dbg = window.__wjxxDebug;
+    const st = dbg.getState();
+    st.character.attributes = { physique: 99, comprehension: 99, luck: 99, mind: 99 };
+    dbg.setRealm(8);
+    st.character.hp = 99999; st.character.maxHp = 99999;
+    st.character.mp = 99999; st.character.maxMp = 99999;
+    st.inventory = { ...(st.inventory ?? {}), ore_cold: 2, core: 1 };
+    delete st.inventory.boss_soul;
+  });
+  await page.evaluate(() => window.__wjxxDebug.spawnBoss());
+  await page.waitForFunction(() => window.__wjxxDebug?.getCombat()?.active === true, null, { timeout: 8000 });
+  let dropsShown = false;
+  for (let i = 0; i < 1500; i++) {
+    if (await page.locator('#outcome-modal').isVisible().catch(() => false)) { dropsShown = true; break; }
+    if (i % 3 === 2) await page.keyboard.press('Digit7');
+    else if (i % 3 === 1) await page.keyboard.press('Digit1');
+    else await page.keyboard.press('KeyJ');
+    if (i % 25 === 24) await page.keyboard.press('Digit4');
+    await page.waitForTimeout(120);
+  }
+  assert(dropsShown, '魔君讨伐（掉落验证）应在限定步数内分出胜负');
+  await waitFor(page, '#outcome-modal', 30000, '魔君讨伐掉落结果弹窗');
+  const dropEffects = await page.locator('#outcome-effects').innerText();
+  assert(dropEffects.includes('魔君残魂'), `讨伐结算应含魔君残魂掉落行（实际：${dropEffects}）`);
+  const soulCount = await page.evaluate(() => window.__wjxxDebug.getState().inventory.boss_soul ?? 0);
+  assert(soulCount >= 1, `行囊应获得魔君残魂（实际：${soulCount}）`);
+  await page.screenshot({ path: resolve(outDir, '29_boss_drops.png') });
+  await page.click('#btn-outcome-close').catch(() => {});
+  await page.waitForFunction(() => window.__wjxxDebug.getModal() === null, null, { timeout: 15000 }).catch(() => {});
+  await page.evaluate(() => window.__wjxxDebug.openArts());
+  await page.waitForSelector('#arts-tab-forge', { timeout: 15000 });
+  await page.click('#arts-tab-forge');
+  await page.waitForSelector('#arts-weapon-sword_devour', { timeout: 15000 });
+  await page.click('#arts-weapon-sword_devour');
+  await page.waitForSelector('#btn-forge-strike', { timeout: 15000 });
+  for (let k = 0; k < 3; k++) {
+    await page.click('#btn-forge-strike').catch(() => {});
+    await page.waitForTimeout(400);
+  }
+  await page.waitForFunction(() => window.__wjxxDebug.getState().arts?.weapon?.id === 'sword_devour', null, { timeout: 8000 });
+  await page.screenshot({ path: resolve(outDir, '29_devour_sword.png') });
+  await page.click('#btn-arts-close').catch(() => {});
+  console.log('✓ 魔君专属掉落：讨伐罗睺结算含「魔君残魂」，入囊后于百艺锻台铸成噬魂剑');
+
   if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));
   }

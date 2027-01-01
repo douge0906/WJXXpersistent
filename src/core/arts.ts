@@ -16,11 +16,14 @@ export type ItemId =
   | 'ore_cold'
   | 'crystal'
   | 'bone'
-  | 'core';
+  | 'core'
+  | 'boss_soul'
+  | 'ghost_jade'
+  | 'puppet_core';
 
 export type Quality = 'low' | 'mid' | 'high' | 'perfect';
 export type PillId = 'pill_qi' | 'pill_heal' | 'pill_break' | 'pill_spirit';
-export type WeaponId = 'sword_iron' | 'sword_cold' | 'seal_crystal';
+export type WeaponId = 'sword_iron' | 'sword_cold' | 'seal_crystal' | 'sword_devour' | 'puppet_arm';
 export type TalismanId = 'tali_fire' | 'tali_guard' | 'tali_escape';
 export type FormationId = 'ju_ling' | 'hu_shen' | 'ju_cai';
 export type BeastKind = 'wolf' | 'tiger' | 'serpent';
@@ -42,6 +45,9 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   crystal: { id: 'crystal', name: '灵晶', kind: 'crystal', desc: '蕴含精纯灵气的晶石，百艺皆需。' },
   bone: { id: 'bone', name: '兽骨', kind: 'beast', desc: '妖兽留下的筋骨，可入药可炼器。' },
   core: { id: 'core', name: '妖丹', kind: 'beast', desc: '妖兽内丹，驯兽与炼丹的关键材料。' },
+  boss_soul: { id: 'boss_soul', name: '魔君残魂', kind: 'beast', desc: '魔君罗睺陨落后残存的一缕魂火，是噬魂剑的剑引。' },
+  ghost_jade: { id: 'ghost_jade', name: '镇魂玉', kind: 'beast', desc: '魔君幽姬魂飞后凝成的阴玉，可镇一切邪祟。' },
+  puppet_core: { id: 'puppet_core', name: '傀儡芯核', kind: 'beast', desc: '魔君无相体内跳动的玄冥芯核，傀儡之心。' },
 };
 
 export const ITEM_IDS = Object.keys(ITEM_DEFS) as ItemId[];
@@ -268,6 +274,20 @@ export const WEAPONS: WeaponDef[] = [
     desc: '寒铁淬火而成，剑出带霜。',
     need: { ore_iron: 1, ore_cold: 2 },
     bonus: 12,
+  },
+  {
+    id: 'sword_devour',
+    name: '噬魂剑',
+    desc: '以魔君残魂为引铸成的妖剑，剑锋贪噬敌气血。',
+    need: { ore_cold: 2, boss_soul: 1, core: 1 },
+    bonus: 22,
+  },
+  {
+    id: 'puppet_arm',
+    name: '玄冥傀儡臂',
+    desc: '傀儡芯核驱动的玄铁战臂，力逾千钧。',
+    need: { ore_iron: 2, puppet_core: 1 },
+    bonus: 18,
   },
   {
     id: 'seal_crystal',

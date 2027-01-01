@@ -33,6 +33,13 @@
 - 接线：app `openSeclusion` 工厂、`debug.openSeclusion/setInnerDemon`、采集/首访/战胜利消心魔钩子、心魔 ≥90 阻碍自动破境提示；模拟器 `seclusions/devilBacklash` 纳入哈希（每 50 步、权重偏短档）；E2E 第 20 步（长闭关 0→3933 修为、心魔 +62.7、死关走火入魔），截图 `29_seclusion.png`/`29_seclusion_backlash.png`。
 - 调参：初版产出 0.08/年 + 模拟每 12 步致百局全飞升且 phase8 两项梯度断言失败；终值产出 0.055/年、模拟每 50 步偏短档，phase8 首项断言改「过半飞升」正向口径（时间梯度由第二项保留）；标准百局平均境界 9、飞升 100、闭关 1722（入魔 38）、hash 937245010。229 项单测全绿，E2E 27 步全过。
 
+### 会话 54 —— 阶段 26：三宗声望与外交（声望折扣 / 献礼转投）
+
+- 完成阶段 26：`src/core/sect.ts` 新增 `SectState.regard` 与 `ensureSectRegard/sectRegard/adjustRegard/rivalOf/marketDiscountMult`——入宗本宗声望 50（`joinSect` 取 max 兜底历史零值），宗门任务完成 +2、大比按胜场 +2/胜，钳制 -100..100；`joinSect` 开放转投他门（献礼 50 灵石、原宗 -20、新宗 +30、赠礼照发、贡献重置 10），灵石不足或重投本宗被拒；`territoryRaidCheck` 战报点名声望最低的敌宗。`src/core/market.ts` 购价乘 `marketDiscountMult`（声望 100 → -20%）。`src/ui/sect.ts` 新增「三宗声望」区（`#sect-regard-<id>`），且三宗卡片常驻显示（本宗按钮禁用为「本宗门下」），已入宗也可转投。模拟器 `tryDiplomacy` 每 25 步低概率转投敌宗（`sectSwitches` 入哈希与 CLI）。
+- 验证：tsc 全绿；vitest 33 文件 / 315 项全绿（新增 `tests/phase26.test.ts` 11 项；`tests/phase10.test.ts` 旧「不可另投」断言按新语义更新）；build 成功（js 840.05 kB）；E2E 36 步全过（新增第 29 步：声望达标坊市九折购草 → 转投丹霞谷、原宗声望 -20，截图 `29_sect_regard.png`；顺带修复入宗按钮在常驻卡片下对本宗误点）。
+- 百局模拟（seed 20261231）：标准平均境界 8.99、飞升 100、战斗 8744 全胜、转投他门 66、hash 2270170992；轻松 1810959066、艰难 210719436、炼狱 428801642。
+- 下一步：阶段 6c 真实图像 API 出图验收（待配置 `VITE_IMAGE_API_*` 密钥）；或阶段 27 候选（声望里程碑：敌对宗门登门挑战/结盟大礼、随机事件池扩充）。
+
 ### 会话 53 —— 阶段 25：领地防御战（遇袭守成 / 失守脱离）
 
 - 完成阶段 25：`src/core/sect.ts` 新增 `territoryRaidCheck(state, opts?)`——须拜入宗门且有治下领地；冷却一日（游戏日，`flags.territoryRaidAt`），命中率 30%+治下数×5%（种子 = 种子^境界^日期^治下数 确定性）；目标取防务最低治下，守军战力 = 目标防务 + `tournamentPower`×0.3（战力含每块治下 +15），敌方 = 防务×(0.7–1.3)；守住缴获 `incomePerDay×3` 灵石、失守则该地移出 `territoriesHeld`；战报写入 `flags.territoryRaidMsg`。`src/ui/sect.ts`「领地争夺」区渲染时先判定并显示战报（`#sect-raid-msg`）；`src/app.ts` 调试接口 `raidTerritory()`（force 判定）供 E2E。模拟器 `tryTerritory` 内置遇袭结算，`territoryRaids/Repels/Lost` 入总计与哈希，CLI 打印「领地遇袭 N（守住 A · 失守 B）」。

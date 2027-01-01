@@ -2,6 +2,7 @@
 // 只负责表现与点击；贡献、物品扣除、奖励等判定全部走 core/sect 与 core/techniques 的确定性规则函数。
 import {
   territoryRaidCheck,
+  sectRegard, SECT_SWITCH_COST,
   attackTerritory,
   collectTerritory,
   ensureSectTerritories,
@@ -109,6 +110,7 @@ export function createSectModal(opts: SectModalOptions): SectModalHandle {
   };
 
   function renderJoin(): void {
+    bodyEl.appendChild(el('div', { className: 'sect-section-title', text: '三宗门庭' }));
     for (const def of SECTS) {
       bodyEl.appendChild(
         el(
@@ -134,14 +136,14 @@ export function createSectModal(opts: SectModalOptions): SectModalHandle {
             el('div', { className: 'sect-card-meta', text: `入门赠礼：灵石 +30、${giftText(def)}` }),
             el('div', { className: 'sect-card-foot' }, [
               button(
-                '拜入宗门',
+                state.sect?.id === def.id ? '本宗门下' : state.sect?.id ? `转投他门（${SECT_SWITCH_COST} 灵石）` : '拜入宗门',
                 'btn btn-small btn-primary',
                 () => {
                   const res = joinSect(state, def.id);
                   tournamentLog = [];
                   report(res.msg);
                 },
-                { id: `btn-sect-join-${def.id}` },
+                { id: `btn-sect-join-${def.id}`, disabled: state.sect?.id === def.id },
               ),
             ]),
           ],
@@ -356,6 +358,28 @@ export function createSectModal(opts: SectModalOptions): SectModalHandle {
     bodyEl.appendChild(wrap);
   }
 
+
+  function renderRegard(): void {
+    const sect = state.sect;
+    bodyEl.appendChild(el('div', { className: 'sect-section-title', text: '三宗声望' }));
+    const wrap = el('div', { className: 'sect-regard', attrs: { id: 'sect-regard' } });
+    wrap.appendChild(el('div', {
+      className: 'sect-territory-desc',
+      text: '完成任务与大比可提升本宗声望；声望越高，坊市购价越优（最高 -20%）。转投他门须献礼 50 灵石，原宗声望 -20。',
+    }));
+    for (const d of SECTS) {
+      const v = sectRegard(state, d.id);
+      const mine = sect?.id === d.id;
+      wrap.appendChild(
+        el('div', { className: `sect-regard-row${mine ? ' mine' : ''}` }, [
+          el('span', { text: `${d.name}${mine ? '（本宗）' : ''}` }),
+          el('span', { attrs: { id: `sect-regard-${d.id}` }, text: `${v}` }),
+        ]),
+      );
+    }
+    bodyEl.appendChild(wrap);
+  }
+
   function renderLibrary(): void {
     const list = availableTechniques(state);
     const learned = state.techniques?.learned ?? [];
@@ -481,6 +505,8 @@ export function createSectModal(opts: SectModalOptions): SectModalHandle {
         renderQuests();
         renderTournament();
     renderTerritory();
+    renderRegard();
+        renderJoin();
       }
     }
     messageEl.textContent = message;

@@ -93,12 +93,12 @@ describe('宗门 · 规则层（阶段 10）', () => {
     expect(state.sect).toEqual(defaultSect());
     state.sect = { ...defaultSect(), id: 'ghost_sect', contribution: 50 };
     ensureSect(state);
-    expect(state.sect.id).toBeNull();
+    expect(state.sect?.id).toBeNull();
     expect(state.sect.contribution).toBe(50);
     expect(sectOf(state)).toBeNull();
   });
 
-  it('拜入宗门：发放灵石与赠礼、贡献 +10、不可另投他门', () => {
+  it('拜入宗门：发放灵石与赠礼、贡献 +10、重投本宗被拒（阶段26起可献礼转投他门）', () => {
     const state = makeState();
     const beforeStones = state.character.spiritStones;
     const res = joinSect(state, 'danxia');
@@ -113,9 +113,13 @@ describe('宗门 · 规则层（阶段 10）', () => {
     expect(sectOf(state)?.name).toBe('丹霞谷');
     expect(sectRankName(state)).toBe('外门弟子');
 
-    const again = joinSect(state, 'qingyun');
+    const again = joinSect(state, 'danxia');
     expect(again.ok).toBe(false);
-    expect(again.msg).toBe('你已拜入「丹霞谷」，不可另投他门。');
+    expect(again.msg).toContain('无需重复拜入');
+    const switched = joinSect(state, 'qingyun');
+    expect(switched.ok).toBe(true);
+    expect(switched.msg).toContain('转投');
+    expect(state.sect?.id).toBe('qingyun');
 
     const bad = joinSect(makeState(), 'no_such_sect');
     expect(bad.ok).toBe(false);

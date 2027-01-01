@@ -102,6 +102,8 @@ export interface SectState {
   joinedAt: number;
   /** 已掌控领地 id（阶段 24，旧档缺失经 ensureSectTerritories 补齐） */
   territoriesHeld?: string[];
+  /** 三宗声望（-100..100，阶段 26）；缺失经 ensureSectRegard 补齐 */
+  regard?: Record<string, number>;
   /** 上次收取领地收益的游玩时间（毫秒） */
   territoryLastCollectAt?: number;
 }
@@ -163,13 +165,33 @@ export function joinSect(state: GameState, sectId: string): SectResult {
   const def = sectDef(sectId);
   if (!def) return { ok: false, msg: '并无此宗门。' };
   const sect = ensureSect(state);
+  if (sect.id === sectId) {
+    return { ok: false, msg: `你已拜入「${def.name}」，无需重复拜入。` };
+  }
   if (sect.id) {
-    const cur = sectDef(sect.id);
-    return { ok: false, msg: `你已拜入「${cur?.name ?? sect.id}」，不可另投他门。` };
+    // 转投他门（阶段 26）：献礼 50 灵石，原宗声望 -20，新宗声望 +30
+    if (state.character.spiritStones < SECT_SWITCH_COST) {
+      return { ok: false, msg: `转投他门须献礼 ${SECT_SWITCH_COST} 灵石，现有 ${state.character.spiritStones}。` };
+    }
+    const oldId = sect.id;
+    const oldDef = sectDef(oldId);
+    const regard = ensureSectRegard(state);
+    regard[oldId] = Math.max(-100, Math.min(100, (regard[oldId] ?? 0) - 20));
+    state.character.spiritStones -= SECT_SWITCH_COST;
+    sect.id = sectId;
+    sect.contribution = 10;
+    sect.joinedAt = state.playTimeMs;
+    regard[sectId] = Math.max(-100, Math.min(100, (regard[sectId] ?? 0) + 30));
+    state.character.spiritStones += SECT_JOIN_STONES;
+    for (const g of def.gift) addItem(state, g.id, g.count);
+    const gifts2 = [`灵石 +${SECT_JOIN_STONES}`, ...def.gift.map((g) => `${ITEM_DEFS[g.id].name} ×${g.count}`)].join('、');
+    return { ok: true, msg: `叛出「${oldDef?.name ?? oldId}」转投「${def.name}」，献礼 -${SECT_SWITCH_COST} 灵石，获赠 ${gifts2}，贡献重置为 10。` };
   }
   sect.id = sectId;
   sect.contribution = 10;
   sect.joinedAt = state.playTimeMs;
+  const regard0 = ensureSectRegard(state);
+  regard0[sectId] = Math.max(regard0[sectId] ?? 0, 50);
   state.character.spiritStones += SECT_JOIN_STONES;
   for (const g of def.gift) addItem(state, g.id, g.count);
   const gifts = [`灵石 +${SECT_JOIN_STONES}`, ...def.gift.map((g) => `${ITEM_DEFS[g.id].name} ×${g.count}`)].join('、');
@@ -321,6 +343,7 @@ export function takeSectQuest(state: GameState, questId: string): SectResult {
   const beforeRank = sectRankOf(sect.contribution);
   sect.contribution += def.contribution;
   sect.questsDone += 1;
+  if (sect.id) adjustRegard(state, sect.id, 2);
   state.character.spiritStones += def.stones;
   state.character.cultivation += def.cultivation;
   state.flags[`sectQuest:${questId}`] = state.playTimeMs;
@@ -406,6 +429,7 @@ export function holdTournament(state: GameState): TournamentResult {
   const beforeRank = sectRankOf(sect.contribution);
   sect.contribution += contribution;
   sect.tournaments += 1;
+  if (wins > 0) adjustRegard(state, sect.id, wins * 2);
   if (champion) sect.tournamentWins += 1;
   state.character.spiritStones += stones;
   state.character.cultivation += cultivation;
@@ -569,12 +593,61 @@ export function territoryRaidCheck(state: GameState, opts?: { force?: boolean })
   if (guard >= foe) {
     const reward = def.incomePerDay * 3;
     state.character.spiritStones += reward;
-    const msg = `敌袭「${def.name}」被守军击退，缴获物资灵石 +${reward}。`;
+    const rv = rivalOf(state);
+    const msg = rv ? `「${rv.name}」遣人袭扰「${def.name}」，被守军击退，缴获物资灵石 +${reward}。` : `敌袭「${def.name}」被守军击退，缴获物资灵石 +${reward}。`;
     state.flags.territoryRaidMsg = msg;
     return { ok: true, msg, territoryId: target, repelled: true, rewardStones: reward };
   }
   sect.territoriesHeld = held.filter((id) => id !== target);
-  const msg = `「${def.name}」遇袭失守，已脱离宗门治下。`;
+  const rv2 = rivalOf(state);
+  const msg = rv2 ? `「${rv2.name}」来袭，「${def.name}」失守脱离治下。` : `「${def.name}」遇袭失守，已脱离宗门治下。`;
   state.flags.territoryRaidMsg = msg;
   return { ok: true, msg, territoryId: target, repelled: false };
+}
+
+
+// ---------- 三宗声望与外交（阶段 26） ----------
+
+export const SECT_SWITCH_COST = 50;
+
+/** 归一化三宗声望：缺失时本宗默认 50、他宗默认 0，钳制 -100..100 */
+export function ensureSectRegard(state: GameState): Record<string, number> {
+  const sect = ensureSect(state);
+  if (!sect.regard || typeof sect.regard !== 'object') sect.regard = {};
+  for (const d of SECTS) {
+    const v = sect.regard[d.id];
+    sect.regard[d.id] = typeof v === 'number' && Number.isFinite(v) ? Math.max(-100, Math.min(100, v)) : d.id === sect.id ? 50 : 0;
+  }
+  return sect.regard;
+}
+
+export function sectRegard(state: GameState, sectId: string): number {
+  return ensureSectRegard(state)[sectId] ?? 0;
+}
+
+export function adjustRegard(state: GameState, sectId: string, delta: number): number {
+  const r = ensureSectRegard(state);
+  r[sectId] = Math.max(-100, Math.min(100, (r[sectId] ?? 0) + delta));
+  return r[sectId];
+}
+
+/** 声望最低的他宗（敌对候选）；未拜入任何宗门时为 null */
+export function rivalOf(state: GameState): SectDef | null {
+  const own = state.sect?.id;
+  if (!own) return null;
+  const r = ensureSectRegard(state);
+  let best: SectDef | null = null;
+  for (const d of SECTS) {
+    if (d.id === own) continue;
+    if (!best || (r[d.id] ?? 0) < (r[best.id] ?? 0)) best = d;
+  }
+  return best;
+}
+
+/** 坊市购价折扣倍率：本宗声望 0..100 → 最高 -20%；未入宗门为 1 */
+export function marketDiscountMult(state: GameState): number {
+  const own = state.sect?.id;
+  if (!own) return 1;
+  const v = Math.max(0, Math.min(100, sectRegard(state, own)));
+  return 1 - v / 500;
 }

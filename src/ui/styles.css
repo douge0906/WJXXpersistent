@@ -2558,3 +2558,24 @@ html.font-large .poi-label {
   color: #8a5a16;
   font-weight: 600;
 }
+
+/* 阶段 26：三宗声望 */
+.sect-regard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid rgba(150, 118, 58, 0.35);
+  border-radius: 8px;
+  padding: 10px;
+  background: rgba(255, 250, 238, 0.6);
+}
+.sect-regard-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.sect-regard-row.mine {
+  color: #7a5c1d;
+  font-weight: 600;
+}

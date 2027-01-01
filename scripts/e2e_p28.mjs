@@ -1821,7 +1821,7 @@ try {
   });
   await page.waitForSelector('#sect-modal', { timeout: 8000 });
   const joinBtn = page.locator('#btn-sect-join-qingyun');
-  if (await joinBtn.count()) await joinBtn.click();
+  if ((await joinBtn.count()) && (await joinBtn.isEnabled().catch(() => false))) await joinBtn.click();
   await page.waitForTimeout(400);
   const attackBtn = page.locator('#btn-territory-attack-vein');
   await attackBtn.waitFor({ state: 'visible', timeout: 8000 });
@@ -1869,6 +1869,50 @@ try {
   await page.screenshot({ path: 'docs/screenshots/29_territory_defense.png' });
   await page.locator('#btn-sect-close').click().catch(() => {});
   console.log('✓ 领地防御战：敌袭青石矿脉被守军击退，缴获灵石 +90，战报显示于宗门面板');
+
+// 29. 阶段26：三宗声望——入宗声望、坊市折扣、转投他门
+  await page.evaluate(() => {
+    const d = window.__wjxxDebug;
+    d.getState().character.spiritStones = 999;
+    d.openSect();
+  });
+  await page.waitForSelector('#sect-regard-qingyun', { timeout: 8000 });
+  const regardQ = Number((await page.textContent('#sect-regard-qingyun'))?.trim());
+  assert(regardQ >= 50, `本宗声望应不少于 50（实际：${regardQ}）`);
+  await page.locator('#btn-sect-close').click().catch(() => {});
+  await page.waitForFunction(() => window.__wjxxDebug?.getModal() === null, null, { timeout: 8000 }).catch(() => {});
+  const stonesBeforeBuy = await page.evaluate(() => {
+    window.__wjxxDebug.getState().character.spiritStones = 999;
+    window.__wjxxDebug.openMarket();
+    return 999;
+  });
+  await page.waitForSelector('#market-modal', { timeout: 8000 });
+  await page.locator('[data-good="m_herb_dew"]').waitFor({ state: 'visible', timeout: 8000 });
+  await page.click('#btn-market-buy-m_herb_dew');
+  await page.waitForTimeout(400);
+  const stonesAfterBuy = await page.evaluate(() => window.__wjxxDebug.getState().character.spiritStones);
+  assert(stonesBeforeBuy - stonesAfterBuy === 7, `声望折扣：凝露草应花 7 灵石（实际花 ${stonesBeforeBuy - stonesAfterBuy}）`);
+  await page.locator('#btn-market-close').click().catch(() => {});
+  await page.waitForFunction(() => window.__wjxxDebug?.getModal() === null, null, { timeout: 8000 }).catch(() => {});
+  const beforeSwitch = await page.evaluate(() => {
+    const d = window.__wjxxDebug;
+    const st = d.getState();
+    st.character.spiritStones = 999;
+    d.openSect();
+    return st.sect?.regard?.qingyun ?? -1;
+  });
+  await page.waitForSelector('#btn-sect-join-danxia', { timeout: 8000 });
+  await page.locator('#btn-sect-join-danxia').click();
+  await page.waitForTimeout(500);
+  const afterSwitch26 = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { id: st.sect?.id, regardQingyun: st.sect?.regard?.qingyun };
+  });
+  assert(afterSwitch26.id === 'danxia', `转投后应拜入丹霞谷（实际：${afterSwitch26.id}）`);
+  assert(afterSwitch26.regardQingyun === beforeSwitch - 20, `原宗声望应降 20（转投前 ${beforeSwitch}，实际 ${afterSwitch26.regardQingyun}）`);
+  await page.screenshot({ path: 'docs/screenshots/29_sect_regard.png' });
+  await page.locator('#btn-sect-close').click().catch(() => {});
+  console.log('✓ 三宗声望：本宗声望达标享坊市折扣，转投丹霞谷后原宗声望 -20');
 
 if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));

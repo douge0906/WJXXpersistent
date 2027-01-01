@@ -106,6 +106,7 @@ import { createMapModal } from './ui/map';
 import { createMarketModal } from './ui/market';
 import { createSectModal } from './ui/sect';
 import { territoryRaidCheck, sectChallenge } from './core/sect';
+import { notePoiVisit } from './core/regionEvents';
 import { createTeleportModal } from './ui/teleport';
 import { createGoldenModal } from './ui/golden';
 import { createCaveModal, type CaveModalHandle } from './ui/cave';
@@ -137,6 +138,7 @@ declare global {
       getRender(): RenderDebug | null;
       getCombat(): CombatState;
       getModal(): string | null;
+      getLocks(): { modalOpen: boolean; actionLock: boolean; combatActive: boolean };
       getAiConfigured(): boolean;
       getWorldPois(): Array<{ id: string; name: string; kind: string; x: number; y: number }>;
       forceEncounter(trigger?: string): Promise<void>;
@@ -1318,6 +1320,10 @@ export function createGameApp(root: HTMLElement): GameApp {
 
   const showPoiStory = (poi: Poi, intro: { title: string; description: string; rumor?: string }): void => {
     modalOpen = true;
+    if (state) {
+      const chainRes = notePoiVisit(state, poi.kind);
+      if (chainRes) toast.show(chainRes.msg);
+    }
     worldRender?.setInputEnabled(false);
     clear(modalLayer);
     modalLayer.appendChild(
@@ -2096,6 +2102,7 @@ export function createGameApp(root: HTMLElement): GameApp {
       const modal = modalLayer.querySelector('.modal');
       return modal ? modal.id : null;
     },
+    getLocks: () => ({ modalOpen, actionLock, combatActive: combat.active }),
     getAiConfigured: () => runtime.isConfigured(),
     getWorldPois: () =>
       world ? world.pois.map((p) => ({ id: p.id, name: p.name, kind: p.kind, x: p.x, y: p.y })) : [],

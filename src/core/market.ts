@@ -2,6 +2,7 @@
 // 坊市只改角色灵石与背包/法宝；价格与库存固定，便于模拟与回放复现。
 import { realmName } from './constants';
 import { marketDiscountMult } from './sect';
+import { chainDiscountMult } from './regionEvents';
 import {
   ITEM_DEFS,
   ITEM_IDS,
@@ -177,7 +178,7 @@ export function buyGood(state: GameState, goodId: string): MarketResult {
   if (good.minRealm && c.realmIndex < good.minRealm) {
     return { ok: false, msg: `境界不足：需 ${realmName(good.minRealm)} 方可购买。` };
   }
-  const price = Math.max(1, Math.round(good.price * marketDiscountMult(state)));
+  const price = Math.max(1, Math.round(good.price * marketDiscountMult(state) * chainDiscountMult(state)));
   if (c.spiritStones < price) {
     return { ok: false, msg: `灵石不足：需 ${price}，现有 ${c.spiritStones}。` };
   }

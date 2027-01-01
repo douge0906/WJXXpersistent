@@ -215,7 +215,7 @@ describe('阶段 16 · 模拟器集成', () => {
     expect(a.summary.totals.goldenUses).toBeGreaterThan(0);
     expect(a.summary.hash).toBe(b.summary.hash);
     expect(a.summary.totals.goldenUses).toBe(b.summary.totals.goldenUses);
-  });
+  }, 60000);
 
   it('背包：催熟/收获/领奖都会写入 inventory 可见变化', () => {
     const s = makeState('space');

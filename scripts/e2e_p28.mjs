@@ -794,6 +794,11 @@ try {
     };
   });
   assert(sectBefore.sectId === null, `初始应尚未拜入宗门（实际 ${sectBefore.sectId}）`);
+  await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    delete st.flags.lastPoiKind;
+    delete st.flags.lastPoiAt;
+  });
   await page.evaluate((id) => window.__wjxxDebug.forcePoi(id), sectPoi.id);
   await waitFor(page, '#poi-modal', 15000, '宗门地标介绍弹窗');
   assert((await page.locator('#btn-poi-sect').count()) === 1, '宗门地标应有「拜入宗门」入口');
@@ -2011,6 +2016,76 @@ try {
   await page.screenshot({ path: 'docs/screenshots/29_tribulation_guard.png' });
   await page.locator('#btn-breakthrough-close').click().catch(() => {});
   console.log('✓ 渡劫护法：选定护身符箓并引雷，日志记录天雷伤害 -25%，渡劫落幕');
+
+  // 第 33 步：区域事件链（灵脉后访坊市触发折扣，购买价含 0.8 倍率）
+  const marketPoi33 = await page.evaluate(() => window.__wjxxDebug.getWorldPois().find((pp) => pp.kind === 'market'));
+  assert(marketPoi33, '世界应有坊市地标');
+  const preChain = await page.evaluate(async (marketId) => {
+    const d = window.__wjxxDebug;
+    const st = d.getState();
+    document.querySelector('#btn-breakthrough-close')?.click();
+    await new Promise((r) => setTimeout(r, 300));
+    st.flags.lastPoiKind = 'vein';
+    st.flags.lastPoiAt = st.playTimeMs;
+    delete st.flags.chainCd_chain_vein_market;
+    delete st.flags.chainDiscountUntil;
+    st.character.spiritStones = 999;
+    const regard = st.sect?.id ? (st.sect.regard?.[st.sect.id] ?? 50) : 0;
+    const sectMult = st.sect?.id ? 1 - Math.max(0, Math.min(100, regard)) / 500 : 1;
+    const expected = Math.max(1, Math.round(8 * sectMult * 0.8));
+    await d.forcePoi(marketId);
+    return { stones: st.character.spiritStones, expected };
+  }, marketPoi33.id);
+  let poiReady = false;
+  for (let attempt = 0; attempt < 4 && !poiReady; attempt++) {
+    try {
+      await page.waitForSelector('#btn-poi-market', { timeout: 3000 });
+      poiReady = true;
+    } catch {
+      const retryBtn = page.locator('#btn-ai-error-retry');
+      if (await retryBtn.count()) {
+        await retryBtn.first().click().catch(() => {});
+      } else {
+        await page.evaluate(async (id) => { await window.__wjxxDebug.forcePoi(id); }, marketPoi33.id).catch(() => {});
+      }
+    }
+  }
+  if (!poiReady) {
+    const diag2 = await page.evaluate(async (marketId) => {
+      const d = window.__wjxxDebug;
+      const before = { modal: d.getModal(), locks: d.getLocks(), worldPois: d.getWorldPois().length, hasPoi: d.getWorldPois().some((p) => p.id === marketId) };
+      let err = null;
+      try { await d.forcePoi(marketId); } catch (e) { err = String(e && e.message || e); }
+      await new Promise((r) => setTimeout(r, 600));
+      return {
+        err,
+        before,
+        afterModal: d.getModal(),
+        afterLocks: d.getLocks(),
+        poiModal: !!document.querySelector('#poi-modal'),
+        marketBtn: !!document.querySelector('#btn-poi-market'),
+        btnIds: [...document.querySelectorAll('button')].map((b) => b.id).filter(Boolean).join(',').slice(0, 300),
+        layerText: (document.querySelector('#modal-layer')?.textContent ?? '').slice(0, 240),
+      };
+    }, marketPoi33.id);
+    assert(false, 'step33 diag2: ' + JSON.stringify(diag2));
+  }
+  const chainActive = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return (st.flags.chainDiscountUntil ?? 0) > st.playTimeMs;
+  });
+  assert(chainActive, '先后访灵脉与坊市应触发区域事件链折扣旗标');
+  await page.locator('#btn-poi-market').click();
+  await page.waitForSelector('#btn-market-buy-m_herb_dew', { timeout: 8000 });
+  await page.locator('#btn-market-buy-m_herb_dew').click();
+  await page.waitForTimeout(300);
+  const afterChainBuy = await page.evaluate(() => window.__wjxxDebug.getState().character.spiritStones);
+  assert(preChain.stones - afterChainBuy === preChain.expected, '事件链折扣后买价应为 ' + preChain.expected + '（实际支出 ' + (preChain.stones - afterChainBuy) + '）');
+  await page.screenshot({ path: 'docs/screenshots/29_region_chain.png' });
+  await page.locator('#btn-market-close').click().catch(() => {});
+  await page.waitForTimeout(300);
+  await page.locator('#poi-modal .modal-actions button').last().click().catch(() => {});
+  console.log('✓ 区域事件链：灵脉后访坊市触发灵脉外溢，买凝露草按折扣价结算');
 
 if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));

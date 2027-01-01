@@ -73,6 +73,7 @@ import {
   guardianOptions,
   pendingGuardianReduce,
 } from '../core/breakthrough';
+import { notePoiVisit } from '../core/regionEvents';
 import { rollCharacter } from '../core/character';
 import {
   MAX_ACTIVE_TECHNIQUES,
@@ -172,6 +173,7 @@ export interface LifeResult {
   tribulationsPassed: number;
   tribulationGuards: number;
   discoveries: number;
+  regionChains: number;
   gathers: number;
   crafted: number;
   trades: number;
@@ -274,6 +276,7 @@ export interface SimulationSummary {
     tribulationsPassed: number;
     tribulationGuards: number;
     discoveries: number;
+    regionChains: number;
     gathers: number;
     crafted: number;
     trades: number;
@@ -687,6 +690,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     tribulationsPassed: 0,
     tribulationGuards: 0,
     discoveries: 0,
+    regionChains: 0,
     gathers: 0,
     crafted: 0,
     trades: 0,
@@ -713,6 +717,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     totals.tribulationsPassed += l.tribulationsPassed;
     totals.tribulationGuards += l.tribulationGuards;
     totals.discoveries += l.discoveries;
+    totals.regionChains += l.regionChains;
     totals.gathers += l.gathers;
     totals.crafted += l.crafted;
     totals.trades += l.trades;
@@ -787,7 +792,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     codexFound: base.codexFound,
     lives: lives.map((l) => [
       l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins, l.losses,
-      l.breakthroughs, l.tribulations, l.tribulationsPassed, l.tribulationGuards, l.discoveries, l.gathers, l.crafted, l.trades,
+      l.breakthroughs, l.tribulations, l.tribulationsPassed, l.tribulationGuards, l.discoveries, l.regionChains, l.gathers, l.crafted, l.trades,
       l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.reactions, l.goldenUses, l.seclusions, l.devilBacklash, l.customCreated, l.bossKills, l.bossEnrages, l.caveUpgrades, l.caveHarvests, l.bossDrops, l.territoryWins, l.territoryStones, l.territoryRaids, l.territoryRepels, l.territoryLost, l.sectSwitches, l.sectChallenges, l.sectChallengeWins, l.sectGifts, l.shopBuys, l.legacy,
     ]),
   })));
@@ -897,6 +902,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
     let tribulationsPassed = 0;
     let tribulationGuards = 0;
     let discoveries = 0;
+    let regionChains = 0;
     let gathers = 0;
     let crafted = 0;
     let trades = 0;
@@ -953,6 +959,8 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
         visited.add(poi.id);
         st.visitedPoiIds.push(poi.id);
       }
+      const chainRes = notePoiVisit(st, poi.kind);
+      if (chainRes) regionChains += 1;
 
       // 1) 采集
       if (poi.kind === 'herb' || poi.kind === 'vein' || poi.kind === 'den') {
@@ -1197,6 +1205,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       tribulationsPassed,
       tribulationGuards,
       discoveries,
+      regionChains,
       gathers,
       crafted,
       trades,

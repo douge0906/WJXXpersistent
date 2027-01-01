@@ -1079,3 +1079,14 @@
 ### 下一步
 
 - 阶段 30 候选：区域事件链、AI 叙事事件接入规则层、宗门大比观战/赌注；阶段 6c 真实图像 API 出图验收（待 `VITE_IMAGE_API_*` 密钥）。
+
+## 会话58（2027-01-01）· 阶段 30 区域事件链（v0.53.0）
+
+- 新建 `src/core/regionEvents.ts`：`REGION_CHAINS` 四条地标连锁——灵脉→坊市「灵脉外溢」（坊市购价 8 折，持续 2 日）、妖穴→灵田「妖窟清剿」（下次采集 +1）、遗迹→秘境「古阵共鸣」（修为 +40）、坊市→宗门「名声远播」（本宗声望 +5，无宗门则灵石 +30）；`CHAIN_WINDOW_MS=1200000`、`CHAIN_COOLDOWN_MS=600000`；导出 `notePoiVisit`、`chainDiscountMult`、`chainGatherBonus`。
+- 接线：`market.ts` 购价乘 `chainDiscountMult`；`arts.ts` 采集加 `chainGatherBonus`；`app.ts` 地标故事弹窗开头调用 `notePoiVisit` 并 toast；`guide.ts` 补一句区域事件链；模拟器采到访处的 `notePoiVisit` 统计 `regionChains` 入哈希与 CLI（百局 8106）。
+- 修复：E2E 第 33 步原先用早期 `pois` 快照（跨存档卷后世界地标 ID 不同导致 `hasPoi:false`，forcePoi 无操作），改为现取 `getWorldPois()` 的坊市地标。
+- 验证：`tests/phase30.test.ts` 10 项；全量 vitest 37 文件 353 项；build 成功；E2E 40 步（新增第 33 步：灵脉后访坊市触发灵脉外溢，买凝露草按折价结算）；模拟标准哈希 609150962（轻松 1067800328 / 艰难 977726572 / 炼狱 1816067191），区域事件链 8106 次。
+
+### 下一步
+
+- 阶段 30 已完成：区域事件链（见会话 58）。阶段 31 候选：美术全面升级（渲染管线/光照/水面动画/环境粒子/植被多样/UI 动效）、AI 叙事事件接入规则层、宗门大比观战/赌注；阶段 6c 真实图像 API 出图验收（待 `VITE_IMAGE_API_*` 密钥）。

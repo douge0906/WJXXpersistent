@@ -2,6 +2,7 @@
 // 全部为确定性纯逻辑：概率只通过传入的 Rng 产生，UI 只负责表现与小游戏输入。
 import type { Rng } from './rng';
 import type { GameState } from './types';
+import { chainGatherBonus } from './regionEvents';
 import { caveAlchemyBonus } from './cave';
 import { tryBreakthrough } from './game';
 import { techniqueCultivationMult, techniqueGatherBonus } from './techniques';
@@ -664,6 +665,11 @@ export function gatherAtPoi(
   if (fingerBonus > 0) {
     res.items[0].count += fingerBonus;
     res.msg = `采得：${res.items.map((it) => `${ITEM_DEFS[it.id].name}×${it.count}`).join('、')}（金手指 +${fingerBonus}）`;
+  }
+  const chainBonus = chainGatherBonus(state);
+  if (chainBonus > 0) {
+    res.items[0].count += chainBonus;
+    res.msg = `采得：${res.items.map((it) => `${ITEM_DEFS[it.id].name}×${it.count}`).join('、')}（区域事件链 +${chainBonus}）`;
   }
   for (const it of res.items) addItem(state, it.id, it.count);
   state.flags[`gather:${poi.id}`] = state.playTimeMs;

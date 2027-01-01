@@ -364,7 +364,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     let handle: { root: HTMLDivElement; destroy(): void } | null = null;
     handle = createBreakthroughModal({
       state,
-      talentReduce: hasTalent(meta, 'talent_tribulation') ? 0.2 : 0,
+      talentReduce: (hasTalent(meta, 'talent_tribulation') ? 0.2 : 0) + (typeof state.flags.legacyTribulationReduce === 'number' ? state.flags.legacyTribulationReduce : 0),
       onChanged: (message, kind) => {
         if (!state) return;
         saveCurrent(state);
@@ -423,6 +423,7 @@ export function createGameApp(root: HTMLElement): GameApp {
     handle = createReincarnationModal({
       meta,
       onChanged: (message) => {
+        saveMeta(meta);
         if (message) toast.show(message);
         playSfx('success');
       },

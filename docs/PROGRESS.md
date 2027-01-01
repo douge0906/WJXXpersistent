@@ -1055,4 +1055,16 @@
 
 ### 下一步
 
-- 阶段 28 候选：天劫观礼/渡劫护法、轮回商店扩容、区域事件链、AI 叙事事件接入规则层；阶段 6c 真实图像 API 出图验收（待 `VITE_IMAGE_API_*` 密钥）。
+- 阶段 28 已完成：轮回商铺（见会话 56）。阶段 29 候选：渡劫护法选择（天劫前选兽/选符决定增益）、区域事件链（地标连锁事件）、AI 叙事事件接入规则层；阶段 6c 真实图像 API 出图验收（待 `VITE_IMAGE_API_*` 密钥）。
+
+## 会话56（2027-01-01）· 阶段 28 轮回商铺（v0.51.0）
+
+- `REINCARNATION_SHOP` 六件：前世积蓄（+60 灵石/级，max5，2 点起）、宿世根骨（+5% 上限/级，max3）、宿世慧根（+2 悟性/级，max3）、旧日同门（开局拜入青云宗贡献 30，max1）、幼年灵宠（开局苍狼亲密度 20，max1）、护道残符（天劫伤害 -10%，max1）；`buyShopItem/shopLevel/shopCost`，价格 `baseCost+level`。
+- `MetaState.reincarnationShop` 持久化（defaultMeta/normalizeShopMap）；`applyLegacyToState` 开局结算（根骨与天赋不灭真身叠乘写 `legacyStatMult`）；护道残符写 `flags.legacyTribulationReduce=0.1`，app 与模拟器 `talentReduce` 叠加。顺带修复：轮回面板 `onChanged` 未落盘，补 `saveMeta(meta)`（天赋购买同样受益）。
+- UI：轮回传承弹窗商铺区 `#shop-list`、`#btn-shop-<id>`（等级/价格/满级禁用）。
+- 模拟：每世结算后按概率逐级购入，`shopBuys` 入哈希与 CLI。百局标准种子 20261231 商铺购入 14 次。
+- 验证：`tests/phase28.test.ts` 9 项；全量 vitest 35 文件 334 项；build 成功；E2E 38 步（新增第 31 步：购入前世积蓄耗 2 点并落盘）；模拟标准哈希 117388595（轻松 1371798503 / 艰难 2335677183 / 炼狱 2058178565）。
+
+### 下一步
+
+- 阶段 29 候选：渡劫护法选择、区域事件链、AI 叙事事件接入规则层；阶段 6c 真实图像 API 出图验收（待 `VITE_IMAGE_API_*` 密钥）。

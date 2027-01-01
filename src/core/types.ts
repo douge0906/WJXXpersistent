@@ -145,6 +145,8 @@ export interface MetaState {
   legacyTotal: number;
   /** 已解锁的传承天赋 id（见 core/reincarnation） */
   talents: string[];
+  /** 轮回商铺等级（见 core/reincarnation） */
+  reincarnationShop?: Record<string, number>;
   /** 前世记录（最近 8 世） */
   pastLives: PastLife[];
   /** 全局图鉴：条目 id → 首次发现时间戳 */

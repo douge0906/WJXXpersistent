@@ -3,6 +3,8 @@ import { lifespanFor, realmName } from './constants';
 import type { GameState, MetaState, PastLife } from './types';
 import { addJournal } from './game';
 import { saveMeta } from './save';
+import { BEAST_NAMES, ensureArts } from './arts';
+import { ensureSect, ensureSectRegard } from './sect';
 
 export interface LegacyTalent {
   id: string;
@@ -51,6 +53,58 @@ export function unlockTalent(meta: MetaState, id: string): { ok: boolean; msg: s
 }
 
 /** 本世坐化后可获得的传承点：保底 1，境界与探索、图鉴累积加成 */
+export interface ReincarnationShopItem {
+  id: string;
+  name: string;
+  desc: string;
+  /** 1 级所需传承点；每升一级 +1 */
+  baseCost: number;
+  maxLevel: number;
+  icon: string;
+}
+
+/** 轮回商铺：用传承点逐级购买、跨轮回永久生效 */
+export const REINCARNATION_SHOP: ReincarnationShopItem[] = [
+  { id: 'shop_wealth', name: '前世积蓄', desc: '每级新一世开局多带 60 灵石（最多 5 级）。', baseCost: 2, maxLevel: 5, icon: 'icon_pill' },
+  { id: 'shop_vitality', name: '宿世根骨', desc: '每级气血与灵力上限 +5%（最多 3 级）。', baseCost: 3, maxLevel: 3, icon: 'portrait_hero' },
+  { id: 'shop_insight', name: '宿世慧根', desc: '每级悟性 +2（最多 3 级）。', baseCost: 2, maxLevel: 3, icon: 'rune_talisman' },
+  { id: 'shop_sect', name: '旧日同门', desc: '新一世开局直接拜入青云宗（贡献 30）。', baseCost: 3, maxLevel: 1, icon: 'rune_array' },
+  { id: 'shop_beast', name: '幼年灵宠', desc: '新一世开局赠一只苍狼幼崽（亲密度 20）。', baseCost: 4, maxLevel: 1, icon: 'portrait_hero' },
+  { id: 'shop_guard', name: '护道残符', desc: '渡天劫时伤害额外 -10%（与雷劫不侵叠加）。', baseCost: 4, maxLevel: 1, icon: 'rune_talisman' },
+];
+
+export function shopItemDef(id: string): ReincarnationShopItem | undefined {
+  return REINCARNATION_SHOP.find((s) => s.id === id);
+}
+
+export function shopLevel(meta: MetaState, id: string): number {
+  const v = meta.reincarnationShop?.[id];
+  return typeof v === 'number' && v > 0 ? Math.floor(v) : 0;
+}
+
+export function shopCost(def: ReincarnationShopItem, level: number): number {
+  return def.baseCost + level;
+}
+
+export function canBuyShopItem(meta: MetaState, id: string): boolean {
+  const def = shopItemDef(id);
+  if (!def) return false;
+  const level = shopLevel(meta, id);
+  return level < def.maxLevel && meta.legacyPoints >= shopCost(def, level);
+}
+
+export function buyShopItem(meta: MetaState, id: string): { ok: boolean; msg: string } {
+  const def = shopItemDef(id);
+  if (!def) return { ok: false, msg: '并无此商铺货品。' };
+  const level = shopLevel(meta, id);
+  if (level >= def.maxLevel) return { ok: false, msg: `已达最高等级` };
+  const cost = shopCost(def, level);
+  if (meta.legacyPoints < cost) return { ok: false, msg: `传承点不足（需 ${cost}）` };
+  meta.legacyPoints -= cost;
+  meta.reincarnationShop = { ...(meta.reincarnationShop ?? {}), [id]: level + 1 };
+  return { ok: true, msg: `已购入「${def.name}」（${level + 1} 级），下一世开局生效。` };
+}
+
 export function legacyForRun(state: GameState, meta?: MetaState): number {
   const c = state.character;
   const realmBonus = c.realmIndex * 2;
@@ -115,6 +169,50 @@ export function applyLegacyToState(state: GameState, meta: MetaState): string[] 
   if (hasTalent(meta, 'talent_sword_bone')) {
     c.attributes.physique += 3;
     notes.push('剑骨天成：体魄 +3');
+  }
+  const wealth = shopLevel(meta, 'shop_wealth');
+  if (wealth > 0) {
+    c.spiritStones += 60 * wealth;
+    notes.push(`前世积蓄：灵石 +${60 * wealth}`);
+  }
+  const vitality = shopLevel(meta, 'shop_vitality');
+  if (vitality > 0) {
+    const f = 1 + 0.05 * vitality;
+    const base = typeof state.flags.legacyStatMult === 'number' ? state.flags.legacyStatMult : 1;
+    c.maxHp = Math.max(1, Math.round(c.maxHp * f));
+    c.hp = c.maxHp;
+    c.maxMp = Math.max(1, Math.round(c.maxMp * f));
+    c.mp = c.maxMp;
+    state.flags.legacyStatMult = base * f;
+    notes.push(`宿世根骨：气血与灵力上限 +${vitality * 5}%`);
+  }
+  const insight = shopLevel(meta, 'shop_insight');
+  if (insight > 0) {
+    c.attributes.comprehension += 2 * insight;
+    notes.push(`宿世慧根：悟性 +${2 * insight}`);
+  }
+  if (shopLevel(meta, 'shop_sect') > 0) {
+    const sect = ensureSect(state);
+    if (!sect.id) {
+      sect.id = 'qingyun';
+      sect.contribution = 30;
+      sect.joinedAt = state.playTimeMs;
+      ensureSectRegard(state);
+      notes.push('旧日同门：开局拜入青云宗（贡献 30）');
+    }
+  }
+  if (shopLevel(meta, 'shop_beast') > 0) {
+    const arts = ensureArts(state);
+    if (!arts.beast) {
+      arts.beast = { kind: 'wolf', name: BEAST_NAMES.wolf, intimacy: 20 };
+      arts.stable.push(arts.beast);
+      if (!arts.tamed.includes('wolf')) arts.tamed.push('wolf');
+      notes.push('幼年灵宠：苍狼幼崽已在兽栏');
+    }
+  }
+  if (shopLevel(meta, 'shop_guard') > 0) {
+    state.flags.legacyTribulationReduce = 0.1;
+    notes.push('护道残符：渡天劫伤害 -10%');
   }
   if (notes.length > 0) {
     state.flags.legacyApplied = notes.join('；');

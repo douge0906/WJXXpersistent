@@ -1954,6 +1954,29 @@ try {
   await page.locator('#btn-sect-close').click().catch(() => {});
   console.log('✓ 声望里程碑：收结盟大礼 +80 灵石（青云声望 85），全盛迎战玄冥使者得灵石 190（声望 -85）');
 
+  // 第 31 步：轮回商铺（传承点购入前世积蓄并落盘）
+  const preShop = await page.evaluate(() => {
+    const d = window.__wjxxDebug;
+    const rawMeta = localStorage.getItem('wjxx.meta.v3');
+    const meta = rawMeta ? JSON.parse(rawMeta) : {};
+    meta.legacyPoints = (meta.legacyPoints ?? 0) + 50;
+    localStorage.setItem('wjxx.meta.v3', JSON.stringify(meta));
+    d.openReincarnation();
+    return { points: meta.legacyPoints };
+  });
+  await page.waitForSelector('#btn-shop-shop_wealth', { timeout: 8000 });
+  await page.locator('#btn-shop-shop_wealth').click();
+  await page.waitForTimeout(400);
+  const afterShop = await page.evaluate(() => {
+    const meta = JSON.parse(localStorage.getItem('wjxx.meta.v3') ?? '{}');
+    return { points: meta.legacyPoints, level: meta.reincarnationShop?.shop_wealth };
+  });
+  assert(afterShop.level === 1, `购入后商铺等级应落盘为 1（实际：${afterShop.level}）`);
+  assert(preShop.points - afterShop.points === 2, `购入前世积蓄应耗传承点 2（实际消耗 ${preShop.points - afterShop.points}）`);
+  await page.screenshot({ path: 'docs/screenshots/29_reincarnation_shop.png' });
+  await page.locator('#btn-reincarnation-close').click().catch(() => {});
+  console.log('✓ 轮回商铺：耗传承点 2 购入前世积蓄 1 级并落盘，下一世开局生效');
+
 if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));
   }

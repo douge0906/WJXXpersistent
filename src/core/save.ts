@@ -229,6 +229,7 @@ export function defaultMeta(): MetaState {
     legacyPoints: 0,
     legacyTotal: 0,
     talents: [],
+    reincarnationShop: {},
     pastLives: [],
     codex: {},
   };
@@ -250,6 +251,17 @@ function normalizePastLife(v: unknown): PastLife | null {
   };
 }
 
+/** 规范化轮回商铺等级表（只保留正整数等级） */
+function normalizeShopMap(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (v && typeof v === 'object') {
+    for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+      if (typeof val === 'number' && Number.isFinite(val) && val > 0) out[k] = Math.floor(val);
+    }
+  }
+  return out;
+}
+
 /** 把任意来源的元数据规范化（补齐缺失字段、过滤非法值） */
 export function normalizeMeta(parsed: unknown): MetaState {
   const base = defaultMeta();
@@ -269,6 +281,7 @@ export function normalizeMeta(parsed: unknown): MetaState {
     legacyPoints: typeof p.legacyPoints === 'number' ? p.legacyPoints : 0,
     legacyTotal: typeof p.legacyTotal === 'number' ? p.legacyTotal : 0,
     talents: Array.isArray(p.talents) ? p.talents.map(String) : [],
+    reincarnationShop: normalizeShopMap(p.reincarnationShop),
     pastLives: Array.isArray(p.pastLives)
       ? p.pastLives.map(normalizePastLife).filter((x): x is PastLife => x !== null)
       : [],

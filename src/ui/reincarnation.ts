@@ -1,9 +1,14 @@
 // 万劫问仙 · 轮回传承弹窗与坐化结算弹窗
 import {
   LEGACY_TALENTS,
+  REINCARNATION_SHOP,
+  buyShopItem,
+  canBuyShopItem,
   canUnlockTalent,
   hasTalent,
   pastLifeLabel,
+  shopCost,
+  shopLevel,
   unlockTalent,
 } from '../core/reincarnation';
 import { realmName } from '../core/constants';
@@ -72,6 +77,35 @@ export function createReincarnationModal(handlers: ReincarnationHandlers): { roo
       );
     }
     modal.appendChild(talents);
+
+    modal.appendChild(el('div', { className: 'section-title', text: '轮回商铺（逐级永久生效）' }));
+    const shopList = el('div', { className: 'talent-list', attrs: { id: 'shop-list' } });
+    for (const item of REINCARNATION_SHOP) {
+      const level = shopLevel(meta, item.id);
+      const maxed = level >= item.maxLevel;
+      const cost = shopCost(item, level);
+      const can = canBuyShopItem(meta, item.id);
+      const btn = button(
+        maxed ? '已满级' : `购入（${cost} 点）`,
+        `btn btn-small ${can ? 'btn-primary' : 'btn-ghost'}`,
+        () => {
+          const res = buyShopItem(meta, item.id);
+          handlers.onChanged?.(res.msg);
+          render();
+        },
+        { id: `btn-shop-${item.id}`, disabled: maxed || !can, type: 'button' },
+      );
+      shopList.appendChild(
+        el('div', { className: `talent-item ${maxed ? 'owned' : ''}`, attrs: { 'data-shop-id': item.id } }, [
+          el('div', { className: 'talent-text' }, [
+            el('div', { className: 'talent-name', text: `${item.name} · ${level}/${item.maxLevel} 级` }),
+            el('div', { className: 'talent-desc', text: item.desc }),
+          ]),
+          btn,
+        ]),
+      );
+    }
+    modal.appendChild(shopList);
 
     modal.appendChild(el('div', { className: 'section-title', text: '前世记录' }));
     const lives = el('div', { className: 'past-life-list', attrs: { id: 'past-life-list' } });

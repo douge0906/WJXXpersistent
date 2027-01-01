@@ -124,6 +124,9 @@ import {
   hasTalent,
   recordPastLife,
   unlockTalent,
+  REINCARNATION_SHOP,
+  buyShopItem,
+  canBuyShopItem,
 } from '../core/reincarnation';
 import { createRng, hashString, type Rng } from '../core/rng';
 import { SECT_QUESTS, TOURNAMENT_ROUNDS, holdTournament, joinSect, sectForElement, sectQuestCheck, takeSectQuest, attackTerritory, collectTerritory, ensureSectTerritories, TERRITORIES, territoryRaidCheck, rivalOf, joinSect as simJoinSect, sectChallenge, sectGift } from '../core/sect';
@@ -209,6 +212,7 @@ export interface LifeResult {
   sectChallengeWins: number;
   /** 收取结盟大礼次数 */
   sectGifts: number;
+  shopBuys: number;
   /** 洞府晋升次数 */
   caveUpgrades: number;
   /** 灵田收获次数 */
@@ -289,6 +293,7 @@ export interface SimulationSummary {
   sectChallenges: number;
   sectChallengeWins: number;
   sectGifts: number;
+  shopBuys: number;
   caveUpgrades: number;
   caveHarvests: number;
     devilBacklash: number;
@@ -686,7 +691,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     beastSkills: 0,
     reactions: 0,
     goldenUses: 0,
-    seclusions: 0, customCreated: 0, bossKills: 0, bossEnrages: 0, caveUpgrades: 0, caveHarvests: 0, bossDrops: 0, territoryWins: 0, territoryStones: 0, territoryRaids: 0, territoryRepels: 0, territoryLost: 0, sectSwitches: 0, sectChallenges: 0, sectChallengeWins: 0, sectGifts: 0,
+    seclusions: 0, customCreated: 0, bossKills: 0, bossEnrages: 0, caveUpgrades: 0, caveHarvests: 0, bossDrops: 0, territoryWins: 0, territoryStones: 0, territoryRaids: 0, territoryRepels: 0, territoryLost: 0, sectSwitches: 0, sectChallenges: 0, sectChallengeWins: 0, sectGifts: 0, shopBuys: 0,
     devilBacklash: 0,
     losses: 0,
     legacyPoints: 0,
@@ -727,6 +732,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     totals.sectChallenges += l.sectChallenges;
     totals.sectChallengeWins += l.sectChallengeWins;
     totals.sectGifts += l.sectGifts;
+    totals.shopBuys += l.shopBuys;
     totals.devilBacklash += l.devilBacklash;
     totals.legacyPoints += l.legacy;
   }
@@ -774,7 +780,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     lives: lives.map((l) => [
       l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins, l.losses,
       l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.trades,
-      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.reactions, l.goldenUses, l.seclusions, l.devilBacklash, l.customCreated, l.bossKills, l.bossEnrages, l.caveUpgrades, l.caveHarvests, l.bossDrops, l.territoryWins, l.territoryStones, l.territoryRaids, l.territoryRepels, l.territoryLost, l.sectSwitches, l.sectChallenges, l.sectChallengeWins, l.sectGifts, l.legacy,
+      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.reactions, l.goldenUses, l.seclusions, l.devilBacklash, l.customCreated, l.bossKills, l.bossEnrages, l.caveUpgrades, l.caveHarvests, l.bossDrops, l.territoryWins, l.territoryStones, l.territoryRaids, l.territoryRepels, l.territoryLost, l.sectSwitches, l.sectChallenges, l.sectChallengeWins, l.sectGifts, l.shopBuys, l.legacy,
     ]),
   })));
   return {
@@ -907,6 +913,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
   let sectChallenges = 0;
   let sectChallengeWins = 0;
   let sectGifts = 0;
+  let shopBuys = 0;
   let bossEnrages = 0;
     let seclusions = 0;
     let devilBacklash = 0;
@@ -1111,7 +1118,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
           while (!trib.finished && guard++ < 64) {
             const action = trib.mp >= TRIBULATION_GUARD_MP ? 'guard' : 'resist';
             takeTribulationWave(st, trib, action, {
-              talentReduce: hasTalent(meta, 'talent_tribulation') ? 0.2 : 0,
+              talentReduce: (hasTalent(meta, 'talent_tribulation') ? 0.2 : 0) + (typeof st.flags.legacyTribulationReduce === 'number' ? st.flags.legacyTribulationReduce : 0),
             });
           }
           if (trib.finished && trib.success) {
@@ -1148,6 +1155,12 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
     for (const t of LEGACY_TALENTS) {
       if (canUnlockTalent(meta, t.id)) unlockTalent(meta, t.id);
     }
+    for (const item of REINCARNATION_SHOP) {
+      while (canBuyShopItem(meta, item.id) && lifeRng.chance(0.5)) {
+        if (buyShopItem(meta, item.id).ok) shopBuys += 1;
+        else break;
+      }
+    }
 
     const callsAfter = runtime.calls;
     lives.push({
@@ -1179,7 +1192,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       reactions,
       goldenUses,
       seclusions,
-      customCreated, bossKills, bossEnrages, caveUpgrades, caveHarvests, bossDrops, territoryWins, territoryStones, territoryRaids, territoryRepels, territoryLost, sectSwitches, sectChallenges, sectChallengeWins, sectGifts, devilBacklash,
+      customCreated, bossKills, bossEnrages, caveUpgrades, caveHarvests, bossDrops, territoryWins, territoryStones, territoryRaids, territoryRepels, territoryLost, sectSwitches, sectChallenges, sectChallengeWins, sectGifts, shopBuys, devilBacklash,
       losses,
       legacy: life.legacy,
       aiCalls: callsAfter - callsBefore,

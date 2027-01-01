@@ -651,3 +651,79 @@ export function marketDiscountMult(state: GameState): number {
   const v = Math.max(0, Math.min(100, sectRegard(state, own)));
   return 1 - v / 500;
 }
+
+// ---------- 声望里程碑：登门挑战与结盟大礼（阶段 27） ----------
+
+export const SECT_CHALLENGE_REGARD = -50;
+export const SECT_GIFT_REGARD = 60;
+export const SECT_CHALLENGE_COOLDOWN_MS = TERRITORY_DAY_MS;
+export const SECT_GIFT_COOLDOWN_MS = TERRITORY_DAY_MS * 3;
+
+export interface SectChallengeResult {
+  ok: boolean;
+  msg: string;
+  won?: boolean;
+  rewardStones?: number;
+}
+
+/** 敌宗使者战力：随境界与敌意深度上升 */
+export function rivalEnvoyPower(state: GameState, rivalId: string): number {
+  const regard = sectRegard(state, rivalId);
+  return 150 + Math.max(0, -regard) * 3 + state.character.realmIndex * 20;
+}
+
+function milestoneSeed(state: GameState, salt: number): number {
+  return (((state.seed ?? 1) ^ (salt * 2654435761) ^ Math.floor(state.playTimeMs / TERRITORY_DAY_MS) ^ (state.character.realmIndex * 97)) >>> 0) || 1;
+}
+
+/** 敌意深重（声望 <= -50）时敌宗遣使登门挑战：胜得灵石与对方敬服，败则本宗声望 -10 */
+export function sectChallenge(state: GameState, opts?: { force?: boolean }): SectChallengeResult {
+  const own = state.sect?.id;
+  if (!own) return { ok: false, msg: '尚未拜入宗门，无挑战可应。' };
+  const rival = rivalOf(state);
+  if (!rival) return { ok: false, msg: '并无敌宗。' };
+  if (sectRegard(state, rival.id) > SECT_CHALLENGE_REGARD) {
+    return { ok: false, msg: `「${rival.name}」尚未与本宗结下深仇（声望 ${sectRegard(state, rival.id)}），无登门挑战。` };
+  }
+  const last = state.flags.sectChallengeAt;
+  if (!opts?.force && typeof last === 'number' && state.playTimeMs - last < SECT_CHALLENGE_COOLDOWN_MS) {
+    return { ok: false, msg: `「${rival.name}」使者方才离山，尚需再候。` };
+  }
+  const rng = createRng(milestoneSeed(state, 7919));
+  const envoy = Math.round(rivalEnvoyPower(state, rival.id) * (0.85 + rng.next() * 0.3));
+  const power = tournamentPower(state);
+  state.flags.sectChallengeAt = state.playTimeMs;
+  if (power >= envoy) {
+    const reward = 100 + state.character.realmIndex * 10;
+    state.character.spiritStones += reward;
+    adjustRegard(state, rival.id, 15);
+    return { ok: true, won: true, rewardStones: reward, msg: `击退「${rival.name}」门下使者（敌方战力 ${envoy}），对方敬服，声望 +15，灵石 +${reward}。` };
+  }
+  adjustRegard(state, own, -10);
+  return { ok: true, won: false, msg: `不敌「${rival.name}」使者（敌方战力 ${envoy} 高于本宗 ${power}），本宗声望 -10。` };
+}
+
+/** 与声望最高他宗交好（>=60）时可收结盟大礼：灵石 80 + 对方入门赠礼首项，冷却三日，好感再 +5 */
+export function sectGift(state: GameState, opts?: { force?: boolean }): SectChallengeResult {
+  const own = state.sect?.id;
+  if (!own) return { ok: false, msg: '尚未拜入宗门，无结盟大礼可收。' };
+  const friend = SECTS.filter((d) => d.id !== own).sort((a, b) => sectRegard(state, b.id) - sectRegard(state, a.id))[0];
+  if (!friend) return { ok: false, msg: '并无交好之宗。' };
+  if (sectRegard(state, friend.id) < SECT_GIFT_REGARD) {
+    return { ok: false, msg: `与「${friend.name}」交情未至（声望 ${sectRegard(state, friend.id)}），尚无结盟大礼。` };
+  }
+  const last = state.flags.sectGiftAt;
+  if (!opts?.force && typeof last === 'number' && state.playTimeMs - last < SECT_GIFT_COOLDOWN_MS) {
+    return { ok: false, msg: '大礼方才送到，尚未备齐下一份。' };
+  }
+  state.flags.sectGiftAt = state.playTimeMs;
+  const gift = friend.gift[0];
+  state.character.spiritStones += 80;
+  if (gift) addItem(state, gift.id, gift.count);
+  adjustRegard(state, friend.id, 5);
+  return {
+    ok: true,
+    rewardStones: 80,
+    msg: `收下「${friend.name}」结盟大礼：灵石 +80${gift ? `、${ITEM_DEFS[gift.id].name} ×${gift.count}` : ''}。`,
+  };
+}

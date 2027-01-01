@@ -2,7 +2,7 @@
 // 只负责表现与点击；贡献、物品扣除、奖励等判定全部走 core/sect 与 core/techniques 的确定性规则函数。
 import {
   territoryRaidCheck,
-  sectRegard, SECT_SWITCH_COST,
+  sectRegard, SECT_SWITCH_COST, rivalEnvoyPower, sectChallenge, sectGift, rivalOf,
   attackTerritory,
   collectTerritory,
   ensureSectTerritories,
@@ -375,6 +375,18 @@ export function createSectModal(opts: SectModalOptions): SectModalHandle {
           el('span', { text: `${d.name}${mine ? '（本宗）' : ''}` }),
           el('span', { attrs: { id: `sect-regard-${d.id}` }, text: `${v}` }),
         ]),
+      );
+    }
+    const rival = rivalOf(state);
+    if (sect?.id && rival && sectRegard(state, rival.id) <= -50) {
+      wrap.appendChild(
+        button(`迎战「${rival.name}」使者（战力 ${rivalEnvoyPower(state, rival.id)}）`, 'btn btn-small btn-primary', () => report(sectChallenge(state).msg), { id: 'btn-sect-challenge' }),
+      );
+    }
+    const friend = SECTS.filter((d) => d.id !== sect?.id).sort((a, b) => sectRegard(state, b.id) - sectRegard(state, a.id))[0];
+    if (sect?.id && friend && sectRegard(state, friend.id) >= 60) {
+      wrap.appendChild(
+        button(`收下「${friend.name}」结盟大礼`, 'btn btn-small btn-primary', () => report(sectGift(state).msg), { id: 'btn-sect-gift' }),
       );
     }
     bodyEl.appendChild(wrap);

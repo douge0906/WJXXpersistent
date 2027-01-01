@@ -126,7 +126,7 @@ import {
   unlockTalent,
 } from '../core/reincarnation';
 import { createRng, hashString, type Rng } from '../core/rng';
-import { SECT_QUESTS, TOURNAMENT_ROUNDS, holdTournament, joinSect, sectForElement, sectQuestCheck, takeSectQuest, attackTerritory, collectTerritory, ensureSectTerritories, TERRITORIES, territoryRaidCheck, rivalOf, joinSect as simJoinSect } from '../core/sect';
+import { SECT_QUESTS, TOURNAMENT_ROUNDS, holdTournament, joinSect, sectForElement, sectQuestCheck, takeSectQuest, attackTerritory, collectTerritory, ensureSectTerritories, TERRITORIES, territoryRaidCheck, rivalOf, joinSect as simJoinSect, sectChallenge, sectGift } from '../core/sect';
 import { defaultMeta } from '../core/save';
 import type { GameState, MetaState } from '../core/types';
 import { POI_DEFS, biomeAt, biomeName, type Poi, type World } from '../world/world';
@@ -203,6 +203,12 @@ export interface LifeResult {
   territoryLost: number;
   /** 转投他门次数 */
   sectSwitches: number;
+  /** 迎战敌宗使者次数 */
+  sectChallenges: number;
+  /** 击退使者次数 */
+  sectChallengeWins: number;
+  /** 收取结盟大礼次数 */
+  sectGifts: number;
   /** 洞府晋升次数 */
   caveUpgrades: number;
   /** 灵田收获次数 */
@@ -280,6 +286,9 @@ export interface SimulationSummary {
   territoryRepels: number;
   territoryLost: number;
   sectSwitches: number;
+  sectChallenges: number;
+  sectChallengeWins: number;
+  sectGifts: number;
   caveUpgrades: number;
   caveHarvests: number;
     devilBacklash: number;
@@ -452,11 +461,23 @@ function tryTerritory(state: GameState): { wins: number; stones: number; raids: 
   return { wins, stones, raids, repels, lost };
 }
 
-function tryDiplomacy(state: GameState, rng: Rng): number {
+function tryDiplomacy(state: GameState, rng: Rng): { switches: number; challenges: number; wins: number; gifts: number } {
+  let switches = 0;
+  let challenges = 0;
+  let wins = 0;
+  let gifts = 0;
+  const gift = sectGift(state);
+  if (gift.ok) gifts += 1;
+  const ch = sectChallenge(state);
+  if (ch.ok) {
+    challenges += 1;
+    if (ch.won) wins += 1;
+  }
   const rival = rivalOf(state);
-  if (!rival || !state.sect?.id) return 0;
-  if (state.character.spiritStones <= 300 || !rng.chance(0.02)) return 0;
-  return simJoinSect(state, rival.id).ok ? 1 : 0;
+  if (rival && state.sect?.id && state.character.spiritStones > 300 && rng.chance(0.02)) {
+    if (simJoinSect(state, rival.id).ok) switches += 1;
+  }
+  return { switches, challenges, wins, gifts };
 }
 
 function tryGolden(state: GameState): number {
@@ -665,7 +686,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     beastSkills: 0,
     reactions: 0,
     goldenUses: 0,
-    seclusions: 0, customCreated: 0, bossKills: 0, bossEnrages: 0, caveUpgrades: 0, caveHarvests: 0, bossDrops: 0, territoryWins: 0, territoryStones: 0, territoryRaids: 0, territoryRepels: 0, territoryLost: 0, sectSwitches: 0,
+    seclusions: 0, customCreated: 0, bossKills: 0, bossEnrages: 0, caveUpgrades: 0, caveHarvests: 0, bossDrops: 0, territoryWins: 0, territoryStones: 0, territoryRaids: 0, territoryRepels: 0, territoryLost: 0, sectSwitches: 0, sectChallenges: 0, sectChallengeWins: 0, sectGifts: 0,
     devilBacklash: 0,
     losses: 0,
     legacyPoints: 0,
@@ -703,6 +724,9 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     totals.territoryRepels += l.territoryRepels;
     totals.territoryLost += l.territoryLost;
     totals.sectSwitches += l.sectSwitches;
+    totals.sectChallenges += l.sectChallenges;
+    totals.sectChallengeWins += l.sectChallengeWins;
+    totals.sectGifts += l.sectGifts;
     totals.devilBacklash += l.devilBacklash;
     totals.legacyPoints += l.legacy;
   }
@@ -750,7 +774,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     lives: lives.map((l) => [
       l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins, l.losses,
       l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.trades,
-      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.reactions, l.goldenUses, l.seclusions, l.devilBacklash, l.customCreated, l.bossKills, l.bossEnrages, l.caveUpgrades, l.caveHarvests, l.bossDrops, l.territoryWins, l.territoryStones, l.territoryRaids, l.territoryRepels, l.territoryLost, l.sectSwitches, l.legacy,
+      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.reactions, l.goldenUses, l.seclusions, l.devilBacklash, l.customCreated, l.bossKills, l.bossEnrages, l.caveUpgrades, l.caveHarvests, l.bossDrops, l.territoryWins, l.territoryStones, l.territoryRaids, l.territoryRepels, l.territoryLost, l.sectSwitches, l.sectChallenges, l.sectChallengeWins, l.sectGifts, l.legacy,
     ]),
   })));
   return {
@@ -880,6 +904,9 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
   let territoryRepels = 0;
   let territoryLost = 0;
   let sectSwitches = 0;
+  let sectChallenges = 0;
+  let sectChallengeWins = 0;
+  let sectGifts = 0;
   let bossEnrages = 0;
     let seclusions = 0;
     let devilBacklash = 0;
@@ -1047,7 +1074,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       goldenUses += tryGolden(st);
       if (step % 10 === 0) { const cr = tryCave(st, lifeRng); caveUpgrades += cr.upgrades; caveHarvests += cr.harvests; }
       if (step % 15 === 0) { const tr = tryTerritory(st); territoryWins += tr.wins; territoryStones += tr.stones; territoryRaids += tr.raids; territoryRepels += tr.repels; territoryLost += tr.lost; }
-      if (step % 25 === 0) sectSwitches += tryDiplomacy(st, lifeRng);
+      if (step % 25 === 0) { const dp = tryDiplomacy(st, lifeRng); sectSwitches += dp.switches; sectChallenges += dp.challenges; sectChallengeWins += dp.wins; sectGifts += dp.gifts; }
       customCreated += tryCreateCustom(st, lifeRng);
 
       // 5g) 修炼闭关：每 12 步选一档闭关（快进岁月、涨修为、淬灵根体质、积心魔）
@@ -1152,7 +1179,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       reactions,
       goldenUses,
       seclusions,
-      customCreated, bossKills, bossEnrages, caveUpgrades, caveHarvests, bossDrops, territoryWins, territoryStones, territoryRaids, territoryRepels, territoryLost, sectSwitches, devilBacklash,
+      customCreated, bossKills, bossEnrages, caveUpgrades, caveHarvests, bossDrops, territoryWins, territoryStones, territoryRaids, territoryRepels, territoryLost, sectSwitches, sectChallenges, sectChallengeWins, sectGifts, devilBacklash,
       losses,
       legacy: life.legacy,
       aiCalls: callsAfter - callsBefore,

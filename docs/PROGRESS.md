@@ -1043,3 +1043,16 @@
 ### 下一步
 - 阶段 6c：配置 `VITE_IMAGE_API_*` 后执行 `node scripts/gen_assets.mjs --source api` 用真实图像 API 替换程序化素材。
 - 后续可继续扩展：术法五行反应与自创术法 / 阵法世界结界 / 灵兽 AI 化传说扩展 / 世界事件与 Boss 机制。
+
+
+## 会话55（2027-01-01）· 阶段 27 声望里程碑（v0.50.0）
+
+- `sectChallenge`：敌宗声望 ≤ -50 时可迎战使者，`rivalEnvoyPower = 150 + max(0,-声望)*3 + realmIndex*20`，种子确定性抖动 0.85-1.15；胜得 `100 + realm*10` 灵石、敌宗声望 +15，败本宗声望 -10；冷却 1 游戏日（`flags.sectChallengeAt`）。
+- `sectGift`：最友好敌宗声望 ≥ 60 时收结盟大礼：灵石 80 + 对方 `gift[0]` 入囊、对方声望 +5；冷却 3 游戏日（`flags.sectGiftAt`）。
+- UI：宗门面板声望区尾按钮 `#btn-sect-challenge`（含使者战力）/`#btn-sect-gift`；调试 `challengeSect()`（force）。
+- 模拟：`tryDiplomacy` 改对象返回，先收礼后挑战再转投；`sectChallenges/sectChallengeWins/sectGifts` 入哈希与 CLI。百局：大礼 952、挑战 0（模拟人口声望鲜低于 -50，由单测与 E2E 覆盖挑战路径）。
+- 验证：`tests/phase27.test.ts` 10 项；全量 vitest 34 文件 325 项；build 成功；E2E 37 步（新增第 30 步：收礼 +80、迎战 +190）；模拟标准哈希 750007076（轻松 332895565 / 艰难 2252955467 / 炼狱 3092790378）。
+
+### 下一步
+
+- 阶段 28 候选：天劫观礼/渡劫护法、轮回商店扩容、区域事件链、AI 叙事事件接入规则层；阶段 6c 真实图像 API 出图验收（待 `VITE_IMAGE_API_*` 密钥）。

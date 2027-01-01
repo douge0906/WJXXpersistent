@@ -105,7 +105,7 @@ import { createHud, type Hud } from './ui/hud';
 import { createMapModal } from './ui/map';
 import { createMarketModal } from './ui/market';
 import { createSectModal } from './ui/sect';
-import { territoryRaidCheck } from './core/sect';
+import { territoryRaidCheck, sectChallenge } from './core/sect';
 import { createTeleportModal } from './ui/teleport';
 import { createGoldenModal } from './ui/golden';
 import { createCaveModal, type CaveModalHandle } from './ui/cave';
@@ -144,6 +144,7 @@ declare global {
       forceCombat(kinds?: EnemyKind[]): void;
       spawnBoss(): void;
       raidTerritory(): string;
+      challengeSect(): string;
       teleportToPoi(id: string): boolean;
       openArts(): boolean;
       openMarket(): boolean;
@@ -2117,6 +2118,12 @@ export function createGameApp(root: HTMLElement): GameApp {
     raidTerritory: (): string => {
       if (!state) return '';
       const res = territoryRaidCheck(state, { force: true });
+      if (res.ok) saveCurrent(state);
+      return res.msg;
+    },
+    challengeSect: (): string => {
+      if (!state) return '';
+      const res = sectChallenge(state, { force: true });
       if (res.ok) saveCurrent(state);
       return res.msg;
     },

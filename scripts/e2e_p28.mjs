@@ -1914,6 +1914,46 @@ try {
   await page.locator('#btn-sect-close').click().catch(() => {});
   console.log('✓ 三宗声望：本宗声望达标享坊市折扣，转投丹霞谷后原宗声望 -20');
 
+  // 第 30 步：声望里程碑（结盟大礼 + 登门挑战）
+  const preMilestone = await page.evaluate(() => {
+    const d = window.__wjxxDebug;
+    const st = d.getState();
+    st.sect.regard.qingyun = 80;
+    st.sect.regard.xuanming = -100;
+    delete st.flags.sectGiftAt;
+    delete st.flags.sectChallengeAt;
+    d.openSect();
+    return { stones: st.character.spiritStones };
+  });
+  await page.waitForSelector('#btn-sect-gift', { timeout: 8000 });
+  await page.locator('#btn-sect-gift').click();
+  await page.waitForTimeout(400);
+  const afterGift = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { stones: st.character.spiritStones, regardQingyun: st.sect?.regard?.qingyun };
+  });
+  assert(afterGift.stones - preMilestone.stones === 80, `结盟大礼应得灵石 80（实际 +${afterGift.stones - preMilestone.stones}）`);
+  assert(afterGift.regardQingyun === 85, `收礼后青云声望应为 85（实际 ${afterGift.regardQingyun}）`);
+  await page.evaluate(() => {
+    const d = window.__wjxxDebug;
+    const st = d.getState();
+    st.character.attributes = { physique: 99, comprehension: 99, luck: 99, mind: 99 };
+    st.character.realmIndex = 9;
+    d.openSect();
+  });
+  await page.waitForSelector('#btn-sect-challenge', { timeout: 8000 });
+  await page.locator('#btn-sect-challenge').click();
+  await page.waitForTimeout(400);
+  const afterChallenge = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { stones: st.character.spiritStones, regardXuanming: st.sect?.regard?.xuanming };
+  });
+  assert(afterChallenge.stones - afterGift.stones === 190, `击退使者应得灵石 190（实际 +${afterChallenge.stones - afterGift.stones}）`);
+  assert(afterChallenge.regardXuanming === -85, `胜后玄冥声望应为 -85（实际 ${afterChallenge.regardXuanming}）`);
+  await page.screenshot({ path: 'docs/screenshots/29_sect_milestones.png' });
+  await page.locator('#btn-sect-close').click().catch(() => {});
+  console.log('✓ 声望里程碑：收结盟大礼 +80 灵石（青云声望 85），全盛迎战玄冥使者得灵石 190（声望 -85）');
+
 if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));
   }

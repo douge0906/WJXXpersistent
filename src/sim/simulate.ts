@@ -68,6 +68,10 @@ import {
   completeTribulation,
   createTribulation,
   takeTribulationWave,
+  chooseGuardian,
+  clearPendingGuardian,
+  guardianOptions,
+  pendingGuardianReduce,
 } from '../core/breakthrough';
 import { rollCharacter } from '../core/character';
 import {
@@ -166,6 +170,7 @@ export interface LifeResult {
   breakthroughs: number;
   tribulations: number;
   tribulationsPassed: number;
+  tribulationGuards: number;
   discoveries: number;
   gathers: number;
   crafted: number;
@@ -267,6 +272,7 @@ export interface SimulationSummary {
     breakthroughs: number;
     tribulations: number;
     tribulationsPassed: number;
+    tribulationGuards: number;
     discoveries: number;
     gathers: number;
     crafted: number;
@@ -679,6 +685,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     breakthroughs: 0,
     tribulations: 0,
     tribulationsPassed: 0,
+    tribulationGuards: 0,
     discoveries: 0,
     gathers: 0,
     crafted: 0,
@@ -704,6 +711,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     totals.breakthroughs += l.breakthroughs;
     totals.tribulations += l.tribulations;
     totals.tribulationsPassed += l.tribulationsPassed;
+    totals.tribulationGuards += l.tribulationGuards;
     totals.discoveries += l.discoveries;
     totals.gathers += l.gathers;
     totals.crafted += l.crafted;
@@ -779,7 +787,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     codexFound: base.codexFound,
     lives: lives.map((l) => [
       l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins, l.losses,
-      l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.trades,
+      l.breakthroughs, l.tribulations, l.tribulationsPassed, l.tribulationGuards, l.discoveries, l.gathers, l.crafted, l.trades,
       l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.reactions, l.goldenUses, l.seclusions, l.devilBacklash, l.customCreated, l.bossKills, l.bossEnrages, l.caveUpgrades, l.caveHarvests, l.bossDrops, l.territoryWins, l.territoryStones, l.territoryRaids, l.territoryRepels, l.territoryLost, l.sectSwitches, l.sectChallenges, l.sectChallengeWins, l.sectGifts, l.shopBuys, l.legacy,
     ]),
   })));
@@ -887,6 +895,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
     let breakthroughs = 0;
     let tribulations = 0;
     let tribulationsPassed = 0;
+    let tribulationGuards = 0;
     let discoveries = 0;
     let gathers = 0;
     let crafted = 0;
@@ -1112,6 +1121,13 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
             breakthroughs += 1;
           }
         } else {
+          const guardAvail = guardianOptions(st).filter((o) => o.id !== 'guard_none' && o.available);
+          if (guardAvail.length && lifeRng.chance(0.7)) {
+            const pick = guardAvail.sort((a, b) => b.reduce - a.reduce)[0];
+            if (chooseGuardian(st, pick.id).ok) tribulationGuards += 1;
+          }
+          const guardianReduce = pendingGuardianReduce(st);
+          clearPendingGuardian(st);
           const trib = createTribulation(st);
           tribulations += 1;
           let guard = 0;
@@ -1119,6 +1135,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
             const action = trib.mp >= TRIBULATION_GUARD_MP ? 'guard' : 'resist';
             takeTribulationWave(st, trib, action, {
               talentReduce: (hasTalent(meta, 'talent_tribulation') ? 0.2 : 0) + (typeof st.flags.legacyTribulationReduce === 'number' ? st.flags.legacyTribulationReduce : 0),
+              guardianReduce,
             });
           }
           if (trib.finished && trib.success) {
@@ -1178,6 +1195,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       breakthroughs,
       tribulations,
       tribulationsPassed,
+      tribulationGuards,
       discoveries,
       gathers,
       crafted,

@@ -46,9 +46,9 @@ Windows 下建议通过 `node scripts/vite-run.mjs` 运行 vite（脚本已把�
 
 ```bash
 npm run typecheck                                # tsc --noEmit
-npm run test                                     # vitest（35 文件 334 项）
+npm run test                                     # vitest（36 文件 343 项）
 npm run build                                    # 类型检查 + 构建校验
-npm run e2e                                      # Playwright E2E（38 步）
+npm run e2e                                      # Playwright E2E（39 步）
 npm run simulate                                  # 批量离线模拟（默认 50 局，真实规则层 + 脚本化 AI）
 node scripts/simulate.mjs --games=100 --seed=20261231 --years-per-step=3 --max-steps=2500
 node scripts/simulate.mjs --games=100 --difficulty=nightmare           # 指定难度（easy / normal / hard / nightmare）
@@ -84,7 +84,7 @@ node scripts/gen_assets.mjs --kind all --force   # 重新生成程序化美术�
 | 难度 | 敌人气血 / 伤害 / 精英概率 / 奖励 | 平均境界 | 飞升 | 战斗（胜 / 败） | 天劫（成） | 哈希 |
 |---|---|---|---|---|---|---|
 | 轻松 easy | ×0.8 / ×0.8 / 0% / ×1 | 9 | 100 | 8652 / 0 | 600 / 600 | 1810959066 |
-| 标准 normal | ×1 / ×1 / 12% / ×1 | 9 | 100 | 8744 / 0 | 599 / 599 | 117388595 |
+| 标准 normal | ×1 / ×1 / 12% / ×1 | 9 | 100 | 8744 / 0 | 599 / 599 | 1859946717 |
 | 艰难 hard | ×2 / ×1.8 / 40% / ×1.25 | 9 | 100 | 8569 / 18 | 599 / 599 | 210719436 |
 | 炼狱 nightmare | ×3 / ×2.5 / 80% / ×1.6 | 9 | 100 | 8391 / 83 | 599 / 599 | 428801642 |
 

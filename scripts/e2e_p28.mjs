@@ -1977,6 +1977,41 @@ try {
   await page.locator('#btn-reincarnation-close').click().catch(() => {});
   console.log('✓ 轮回商铺：耗传承点 2 购入前世积蓄 1 级并落盘，下一世开局生效');
 
+  // 第 32 步：渡劫护法（选护身符箓引雷渡劫，日志含护法减伤）
+  await page.evaluate(() => {
+    const d = window.__wjxxDebug;
+    const st = d.getState();
+    d.setCaveLevel(2);
+    d.grantItem('tali_guard', 1);
+    st.character.realmIndex = 4;
+    st.character.cultivation = 999999;
+    st.character.hp = st.character.maxHp;
+    st.character.mp = st.character.maxMp;
+    d.openBreakthrough();
+  });
+  await page.waitForSelector('#btn-guard-guard_talisman', { timeout: 8000 });
+  const talismanBtn = page.locator('#btn-guard-guard_talisman');
+  assert(await talismanBtn.isEnabled(), '持有护身符时护身符箓护法应可选');
+  await talismanBtn.click();
+  await page.waitForTimeout(300);
+  const pickedText = await page.locator('#btn-guard-guard_talisman').innerText();
+  assert(pickedText.includes('已定'), `选定护法后按钮应标记已定（实际：${pickedText}）`);
+  await page.locator('#btn-tribulation-start').click();
+  await page.waitForSelector('#tribulation-log', { timeout: 8000 });
+  const logText0 = await page.locator('#tribulation-log').innerText();
+  assert(logText0.includes('护法已定'), '渡劫日志应记录护法减伤已生效');
+  for (let i = 0; i < 12; i++) {
+    if (await page.locator('#tribulation-result').count()) break;
+    await page.locator('#btn-tribulation-resist').click();
+    await page.waitForTimeout(250);
+  }
+  assert(await page.locator('#tribulation-result').count(), '渡劫应在限定步数内落幕');
+  const resultText = await page.locator('#tribulation-result').innerText();
+  assert(resultText.length > 0, '渡劫结果不应为空');
+  await page.screenshot({ path: 'docs/screenshots/29_tribulation_guard.png' });
+  await page.locator('#btn-breakthrough-close').click().catch(() => {});
+  console.log('✓ 渡劫护法：选定护身符箓并引雷，日志记录天雷伤害 -25%，渡劫落幕');
+
 if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));
   }

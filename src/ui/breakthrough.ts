@@ -7,6 +7,10 @@ import {
   createTribulation,
   takeTribulationWave,
   tribulationWaveDamage,
+  chooseGuardian,
+  clearPendingGuardian,
+  guardianOptions,
+  pendingGuardianReduce,
   type TribulationState,
 } from '../core/breakthrough';
 import { forceBreakthrough } from '../core/game';
@@ -26,6 +30,7 @@ export function createBreakthroughModal(handlers: BreakthroughHandlers): { root:
   const { state } = handlers;
   let trib: TribulationState | null = null;
   let resultMsg = '';
+  let guardianReduce = 0;
 
   const modal = el('div', { className: 'modal breakthrough-modal', attrs: { id: 'breakthrough-modal' } });
   const root = el('div', {
@@ -129,6 +134,17 @@ export function createBreakthroughModal(handlers: BreakthroughHandlers): { root:
           text: `欲入「${status.nextRealm}」，须先渡过 ${tribulationWavesFor(state)} 道天雷。雷劫无情，气血耗尽则渡劫失败、散去三成修为。`,
         }),
       );
+      modal.appendChild(el('div', { className: 'breakthrough-info', attrs: { id: 'guardian-picker' }, text: '渡劫护法（可选，选定后点引雷渡劫）：' }));
+      const guardRow = el('div', { className: 'btn-row' });
+      for (const opt of guardianOptions(state)) {
+        const selected = state.flags.pendingGuardian === opt.id;
+        guardRow.appendChild(button(`${opt.name}${selected ? '（已定）' : ''}`, `btn btn-small${selected ? ' btn-primary' : ''}`, () => {
+          const res = chooseGuardian(state, opt.id);
+          handlers.onChanged(res.msg);
+          if (res.ok) render();
+        }, { id: `btn-guard-${opt.id}`, disabled: !opt.available }));
+      }
+      modal.appendChild(guardRow);
       modal.appendChild(el('div', { className: 'modal-actions' }, [
         button('引雷渡劫', 'btn btn-small btn-primary', () => onStartTribulation(), { id: 'btn-tribulation-start' }),
         button('关闭', 'btn btn-small btn-ghost', () => handlers.onClose(), { id: 'btn-breakthrough-close' }),
@@ -158,14 +174,19 @@ export function createBreakthroughModal(handlers: BreakthroughHandlers): { root:
   }
 
   function onStartTribulation(): void {
+    guardianReduce = pendingGuardianReduce(state);
+    const picked = clearPendingGuardian(state);
     trib = createTribulation(state);
+    if (picked && guardianReduce > 0) {
+      trib.log.push(`护法已定：天雷伤害 -${Math.round(guardianReduce * 100)}%。`);
+    }
     handlers.onChanged('天劫将至……', 'breakthrough');
     render();
   }
 
   function onWave(action: 'guard' | 'resist'): void {
     if (!trib) return;
-    const step = takeTribulationWave(state, trib, action, { talentReduce: handlers.talentReduce ?? 0 });
+    const step = takeTribulationWave(state, trib, action, { talentReduce: handlers.talentReduce ?? 0, guardianReduce });
     handlers.onChanged(step.msg, step.finished && !step.success ? 'fail' : 'breakthrough');
     if (trib.finished) {
       if (trib.success) {

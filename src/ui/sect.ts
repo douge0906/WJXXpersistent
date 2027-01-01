@@ -1,6 +1,12 @@
 // 万劫问仙 · 宗门弹窗（拜入宗门 / 宗门任务 / 贡献位阶 / 宗门大比 / 藏经阁）
 // 只负责表现与点击；贡献、物品扣除、奖励等判定全部走 core/sect 与 core/techniques 的确定性规则函数。
 import {
+  attackTerritory,
+  collectTerritory,
+  ensureSectTerritories,
+  TERRITORIES,
+  territoryDefense,
+  territoryPending,
   SECTS,
   SECT_QUESTS,
   SECT_RANKS,
@@ -313,6 +319,37 @@ export function createSectModal(opts: SectModalOptions): SectModalHandle {
     );
   }
 
+
+  function renderTerritory(): void {
+    if (!state.sect?.id) return;
+    ensureSectTerritories(state);
+    const power = tournamentPower(state);
+    bodyEl.appendChild(el('div', { className: 'sect-section-title', text: '领地争夺' }));
+    const wrap = el('div', { className: 'sect-territories', attrs: { id: 'sect-territories' } });
+    wrap.appendChild(el('div', {
+      className: 'sect-territory-desc',
+      text: `出征无主之地为宗门开疆：胜则纳入治下，每日产出灵石（最多积压七日）。当前战力：${power}。`,
+    }));
+    for (const def of TERRITORIES) {
+      const held = (state.sect.territoriesHeld ?? []).includes(def.id);
+      const row = el('div', { className: `sect-territory-row${held ? ' held' : ''}` }, [
+        el('span', {
+          className: 'sect-territory-name',
+          text: `${def.name}（防务 ${territoryDefense(state, def.id)} · 日产 ${def.incomePerDay} 灵石）${held ? ' · 已掌控' : ''}`,
+        }),
+      ]);
+      if (!held) {
+        row.appendChild(button('出征', 'btn btn-small btn-primary', () => report(attackTerritory(state, def.id).msg), { id: `btn-territory-attack-${def.id}` }));
+      }
+      wrap.appendChild(row);
+    }
+    const pending = territoryPending(state);
+    wrap.appendChild(el('div', { className: 'sect-card-foot' }, [
+      button(`收取收益（${pending} 灵石）`, 'btn btn-small', () => report(collectTerritory(state).msg), { id: 'btn-territory-collect', disabled: pending <= 0 }),
+    ]));
+    bodyEl.appendChild(wrap);
+  }
+
   function renderLibrary(): void {
     const list = availableTechniques(state);
     const learned = state.techniques?.learned ?? [];
@@ -437,6 +474,7 @@ export function createSectModal(opts: SectModalOptions): SectModalHandle {
       } else {
         renderQuests();
         renderTournament();
+    renderTerritory();
       }
     }
     messageEl.textContent = message;

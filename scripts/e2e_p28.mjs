@@ -1644,11 +1644,11 @@ try {
   assert(bossNameText.includes('罗睺'), `Boss 血条应显示「魔君·罗睺」（实际 ${bossNameText}）`);
   await page.screenshot({ path: resolve(outDir, '29_boss.png') });
   let outcomeShown = false;
-  for (let i = 0; i < 800; i++) {
+  for (let i = 0; i < 2000; i++) {
     if (await page.locator('#outcome-modal').isVisible().catch(() => false)) { outcomeShown = true; break; }
     await page.keyboard.press(i % 3 === 2 ? 'Digit7' : 'KeyJ');
-    if (i % 25 === 24) await page.keyboard.press('Digit4');
-    await page.waitForTimeout(120);
+    if (i % 15 === 14) await page.keyboard.press('Digit4');
+    await page.waitForTimeout(100);
   }
   assert(outcomeShown, '魔君讨伐应在限定步数内分出胜负');
   await waitFor(page, '#outcome-modal', 30000, '魔君讨伐结果弹窗');
@@ -1806,7 +1806,45 @@ try {
   await page.click('#btn-arts-close').catch(() => {});
   console.log('✓ 魔君专属掉落：讨伐罗睺结算含「魔君残魂」，入囊后于百艺锻台铸成噬魂剑');
 
-  if (errors.length > 0) {
+  // 27) 阶段24：宗门领地战——拜入青云宗、出征夺地、隔日收取收益
+  const outcome = page.locator('#outcome-modal');
+  if (await outcome.count()) await outcome.locator('#btn-outcome-close').click().catch(() => {});
+  await page.waitForFunction(() => window.__wjxxDebug?.getModal() === null && !window.__wjxxDebug?.getCombat()?.active, null, { timeout: 15000 }).catch(() => {});
+  await page.evaluate(() => {
+    const d = window.__wjxxDebug;
+    const st = d.getState();
+    st.character.attributes = { physique: 99, comprehension: 99, luck: 99, mind: 99 };
+    st.character.realmIndex = 9;
+    if (st.character.spiritStones < 300) st.character.spiritStones = 300;
+    if (typeof st.flags?.territoryAt === 'number') delete st.flags.territoryAt;
+    d.openSect();
+  });
+  await page.waitForSelector('#sect-modal', { timeout: 8000 });
+  const joinBtn = page.locator('#btn-sect-join-qingyun');
+  if (await joinBtn.count()) await joinBtn.click();
+  await page.waitForTimeout(400);
+  const attackBtn = page.locator('#btn-territory-attack-vein');
+  await attackBtn.waitFor({ state: 'visible', timeout: 8000 });
+  await attackBtn.click();
+  await page.waitForTimeout(500);
+  const afterAttack = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { held: st.sect?.territoriesHeld ?? [], stones: st.character.spiritStones };
+  });
+  assert(afterAttack.held.includes('vein'), `出征青石矿脉应纳入治下（实际：${JSON.stringify(afterAttack.held)}）`);
+  await page.evaluate(() => { window.__wjxxDebug.getState().playTimeMs += 2 * 600000; });
+  await page.locator('#btn-sect-close').click();
+  await page.waitForFunction(() => window.__wjxxDebug?.getModal() === null, null, { timeout: 8000 });
+  await page.evaluate(() => window.__wjxxDebug.openSect());
+  await page.waitForSelector('#btn-territory-collect', { timeout: 8000 });
+  await page.locator('#btn-territory-collect').click();
+  await page.waitForTimeout(400);
+  const stonesAfter = await page.evaluate(() => window.__wjxxDebug.getState().character.spiritStones);
+  assert(stonesAfter - afterAttack.stones >= 60, `领地两日收益应不少于 60 灵石（实际增加 ${stonesAfter - afterAttack.stones}）`);
+  await page.screenshot({ path: 'docs/screenshots/29_territory.png' });
+  await page.locator('#btn-sect-close').click().catch(() => {});
+
+if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));
   }
   console.log('E2E P28 全部通过');

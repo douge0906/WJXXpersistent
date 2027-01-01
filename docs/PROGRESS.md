@@ -33,6 +33,13 @@
 - 接线：app `openSeclusion` 工厂、`debug.openSeclusion/setInnerDemon`、采集/首访/战胜利消心魔钩子、心魔 ≥90 阻碍自动破境提示；模拟器 `seclusions/devilBacklash` 纳入哈希（每 50 步、权重偏短档）；E2E 第 20 步（长闭关 0→3933 修为、心魔 +62.7、死关走火入魔），截图 `29_seclusion.png`/`29_seclusion_backlash.png`。
 - 调参：初版产出 0.08/年 + 模拟每 12 步致百局全飞升且 phase8 两项梯度断言失败；终值产出 0.055/年、模拟每 50 步偏短档，phase8 首项断言改「过半飞升」正向口径（时间梯度由第二项保留）；标准百局平均境界 9、飞升 100、闭关 1722（入魔 38）、hash 937245010。229 项单测全绿，E2E 27 步全过。
 
+### 会话 52 —— 阶段 24：宗门领地战（出征夺地 / 每日产出）
+
+- 完成阶段 24：`src/core/sect.ts` 新增 `TERRITORIES` 六块无主之地（青石矿脉 120/30灵石·日、凝露谷 170/42、临渊渡口 230/58、噬妖窟 310/76、上古遗台 430/102、天机秘境 570/140，防务随境界 +15/境）；`attackTerritory` 须拜入宗门、以 `tournamentPower` 对敌防（±15% 虚实、确定性种子）判定，胜纳入 `territoriesHeld`、出征冷却 45 息（标记未设置时不拦截——修复开局误判）；`collectTerritory` 按 `territoryLastCollectAt` 累计游戏日（封顶 7 日）发灵石并推进收取时刻。`src/ui/sect.ts` 主页签新增「领地争夺」区（#btn-territory-attack-<id>、#btn-territory-collect，收益额实时显示），`src/ui/guide.ts` 加领地指引；`sect` 模拟 `tryTerritory` 每 15 步出征/收取，统计 `territoryWins/territoryStones` 入哈希与 CLI。
+- 验证：tsc 全绿；vitest 31 文件 / 297 项全绿（新增 `tests/phase24.test.ts` 9 项）；build 成功（js 836.08 kB / css 87.45 kB）；E2E 34 步全过（新增第 27 步宗门领地战：拜入青云宗 → 出征青石矿脉纳入治下 → 快进两日收取 +60 灵石，截图 `29_territory.png`；顺带把第 23 步魔君战斗循环 800→2000 次加固偶发超时）。
+- 百局模拟（seed 20261231）：标准平均境界 8.99、飞升 100、战斗 8436 全胜、领地胜 572、领地收益 8409132、hash 3708912856；轻松 21162644、艰难 3134636765、炼狱 2437740085。
+- 下一步：阶段 6c 真实图像 API 出图验收（待配置 `VITE_IMAGE_API_*` 密钥）；或阶段 25 候选（领地防御战：敌对势力夜袭已掌控领地、或宗门战扩至领地加成）。
+
 ### 会话 51（阶段 23 · 魔君专属掉落）
 
 - 完成内容：阶段 23 魔君专属掉落：`boss.ts` 的 `bossReward(state, enraged, kind)` 新增按种类掉落（罗睺→魔君残魂×1（狂暴×2）、幽姬→镇魂玉×2（狂暴×3）、无相→傀儡芯核×1）与 `BOSS_DROP_NAMES`；`arts.ts` 新增三物品登记（入图鉴共 60 项）与两件顶级法宝（噬魂剑 攻击+22、玄冥傀儡臂 +18，百艺锻台可铸）；`market.ts` 三物品定价 120/80/90、两法宝价 360/300；app 讨伐结算发放掉落并明示结算行；模拟器胜利发放并 `bossDrops` 入哈希；`tests/phase23.test.ts` 5 项（旧 phase20/21 奖励断言改 objectContaining、phase12 图鉴总数改 60）。版本号 0.46.0、BUILD_LABEL 更新。

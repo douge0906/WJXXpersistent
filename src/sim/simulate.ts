@@ -126,7 +126,7 @@ import {
   unlockTalent,
 } from '../core/reincarnation';
 import { createRng, hashString, type Rng } from '../core/rng';
-import { SECT_QUESTS, TOURNAMENT_ROUNDS, holdTournament, joinSect, sectForElement, sectQuestCheck, takeSectQuest } from '../core/sect';
+import { SECT_QUESTS, TOURNAMENT_ROUNDS, holdTournament, joinSect, sectForElement, sectQuestCheck, takeSectQuest, attackTerritory, collectTerritory, ensureSectTerritories, TERRITORIES } from '../core/sect';
 import { defaultMeta } from '../core/save';
 import type { GameState, MetaState } from '../core/types';
 import { POI_DEFS, biomeAt, biomeName, type Poi, type World } from '../world/world';
@@ -191,6 +191,10 @@ export interface LifeResult {
   bossEnrages: number;
   /** 魔君专属掉落入囊件数 */
   bossDrops: number;
+  /** 领地出征胜场 */
+  territoryWins: number;
+  /** 领地收益灵石 */
+  territoryStones: number;
   /** 洞府晋升次数 */
   caveUpgrades: number;
   /** 灵田收获次数 */
@@ -262,6 +266,8 @@ export interface SimulationSummary {
   bossKills: number;
   bossEnrages: number;
   bossDrops: number;
+  territoryWins: number;
+  territoryStones: number;
   caveUpgrades: number;
   caveHarvests: number;
     devilBacklash: number;
@@ -413,6 +419,21 @@ function tryCave(state: GameState, rng: Rng): { upgrades: number; harvests: numb
     }
   });
   return { upgrades, harvests };
+}
+
+function tryTerritory(state: GameState): { wins: number; stones: number } {
+  let wins = 0;
+  let stones = 0;
+  const collected = collectTerritory(state);
+  if (collected.ok) stones += collected.stones ?? 0;
+  ensureSectTerritories(state);
+  const held = new Set(state.sect?.territoriesHeld ?? []);
+  for (const def of TERRITORIES) {
+    if (held.has(def.id)) continue;
+    if (attackTerritory(state, def.id).ok) wins += 1;
+    break;
+  }
+  return { wins, stones };
 }
 
 function tryGolden(state: GameState): number {
@@ -621,7 +642,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     beastSkills: 0,
     reactions: 0,
     goldenUses: 0,
-    seclusions: 0, customCreated: 0, bossKills: 0, bossEnrages: 0, caveUpgrades: 0, caveHarvests: 0, bossDrops: 0,
+    seclusions: 0, customCreated: 0, bossKills: 0, bossEnrages: 0, caveUpgrades: 0, caveHarvests: 0, bossDrops: 0, territoryWins: 0, territoryStones: 0,
     devilBacklash: 0,
     losses: 0,
     legacyPoints: 0,
@@ -653,6 +674,8 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     totals.caveUpgrades += l.caveUpgrades;
     totals.caveHarvests += l.caveHarvests;
     totals.bossDrops += l.bossDrops;
+    totals.territoryWins += l.territoryWins;
+    totals.territoryStones += l.territoryStones;
     totals.devilBacklash += l.devilBacklash;
     totals.legacyPoints += l.legacy;
   }
@@ -700,7 +723,7 @@ function summarize(lives: LifeResult[], meta: MetaState, ctx: {
     lives: lives.map((l) => [
       l.index, l.ended, l.cause, l.realmIndex, l.age, l.steps, l.encounters, l.combats, l.wins, l.losses,
       l.breakthroughs, l.tribulations, l.tribulationsPassed, l.discoveries, l.gathers, l.crafted, l.trades,
-      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.reactions, l.goldenUses, l.seclusions, l.devilBacklash, l.customCreated, l.bossKills, l.bossEnrages, l.caveUpgrades, l.caveHarvests, l.bossDrops, l.legacy,
+      l.teleports, l.sectId, l.sectQuests, l.tournaments, l.tournamentWins, l.techniquesLearned, l.beastSkills, l.reactions, l.goldenUses, l.seclusions, l.devilBacklash, l.customCreated, l.bossKills, l.bossEnrages, l.caveUpgrades, l.caveHarvests, l.bossDrops, l.territoryWins, l.territoryStones, l.legacy,
     ]),
   })));
   return {
@@ -824,6 +847,8 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
   let caveUpgrades = 0;
   let caveHarvests = 0;
   let bossDrops = 0;
+  let territoryWins = 0;
+  let territoryStones = 0;
   let bossEnrages = 0;
     let seclusions = 0;
     let devilBacklash = 0;
@@ -990,6 +1015,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       // 5f) 金手指：按自身路线主动使用（请教/签到/催熟/种植收获/领任务/藏锋切换）
       goldenUses += tryGolden(st);
       if (step % 10 === 0) { const cr = tryCave(st, lifeRng); caveUpgrades += cr.upgrades; caveHarvests += cr.harvests; }
+      if (step % 15 === 0) { const tr = tryTerritory(st); territoryWins += tr.wins; territoryStones += tr.stones; }
       customCreated += tryCreateCustom(st, lifeRng);
 
       // 5g) 修炼闭关：每 12 步选一档闭关（快进岁月、涨修为、淬灵根体质、积心魔）
@@ -1094,7 +1120,7 @@ export async function simulate(opts: SimulateOptions = {}): Promise<SimulationRu
       reactions,
       goldenUses,
       seclusions,
-      customCreated, bossKills, bossEnrages, caveUpgrades, caveHarvests, bossDrops, devilBacklash,
+      customCreated, bossKills, bossEnrages, caveUpgrades, caveHarvests, bossDrops, territoryWins, territoryStones, devilBacklash,
       losses,
       legacy: life.legacy,
       aiCalls: callsAfter - callsBefore,

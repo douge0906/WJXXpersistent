@@ -5,7 +5,7 @@ import type { SaveSlotSummary } from '../core/save';
 import type { MetaState } from '../core/types';
 import { codexProgress } from '../core/codex';
 
-export const BUILD_LABEL = '构建 v0.46 · 万劫问仙 P28 · 魔君掉落';
+export const BUILD_LABEL = '构建 v0.47 · 万劫问仙 P28 · 宗门领地战';
 
 export interface TitleHandlers {
   slots: SaveSlotSummary[];

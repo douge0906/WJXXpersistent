@@ -14,6 +14,7 @@ import {
   weaponAttackBonus,
 } from './arts';
 import { beastAttackTotal } from './beasts';
+import { createRng, hashString } from './rng';
 
 export interface SectDef {
   id: string;
@@ -99,6 +100,10 @@ export interface SectState {
   tournamentWins: number;
   /** 入门时的游玩时间（毫秒） */
   joinedAt: number;
+  /** 已掌控领地 id（阶段 24，旧档缺失经 ensureSectTerritories 补齐） */
+  territoriesHeld?: string[];
+  /** 上次收取领地收益的游玩时间（毫秒） */
+  territoryLastCollectAt?: number;
 }
 
 export function defaultSect(): SectState {
@@ -414,4 +419,110 @@ export function holdTournament(state: GameState): TournamentResult {
     msg += ` 贡献卓著，晋升为「${SECT_RANKS[afterRank].name}」！`;
   }
   return { ok: wins > 0, msg, wins, rounds, log };
+}
+
+// ---------- 领地战（阶段 24） ----------
+
+export interface TerritoryDef {
+  id: string;
+  name: string;
+  defense: number;
+  incomePerDay: number;
+}
+
+export const TERRITORIES: TerritoryDef[] = [
+  { id: 'vein', name: '青石矿脉', defense: 120, incomePerDay: 30 },
+  { id: 'herb', name: '凝露谷', defense: 170, incomePerDay: 42 },
+  { id: 'market', name: '临渊渡口', defense: 230, incomePerDay: 58 },
+  { id: 'den', name: '噬妖窟', defense: 310, incomePerDay: 76 },
+  { id: 'ruin', name: '上古遗台', defense: 430, incomePerDay: 102 },
+  { id: 'secret', name: '天机秘境', defense: 570, incomePerDay: 140 },
+];
+
+export const TERRITORY_COOLDOWN_MS = 45000;
+export const TERRITORY_DAY_MS = 600000;
+export const TERRITORY_MAX_DAYS = 7;
+
+/** 防务随境界水涨船高 */
+export function territoryDefense(state: GameState, territoryId: string): number {
+  const def = TERRITORIES.find((t) => t.id === territoryId);
+  if (!def) return 0;
+  return def.defense + state.character.realmIndex * 15;
+}
+
+export function ensureSectTerritories(state: GameState): void {
+  const sect = state.sect;
+  if (!sect) return;
+  const valid = new Set(TERRITORIES.map((t) => t.id));
+  const held = Array.isArray(sect.territoriesHeld) ? sect.territoriesHeld.filter((id) => valid.has(id)) : [];
+  sect.territoriesHeld = [...new Set(held)];
+  if (!Number.isFinite(sect.territoryLastCollectAt)) sect.territoryLastCollectAt = state.playTimeMs;
+}
+
+function territoryIncomePerDay(state: GameState): number {
+  ensureSectTerritories(state);
+  const sect = state.sect;
+  if (!sect) return 0;
+  const held = new Set(sect.territoriesHeld ?? []);
+  return TERRITORIES.filter((t) => held.has(t.id)).reduce((sum, t) => sum + t.incomePerDay, 0);
+}
+
+/** 可收取天数（封顶 7 日，溢出部分留待下次收取） */
+export function territoryAccruedDays(state: GameState): number {
+  ensureSectTerritories(state);
+  const sect = state.sect;
+  if (!sect) return 0;
+  const last = sect.territoryLastCollectAt ?? state.playTimeMs;
+  const days = Math.floor((state.playTimeMs - last) / TERRITORY_DAY_MS);
+  return Math.max(0, Math.min(TERRITORY_MAX_DAYS, days));
+}
+
+export function territoryPending(state: GameState): number {
+  return Math.round(territoryAccruedDays(state) * territoryIncomePerDay(state));
+}
+
+export interface TerritoryResult {
+  ok: boolean;
+  msg: string;
+  stones?: number;
+}
+
+/** 出征无主之地：战力对防务（±15% 虚实），胜则纳入治下 */
+export function attackTerritory(state: GameState, territoryId: string): TerritoryResult {
+  const sect = state.sect;
+  if (!sect?.id) return { ok: false, msg: '尚未拜入宗门，领地须归宗门治下，先拜入师门再论出征。' };
+  ensureSectTerritories(state);
+  const def = TERRITORIES.find((t) => t.id === territoryId);
+  if (!def) return { ok: false, msg: '并无此地。' };
+  if ((sect.territoriesHeld ?? []).includes(def.id)) return { ok: false, msg: `「${def.name}」已在宗门治下，无需再战。` };
+  const lastAt = state.flags.territoryAt;
+  if (typeof lastAt === 'number') {
+    const left = Math.max(0, TERRITORY_COOLDOWN_MS - (state.playTimeMs - lastAt));
+    if (left > 0) return { ok: false, msg: `出征方歇，还需 ${Math.ceil(left / 1000)} 息再战。` };
+  }
+  const power = tournamentPower(state);
+  const seed = (((state.seed ?? 1) ^ hashString(def.id) ^ Math.floor(state.playTimeMs / 60000) ^ power) >>> 0) || 1;
+  const rng = createRng(seed);
+  const foe = Math.round(territoryDefense(state, def.id) * (0.85 + rng.next() * 0.3));
+  state.flags.territoryAt = state.playTimeMs;
+  if (power >= foe) {
+    sect.territoriesHeld = [...(sect.territoriesHeld ?? []), def.id];
+    return { ok: true, msg: `出征「${def.name}」告捷！敌防 ${foe} 不敌我军战力 ${power}，此地纳入宗门治下，每日产出 ${def.incomePerDay} 灵石。` };
+  }
+  return { ok: false, msg: `出征「${def.name}」失利：敌防 ${foe} 高于我军战力 ${power}，唯有修为精进后再战。` };
+}
+
+/** 收取领地收益（按已过游戏日计，封顶 7 日） */
+export function collectTerritory(state: GameState): TerritoryResult {
+  ensureSectTerritories(state);
+  const sect = state.sect;
+  if (!sect) return { ok: false, msg: '尚未掌控任何领地，收取无从谈起。' };
+  const held = sect.territoriesHeld ?? [];
+  if (held.length === 0) return { ok: false, msg: '尚未掌控任何领地，收取无从谈起。' };
+  const days = territoryAccruedDays(state);
+  if (days < 1) return { ok: false, msg: '领地收益尚未积满一日，静候明日再收。' };
+  const stones = Math.round(days * territoryIncomePerDay(state));
+  state.character.spiritStones += stones;
+  sect.territoryLastCollectAt = (sect.territoryLastCollectAt ?? state.playTimeMs) + days * TERRITORY_DAY_MS;
+  return { ok: true, msg: `收取各领地收益：灵石 +${stones}（${days} 日）`, stones };
 }

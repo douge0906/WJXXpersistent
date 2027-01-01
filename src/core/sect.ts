@@ -347,7 +347,9 @@ export function tournamentPower(state: GameState): number {
       a.mind * 1.2 +
       state.character.realmIndex * 30 +
       weaponAttackBonus(state) * 2 +
-      beastAttackTotal(state),
+      beastAttackTotal(state) +
+      // 治下领地为宗门战力加成（阶段 25）
+      (state.sect?.territoriesHeld ?? []).length * 15,
   );
 }
 
@@ -525,4 +527,54 @@ export function collectTerritory(state: GameState): TerritoryResult {
   state.character.spiritStones += stones;
   sect.territoryLastCollectAt = (sect.territoryLastCollectAt ?? state.playTimeMs) + days * TERRITORY_DAY_MS;
   return { ok: true, msg: `收取各领地收益：灵石 +${stones}（${days} 日）`, stones };
+}
+
+// ---------- 领地防御战（阶段 25） ----------
+
+export interface TerritoryRaidResult {
+  ok: boolean;
+  msg: string;
+  territoryId?: string;
+  repelled?: boolean;
+  rewardStones?: number;
+}
+
+/**
+ * 领地遇袭判定：须拜入宗门且治下非空；冷却一日（游戏日），命中率 30% + 治下数×5%。
+ * 守军战力 = 目标防务 + 宗门战力×0.3；守住得三日产出缴获，失守则该地脱离治下。
+ * opts.force 跳过冷却与命中判定（调试/E2E 用）。
+ */
+export function territoryRaidCheck(state: GameState, opts?: { force?: boolean }): TerritoryRaidResult {
+  const sect = state.sect;
+  if (!sect?.id) return { ok: false, msg: '尚未拜入宗门，无领地可守。' };
+  ensureSectTerritories(state);
+  const held = sect.territoriesHeld ?? [];
+  if (held.length === 0) return { ok: false, msg: '尚未掌控领地，无可守之土。' };
+  const last = state.flags.territoryRaidAt;
+  if (!opts?.force && typeof last === 'number' && state.playTimeMs - last < TERRITORY_DAY_MS) {
+    return { ok: false, msg: '边疆暂宁，敌探未至。' };
+  }
+  const seed = (((state.seed ?? 1) ^ (state.character.realmIndex * 7919) ^ (Math.floor(state.playTimeMs / TERRITORY_DAY_MS) * 104729) ^ (held.length * 31)) >>> 0) || 1;
+  const rng = createRng(seed);
+  state.flags.territoryRaidAt = state.playTimeMs;
+  if (!opts?.force && rng.next() > 0.3 + held.length * 0.05) {
+    state.flags.territoryRaidMsg = '边疆暂宁，无敌来犯。';
+    return { ok: false, msg: '边疆暂宁，无敌来犯。' };
+  }
+  const target = held.reduce((a, b) => (territoryDefense(state, a) <= territoryDefense(state, b) ? a : b));
+  const def = TERRITORIES.find((t) => t.id === target);
+  if (!def) return { ok: false, msg: '并无此地。' };
+  const foe = Math.round(territoryDefense(state, target) * (0.7 + rng.next() * 0.6));
+  const guard = Math.round(territoryDefense(state, target) + tournamentPower(state) * 0.3);
+  if (guard >= foe) {
+    const reward = def.incomePerDay * 3;
+    state.character.spiritStones += reward;
+    const msg = `敌袭「${def.name}」被守军击退，缴获物资灵石 +${reward}。`;
+    state.flags.territoryRaidMsg = msg;
+    return { ok: true, msg, territoryId: target, repelled: true, rewardStones: reward };
+  }
+  sect.territoriesHeld = held.filter((id) => id !== target);
+  const msg = `「${def.name}」遇袭失守，已脱离宗门治下。`;
+  state.flags.territoryRaidMsg = msg;
+  return { ok: true, msg, territoryId: target, repelled: false };
 }

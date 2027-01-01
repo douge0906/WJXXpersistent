@@ -1844,6 +1844,32 @@ try {
   await page.screenshot({ path: 'docs/screenshots/29_territory.png' });
   await page.locator('#btn-sect-close').click().catch(() => {});
 
+// 28. 阶段25：领地防御战——治下矿脉遭袭，强守军击退缴获
+  await page.evaluate(() => {
+    const d = window.__wjxxDebug;
+    const st = d.getState();
+    st.character.attributes = { physique: 99, comprehension: 99, luck: 99, mind: 99 };
+    st.character.realmIndex = 9;
+    if (st.sect) st.sect.territoriesHeld = [...new Set([...(st.sect.territoriesHeld ?? []), 'vein'])];
+    delete st.flags.territoryRaidAt;
+  });
+  const beforeRaidStones = await page.evaluate(() => window.__wjxxDebug.getState().character.spiritStones);
+  const raidMsg = await page.evaluate(() => window.__wjxxDebug.raidTerritory());
+  assert(raidMsg.includes('击退'), `强守军应击退敌袭（实际：${raidMsg}）`);
+  const afterRaid = await page.evaluate(() => {
+    const st = window.__wjxxDebug.getState();
+    return { stones: st.character.spiritStones, held: st.sect?.territoriesHeld ?? [] };
+  });
+  assert(afterRaid.stones - beforeRaidStones === 90, `守住矿脉应缴获 90 灵石（实际增加 ${afterRaid.stones - beforeRaidStones}）`);
+  assert(afterRaid.held.includes('vein'), '矿脉仍在治下');
+  await page.evaluate(() => window.__wjxxDebug.openSect());
+  await page.waitForSelector('#sect-raid-msg', { timeout: 8000 });
+  const raidText = await page.textContent('#sect-raid-msg');
+  assert(raidText.includes('缴获'), `宗门面板应显示遇袭战报（实际：${raidText}）`);
+  await page.screenshot({ path: 'docs/screenshots/29_territory_defense.png' });
+  await page.locator('#btn-sect-close').click().catch(() => {});
+  console.log('✓ 领地防御战：敌袭青石矿脉被守军击退，缴获灵石 +90，战报显示于宗门面板');
+
 if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));
   }

@@ -105,6 +105,7 @@ import { createHud, type Hud } from './ui/hud';
 import { createMapModal } from './ui/map';
 import { createMarketModal } from './ui/market';
 import { createSectModal } from './ui/sect';
+import { territoryRaidCheck } from './core/sect';
 import { createTeleportModal } from './ui/teleport';
 import { createGoldenModal } from './ui/golden';
 import { createCaveModal, type CaveModalHandle } from './ui/cave';
@@ -142,6 +143,7 @@ declare global {
       forcePoi(id: string): Promise<void>;
       forceCombat(kinds?: EnemyKind[]): void;
       spawnBoss(): void;
+      raidTerritory(): string;
       teleportToPoi(id: string): boolean;
       openArts(): boolean;
       openMarket(): boolean;
@@ -2111,6 +2113,12 @@ export function createGameApp(root: HTMLElement): GameApp {
     },
     spawnBoss: (): void => {
       startCombat(['demonLord'], '虚空裂隙大开，魔君罗睺降临此地！', { boss: true });
+    },
+    raidTerritory: (): string => {
+      if (!state) return '';
+      const res = territoryRaidCheck(state, { force: true });
+      if (res.ok) saveCurrent(state);
+      return res.msg;
     },
     teleportToPoi: (id: string): boolean => {
       if (!world || !worldRender) return false;

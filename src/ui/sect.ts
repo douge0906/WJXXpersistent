@@ -1,6 +1,7 @@
 // 万劫问仙 · 宗门弹窗（拜入宗门 / 宗门任务 / 贡献位阶 / 宗门大比 / 藏经阁）
 // 只负责表现与点击；贡献、物品扣除、奖励等判定全部走 core/sect 与 core/techniques 的确定性规则函数。
 import {
+  territoryRaidCheck,
   attackTerritory,
   collectTerritory,
   ensureSectTerritories,
@@ -323,6 +324,7 @@ export function createSectModal(opts: SectModalOptions): SectModalHandle {
   function renderTerritory(): void {
     if (!state.sect?.id) return;
     ensureSectTerritories(state);
+    territoryRaidCheck(state);
     const power = tournamentPower(state);
     bodyEl.appendChild(el('div', { className: 'sect-section-title', text: '领地争夺' }));
     const wrap = el('div', { className: 'sect-territories', attrs: { id: 'sect-territories' } });
@@ -330,6 +332,10 @@ export function createSectModal(opts: SectModalOptions): SectModalHandle {
       className: 'sect-territory-desc',
       text: `出征无主之地为宗门开疆：胜则纳入治下，每日产出灵石（最多积压七日）。当前战力：${power}。`,
     }));
+    const raidMsg = state.flags.territoryRaidMsg;
+    if (typeof raidMsg === 'string' && raidMsg) {
+      wrap.appendChild(el('div', { className: 'sect-raid-msg', attrs: { id: 'sect-raid-msg' }, text: raidMsg }));
+    }
     for (const def of TERRITORIES) {
       const held = (state.sect.territoriesHeld ?? []).includes(def.id);
       const row = el('div', { className: `sect-territory-row${held ? ' held' : ''}` }, [

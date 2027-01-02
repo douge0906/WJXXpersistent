@@ -15,6 +15,7 @@ import {
   type World,
 } from '../world/world';
 import { createBuilding, createHouse, createLanternPost } from './buildings';
+import { lightDirection, moonBodyDirection, nightFactor, sunBodyDirection, type SkyDir } from './sky-utils';
 import { createCharacterModel, type ModelRig } from './models';
 import {
   createComboFx,
@@ -120,10 +121,20 @@ export class WorldRender {
   private ambientPos: Float32Array = new Float32Array(0);
   private ambientSeed: Float32Array = new Float32Array(0);
   private glowTex: THREE.Texture | null = null;
+  private sunHalo: THREE.Sprite | null = null;
+  private sunCore: THREE.Sprite | null = null;
+  private moonHalo: THREE.Sprite | null = null;
+  private moonCore: THREE.Sprite | null = null;
+  private starField: THREE.Points | null = null;
+  private sunBodyDir: SkyDir = { x: -0.28, y: 0.87, z: 0.38 };
+  private moonBodyDir: SkyDir = { x: 0.28, y: -0.87, z: 0.38 };
+  private lightDir: SkyDir = { x: -0.28, y: 0.87, z: 0.4 };
+  private vistaMats: Array<{ mat: THREE.MeshBasicMaterial; day: THREE.Color; night: THREE.Color }> = [];
   private terrainMats: Partial<Record<Biome, THREE.MeshStandardMaterial>> = {};
   private groundTextures: Partial<Record<Biome, THREE.Texture>> = {};
   private skyTextures: Partial<Record<'dawn' | 'noon' | 'dusk' | 'night', THREE.Texture>> = {};
   private dayT = 0.3;
+  private hemiBase = 0.94;
   private sunLight: THREE.DirectionalLight;
   private resizeObserver: ResizeObserver | null = null;
 
@@ -237,6 +248,7 @@ export class WorldRender {
     this.scene.add(this.buildVegetation());
     this.scene.add(this.buildVista());
     this.scene.add(this.buildAmbientDust());
+    this.buildSkyBodies();
 
     // 玩家
     this.playerRig = createCharacterModel(opts.appearance, { sword: true });
@@ -560,15 +572,84 @@ export class WorldRender {
     (pts.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
   }
 
+  /** 天象：太阳光核与光晕、月亮、繁星（随相机平移，位于天穹） */
+  private buildSkyBodies(): void {
+    const mk = (color: number, scale: number, opacity: number): THREE.Sprite => {
+      const sp = this.makeGlowSprite(color, scale);
+      const mat = sp.material as THREE.SpriteMaterial;
+      mat.opacity = opacity;
+      mat.depthWrite = false;
+      mat.fog = false;
+      sp.renderOrder = 2;
+      this.scene.add(sp);
+      return sp;
+    };
+    this.sunHalo = mk(0xffb35c, 130, 0.4);
+    this.sunCore = mk(0xfff4d2, 28, 0.96);
+    this.moonHalo = mk(0x9fc4ff, 58, 0.32);
+    this.moonCore = mk(0xeef4ff, 16, 0.96);
+
+    const COUNT = 340;
+    const R = 320;
+    const pos = new Float32Array(COUNT * 3);
+    for (let i = 0; i < COUNT; i++) {
+      const az = hashTile(i, 1, 401) * Math.PI * 2;
+      const el = 0.06 + Math.pow(hashTile(i, 2, 409), 0.7) * 1.3;
+      const r = R * (0.92 + hashTile(i, 3, 419) * 0.12);
+      pos[i * 3] = Math.cos(az) * Math.cos(el) * r;
+      pos[i * 3 + 1] = Math.sin(el) * r;
+      pos[i * 3 + 2] = Math.sin(az) * Math.cos(el) * r;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({
+      color: 0xeaf2ff,
+      size: 2.1,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    });
+    this.starField = new THREE.Points(geo, mat);
+    this.starField.frustumCulled = false;
+    this.starField.renderOrder = 1;
+    this.scene.add(this.starField);
+  }
+
+  /** 每帧把天象摆到天穹对应方向（相对相机） */
+  private updateSkyBodies(dt: number): void {
+    const cam = this.camera.position;
+    const R = 330;
+    const place = (sp: THREE.Sprite | null, dir: SkyDir, scale = 1): void => {
+      if (!sp) return;
+      sp.position.set(cam.x + dir.x * R * scale, cam.y + dir.y * R * scale, cam.z + dir.z * R * scale);
+    };
+    place(this.sunHalo, this.sunBodyDir);
+    place(this.sunCore, this.sunBodyDir, 0.997);
+    place(this.moonHalo, this.moonBodyDir);
+    place(this.moonCore, this.moonBodyDir, 0.997);
+    const sunUp = this.sunBodyDir.y > -0.04;
+    const moonUp = this.moonBodyDir.y > -0.04;
+    if (this.sunHalo) this.sunHalo.visible = sunUp;
+    if (this.sunCore) this.sunCore.visible = sunUp;
+    if (this.moonHalo) this.moonHalo.visible = moonUp;
+    if (this.moonCore) this.moonCore.visible = moonUp;
+    if (this.starField) {
+      this.starField.position.copy(cam);
+      this.starField.rotation.y += dt * 0.005;
+    }
+  }
+
   private buildVista(): THREE.Group {
     const group = new THREE.Group();
     const cx = this.world.width / 2;
     const cz = this.world.height / 2;
     const span = Math.max(this.world.width, this.world.height);
-    const skirt = new THREE.Mesh(
-      new THREE.CircleGeometry(span * 2.1, 40),
-      new THREE.MeshBasicMaterial({ color: 0x93ac9d, fog: true }),
-    );
+    const skirtMat = new THREE.MeshBasicMaterial({ color: 0x93ac9d, fog: true });
+    this.vistaMats.push({ mat: skirtMat, day: new THREE.Color(0x93ac9d), night: new THREE.Color(0x202a38) });
+    const skirt = new THREE.Mesh(new THREE.CircleGeometry(span * 2.1, 40), skirtMat);
     skirt.rotation.x = -Math.PI / 2;
     skirt.position.set(cx, -0.5, cz);
     group.add(skirt);
@@ -579,6 +660,11 @@ export class WorldRender {
     ];
     rings.forEach((ring, ri) => {
       const mat = new THREE.MeshBasicMaterial({ color: ring.c, fog: true, transparent: true, opacity: 0.96 });
+      this.vistaMats.push({
+        mat,
+        day: new THREE.Color(ring.c),
+        night: new THREE.Color(ri === 0 ? 0x1c2640 : 0x141c2e),
+      });
       const n = 30;
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + hashTile(i * 7, ri * 13, 91) * 0.12;
@@ -602,6 +688,7 @@ export class WorldRender {
         fog: true,
       });
       const sp = new THREE.Sprite(sm);
+      sp.userData.baseOpacity = sm.opacity;
       sp.position.set(
         hashTile(i, 11, 109) * this.world.width * 1.5 - this.world.width * 0.25,
         42 + hashTile(i, 3, 107) * 18,
@@ -1114,6 +1201,7 @@ export class WorldRender {
     this.updateAmbientDust(dt);
 
     this.updateCamera(dt, false);
+    this.updateSkyBodies(dt);
     this.updateLabels();
   }
 
@@ -1252,10 +1340,10 @@ export class WorldRender {
       else if (dz < -35) arr[i + 2] += 70;
     }
     attr.needsUpdate = true;
-    // 根据天气与时刻调整环境光
+    // 天气只按比例修正当刻环境光，避免覆盖昼夜强度
     if (this.hemiLight) {
-      const base = kind === 'rain' ? 0.85 : kind === 'snow' ? 1.0 : 1.15;
-      this.hemiLight.intensity = base + Math.sin(this.time * 0.15) * 0.03;
+      const factor = kind === 'rain' ? 0.82 : kind === 'snow' ? 0.92 : 1.0;
+      this.hemiLight.intensity = this.hemiBase * factor + Math.sin(this.time * 0.15) * 0.03;
     }
   }
 
@@ -1264,32 +1352,55 @@ export class WorldRender {
     const day = Math.max(0, Math.min(1, t));
     this.dayT = day;
     this.applySkyTexture();
-    // 昼 -> 夜 的光照与雾色过渡
-    const warmth = 1 - Math.abs(day - 0.35) * 1.2;
+    const night = nightFactor(day);
+    const daylight = 1 - night;
+    this.sunBodyDir = sunBodyDirection(day);
+    this.moonBodyDir = moonBodyDirection(day);
+    this.lightDir = lightDirection(day);
+    const SRGB = THREE.SRGBColorSpace;
+    // 晨昏暖色峰值（靠近日出 / 日落时）
+    const sunrise = Math.max(0, 1 - Math.abs(day - 0.02) * 14);
+    const sunset = Math.max(0, 1 - Math.abs(day - 0.5) * 14);
+    const warmth = Math.max(sunrise, sunset);
     const sun = this.sunLight;
-    sun.intensity = 1.05 + Math.max(0, warmth) * 0.95;
-    sun.color.setHSL(0.1, 0.35, 0.62 + Math.max(0, warmth) * 0.2);
-    // 太阳沿弧线东升西落，影子方向随时间转动
-    const ang = (day - 0.35) * Math.PI * 1.2;
-    sun.position.set(-Math.sin(ang) * 24 - 6, 14 + Math.max(0, Math.cos(ang)) * 32, 16 + Math.cos(ang) * 6);
+    sun.intensity = 0.22 + daylight * (1.7 + warmth * 0.55);
+    sun.color.setHSL(0.1 + night * 0.5, 0.36 + warmth * 0.24, 0.78 + warmth * 0.12 - night * 0.36, SRGB);
     if (this.hemiLight) {
-      this.hemiLight.intensity = 0.7 + Math.max(0, warmth) * 0.45;
-      this.hemiLight.color.setHSL(0.58, 0.25 + Math.max(0, warmth) * 0.15, 0.78 + Math.max(0, warmth) * 0.1);
+      this.hemiBase = 0.55 + daylight * 0.53;
+      this.hemiLight.intensity = this.hemiBase;
+      this.hemiLight.color.setHSL(0.58 + night * 0.03, 0.3 + night * 0.14, 0.86 - night * 0.52, SRGB);
+      this.hemiLight.groundColor.setHSL(0.2, 0.22, 0.5 - night * 0.36, SRGB);
     }
     if (this.fillLight) {
-      this.fillLight.intensity = 0.22 + Math.max(0, warmth) * 0.16;
+      this.fillLight.intensity = 0.12 + daylight * 0.23;
     }
     if (this.waterMat) {
-      this.waterMat.color.setHSL(0.56, 0.52, 0.24 + Math.max(0, warmth) * 0.18);
+      this.waterMat.color.setHSL(0.56 + night * 0.04, 0.5, 0.34 + daylight * 0.16 - night * 0.16, SRGB);
     }
     if (this.ambientPoints) {
       const mat = this.ambientPoints.material as THREE.PointsMaterial;
-      mat.opacity = 0.28 + Math.max(0, warmth) * 0.32;
-      mat.color.setHSL(0.11, 0.75, 0.72 + Math.max(0, warmth) * 0.08);
+      mat.opacity = 0.18 + daylight * 0.22 + night * 0.42;
+      mat.color.setHSL(0.11 + night * 0.5, 0.75, 0.74 + daylight * 0.08, SRGB);
+    }
+    // 云层：夜里压暗成黛青
+    for (const c of this.clouds) {
+      const mat = c.material as THREE.SpriteMaterial;
+      mat.color.setHSL(0.6, night * 0.35, 0.96 - night * 0.78, SRGB);
+      mat.opacity = (Number(c.userData.baseOpacity) || 0.55) * (1 - night * 0.35);
+    }
+    // 远景裙边与远山剪影随夜入黛
+    for (const v of this.vistaMats) {
+      v.mat.color.lerpColors(v.day, v.night, night);
     }
     const fog = this.scene.fog as THREE.Fog | null;
     if (fog) {
-      fog.color.setHSL(0.58, 0.28, 0.5 + Math.max(0, warmth) * 0.25);
+      fog.color.setHSL(0.58, 0.28 + night * 0.18, 0.84 - night * 0.56, SRGB);
+      fog.near = 60 - night * 22;
+      fog.far = 300 - night * 90;
+    }
+    if (this.starField) {
+      const sm = this.starField.material as THREE.PointsMaterial;
+      sm.opacity = night * 0.95;
     }
   }
 
@@ -1333,8 +1444,13 @@ export class WorldRender {
     }
     this.camera.lookAt(this.camTarget);
 
-    // 太阳跟随玩家，保持阴影范围
-    this.sunLight.position.set(this.camTarget.x - 18, this.camTarget.y + 34, this.camTarget.z + 16);
+    // 日/月光源跟随玩家，保持阴影范围
+    const ld = this.lightDir;
+    this.sunLight.position.set(
+      this.camTarget.x + ld.x * 46,
+      this.camTarget.y + ld.y * 46,
+      this.camTarget.z + ld.z * 46,
+    );
     this.sunLight.target.position.set(this.camTarget.x, this.camTarget.y, this.camTarget.z);
     this.sunLight.target.updateMatrixWorld();
   }
@@ -1497,6 +1613,17 @@ export class WorldRender {
     if (this.ambientPoints) {
       this.ambientPoints.geometry.dispose();
       (this.ambientPoints.material as THREE.Material).dispose();
+    }
+    for (const sp of [this.sunHalo, this.sunCore, this.moonHalo, this.moonCore]) {
+      if (sp) {
+        this.scene.remove(sp);
+        (sp.material as THREE.SpriteMaterial).dispose();
+      }
+    }
+    if (this.starField) {
+      this.scene.remove(this.starField);
+      this.starField.geometry.dispose();
+      (this.starField.material as THREE.Material).dispose();
     }
     this.glowTex?.dispose();
     this.renderer.dispose();

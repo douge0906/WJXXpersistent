@@ -1122,3 +1122,11 @@
 ### 下一步
 
 - 阶段 33 已完成：敌人造型差异化（见会话 61）。阶段 34 候选：继续美术深化（灵兽/NPC 模型细化、天气与昼夜粒子表现）、AI 叙事事件接入规则层、宗门大比观战 / 赌注；阶段 6c 真实图像 API 出图验收（待 `VITE_IMAGE_API_*` 密钥）。
+
+## 会话62（2027-01-02）· 阶段 34 天象与昼夜氛围（v0.57.0）
+
+- 新建 `src/render/sky-utils.ts`：`sunArcAngle(day)`、`nightFactor(day)`（日落/日出平滑入夜）、`skyPhaseKey`、`normalizeDir`、`sunBodyDirection`、`moonBodyDirection`（与太阳反相）、`lightDirection(day, minY=0.28)`（太阳 y≤0.06 时月光接力并保证仰角下限）、`skyState(day)`。
+- `src/render/world-render.ts`：新增 `buildSkyBodies()` / `updateSkyBodies(dt)`（太阳金核+外晕、月亮冷晕 4 个精灵，R=330 随相机布置；340 颗 `starField` 恒星夜间显现并缓慢旋转，update 顺序在 updateCamera 之后）；构造器建天象、`destroy()` 释放；`setTimeOfDay` 重写：`sun.intensity = 0.22 + daylight*(1.7 + warmth*0.55)`、`hemiBase = 0.55 + daylight*0.53`、`fill = 0.12 + daylight*0.23`，雾色/水面/尘埃/云层/远山剪影全部切换 `THREE.SRGBColorSpace` 调色（教训：线性 HSL 下夜景色偏发白）；修复天气循环无条件把 `hemiLight.intensity` 改回常数的问题，新增 `hemiBase` 字段按雨/雪比例修正。
+- `src/app.ts` debug 新增 `setHour(hour)`；`scripts/e2e_p28.mjs` 第 34 步「天象与昼夜氛围」正午/深夜截图 29_sky_noon.png、29_sky_night.png 并复原；额外用临时 Playwright 脚本补拍 29_sky_dusk.png 后人工查看三张确认（夜色可读、灯笼光晕、星空清晰）。
+- 验证：`tests/phase34.test.ts` 9 项；全量 vitest 41 文件 / 382 项全绿；tsc 通过；build 成功（index-C1tfe6GA.js 865.60 kB）；E2E 40 步全过（E2E_EXIT=0）。
+- 下一步：阶段 35 候选：灵兽 / NPC 模型细化与天气粒子表现、AI 叙事事件接入规则层、宗门大比观战 / 赌注；阶段 6c 真实图像 API 出图验收（待 `VITE_IMAGE_API_*` 密钥）。

@@ -172,6 +172,7 @@ declare global {
       setCultivation(value: number): boolean;
       setRealm(realmIndex: number): boolean;
       setAge(years: number): boolean;
+      setHour(hour: number): boolean;
       setDifficulty(id: string): boolean;
       forceDeath(cause?: string): boolean;
     };
@@ -2242,6 +2243,13 @@ export function createGameApp(root: HTMLElement): GameApp {
     setAge: (years: number): boolean => {
       if (!state) return false;
       state.character.age = Math.max(0, Math.floor(years));
+      return true;
+    },
+    setHour: (hour: number): boolean => {
+      if (!state) return false;
+      const h = ((hour % 24) + 24) % 24;
+      state.playTimeMs = (((h - 6 + 24) % 24) / 24) * 600000;
+      if (worldRender) worldRender.setTimeOfDay(((h - 5 + 24) % 24) / 24);
       return true;
     },
     setDifficulty: (id: string): boolean => {

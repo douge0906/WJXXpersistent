@@ -2087,6 +2087,17 @@ try {
   await page.locator('#poi-modal .modal-actions button').last().click().catch(() => {});
   console.log('✓ 区域事件链：灵脉后访坊市触发灵脉外溢，买凝露草按折扣价结算');
 
+  // 第 34 步：天象与昼夜氛围（正午烈日 / 深夜星月）
+  await page.evaluate(() => window.__wjxxDebug?.setHour(12));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'docs/screenshots/29_sky_noon.png' });
+  await page.evaluate(() => window.__wjxxDebug?.setHour(23));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'docs/screenshots/29_sky_night.png' });
+  await page.evaluate(() => window.__wjxxDebug?.setHour(9));
+  await page.waitForTimeout(200);
+  console.log('✓ 天象与昼夜氛围：正午烈日与深夜星月切换并截图');
+
 if (errors.length > 0) {
     throw new Error('页面存在错误：\n' + errors.join('\n'));
   }

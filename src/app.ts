@@ -1009,6 +1009,9 @@ export function createGameApp(root: HTMLElement): GameApp {
       e.x = pos.x;
       e.y = pos.y;
       const rig = createEnemyModel(e.kind);
+      // 精英与魔君体型放大，远看即能分辨强度
+      if (e.boss) rig.group.scale.setScalar(1.4);
+      else if (e.elite) rig.group.scale.setScalar(1.15);
       const handle = worldRender.addActor(rig, e.x, e.y, 0);
       actorMap.set(e.id, { handle, lastX: e.x, lastY: e.y });
       addEnemyBar(e);

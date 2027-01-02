@@ -11,6 +11,7 @@ import {
   isWalkable,
   type Biome,
   type Poi,
+  type PoiKind,
   type World,
 } from '../world/world';
 import { createBuilding, createHouse, createLanternPost } from './buildings';
@@ -107,6 +108,7 @@ export class WorldRender {
   private camInitialized = false;
 
   private pois: PoiObject[] = [];
+  private poiAnims: Array<{ obj: THREE.Object3D; spin: number; bob: number; axis: 'x' | 'y' | 'z'; baseY: number; phase: number }> = [];
   private actors: ActorHandle[] = [];
   private actorSeq = 0;
 
@@ -819,6 +821,34 @@ export class WorldRender {
       building.rotation.y = Math.floor(hashTile(poi.x, poi.y, 51) * 4) * (Math.PI / 2);
       building.scale.setScalar(poi.kind === 'sect' ? 1.5 : poi.kind === 'town' ? 1.3 : 1);
       this.scene.add(building);
+      // 建筑上的可动部件（传送阵符环自转、灵晶上下漂浮、古阵符环旋转）
+      building.traverse((obj) => {
+        const spin = Number(obj.userData?.spin ?? 0);
+        const bob = Number(obj.userData?.bob ?? 0);
+        if (spin || bob) {
+          this.poiAnims.push({
+            obj,
+            spin,
+            bob,
+            axis: (obj.userData?.spinAxis as 'x' | 'y' | 'z' | undefined) ?? 'y',
+            baseY: obj.position.y,
+            phase: obj.position.x * 0.7 + obj.position.z * 0.3,
+          });
+        }
+      });
+      // 特殊地标的柔光晕（秘境紫、传送阵青、灵脉碧、古碑金）
+      const auraSpec: Partial<Record<PoiKind, { color: number; y: number; scale: number }>> = {
+        secret: { color: 0xb48aff, y: 2.3, scale: 3.6 },
+        teleport: { color: 0x6ab4ff, y: 1.3, scale: 2.8 },
+        vein: { color: 0x6ad8d8, y: 1.4, scale: 2.4 },
+        shrine: { color: 0xffd67a, y: 2.4, scale: 2.2 },
+      };
+      const aura = auraSpec[poi.kind];
+      if (aura) {
+        const glow = this.makeGlowSprite(aura.color, aura.scale);
+        glow.position.set(gx, gy + aura.y, gz);
+        this.scene.add(glow);
+      }
 
       const houseCount =
         poi.kind === 'village' ? 6 : poi.kind === 'town' ? 8 : poi.kind === 'sect' ? 5 : poi.kind === 'market' ? 4 : poi.kind === 'herb' ? 2 : 0;
@@ -1076,6 +1106,8 @@ export class WorldRender {
       if (c.position.x > this.world.width * 1.3) c.position.x = -this.world.width * 0.3;
     }
 
+    this.updatePoiAnims(dt);
+
     // 战斗与环境特效更新
     this.updateFx(dt);
     this.updateWeather(dt);
@@ -1083,6 +1115,14 @@ export class WorldRender {
 
     this.updateCamera(dt, false);
     this.updateLabels();
+  }
+
+  private updatePoiAnims(dt: number): void {
+    if (this.poiAnims.length === 0) return;
+    for (const a of this.poiAnims) {
+      if (a.spin) a.obj.rotation[a.axis] += a.spin * dt;
+      if (a.bob) a.obj.position.y = a.baseY + Math.sin(this.time * 1.5 + a.phase) * a.bob;
+    }
   }
 
   // ---------- 特效 ----------

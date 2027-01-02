@@ -1,11 +1,26 @@
 import { defineConfig } from 'vite';
 
+// 本地开发/预览时把默认 OpenCode 端点代理到同源路径，绕开浏览器跨域限制
+const aiProxy = {
+  '/ai-proxy': {
+    target: 'https://opencode.ai/zen/go/v1',
+    changeOrigin: true,
+    rewrite: (path: string) => path.replace(/^\/ai-proxy/, ''),
+  },
+};
+
 export default defineConfig({
   base: './',
   server: {
     host: '127.0.0.1',
     port: 5180,
     strictPort: false,
+    proxy: aiProxy,
+  },
+  preview: {
+    host: '127.0.0.1',
+    port: 5180,
+    proxy: aiProxy,
   },
   build: {
     target: 'es2022',

@@ -1,5 +1,5 @@
 // 万劫问仙 · OpenAI 兼容 Provider（OpenCode Go / 自建兼容端点）
-import { chatEndpoint, isAiConfigUsable, type AiConfig } from '../config';
+import { effectiveChatEndpoint, isAiConfigUsable, type AiConfig } from '../config';
 import { AiError, type AiProvider, type AiRequest, type AiResponse, type AiUsage } from '../types';
 
 interface ChatCompletionChoice {
@@ -102,7 +102,7 @@ export class OpenAICompatProvider implements AiProvider {
       rejectTimeout?.(new AiError('TIMEOUT', `AI 请求超时（${this.config.timeoutMs}ms）`));
     }, this.config.timeoutMs);
 
-    const fetchPromise = this.fetchImpl(chatEndpoint(this.config), {
+    const fetchPromise = this.fetchImpl(effectiveChatEndpoint(this.config), {
       method: 'POST',
       headers,
       body: JSON.stringify(body),

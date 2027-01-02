@@ -2579,3 +2579,81 @@ html.font-large .poi-label {
   color: #7a5c1d;
   font-weight: 600;
 }
+
+/* ===================== 阶段 31：美术全面升级 ===================== */
+
+/* 世界屏幕的暖调晕影：压暗四角，把视线聚到中心人物与地标 */
+.world-screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(255, 214, 150, 0.045) 0%, rgba(255, 214, 150, 0) 26%),
+    radial-gradient(ellipse at 50% 44%, rgba(0, 0, 0, 0) 52%, rgba(22, 13, 6, 0.36) 100%);
+}
+
+/* 弹窗与遮罩入场动画 */
+@keyframes wjBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes wjModalIn {
+  from { opacity: 0; transform: translateY(12px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.modal-backdrop {
+  animation: wjBackdropIn 0.18s ease-out both;
+}
+
+.modal {
+  animation: wjModalIn 0.24s cubic-bezier(0.2, 0.8, 0.25, 1) both;
+  border-top: 1px solid rgba(245, 210, 122, 0.72);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(245, 210, 122, 0.22);
+}
+
+/* 按钮悬停金晕与按下反馈 */
+.btn {
+  transition: transform 0.08s ease, filter 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.btn:hover:not(:disabled) {
+  filter: brightness(1.16);
+  border-color: rgba(245, 210, 122, 0.95);
+  box-shadow: 0 0 20px rgba(245, 210, 122, 0.28), 0 3px 14px rgba(0, 0, 0, 0.45);
+}
+
+.btn-primary:hover:not(:disabled) {
+  box-shadow: 0 0 26px rgba(245, 210, 122, 0.42), 0 3px 14px rgba(0, 0, 0, 0.45);
+}
+
+/* 标题页：题字流光呼吸 + 分隔线渐显 */
+@keyframes wjTitleGlow {
+  0%, 100% { text-shadow: 0 4px 24px rgba(245, 210, 122, 0.35), 0 2px 4px rgba(0, 0, 0, 0.8); }
+  50% { text-shadow: 0 4px 34px rgba(245, 210, 122, 0.62), 0 0 10px rgba(245, 210, 122, 0.28), 0 2px 4px rgba(0, 0, 0, 0.8); }
+}
+
+.title-main {
+  animation: wjTitleGlow 5s ease-in-out infinite;
+}
+
+/* 地标标签更易读：墨底描边 */
+.poi-label {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.7);
+}
+
+/* 血条/进度条微光 */
+.bar-fill {
+  box-shadow: 0 0 8px rgba(245, 210, 122, 0.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal,
+  .modal-backdrop,
+  .title-main {
+    animation: none;
+  }
+}

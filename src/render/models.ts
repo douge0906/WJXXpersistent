@@ -137,6 +137,29 @@ export function createCharacterModel(appearance: Appearance, opts: CharacterMode
   handR.position.y = -0.46;
   armR.add(handR);
 
+  // 衣饰：袖口金边、肩披、领环与下摆滚边，让近景人物层次更丰富
+  const trimMat = flatMat('#d9b45a', { emissive: 0x6a4a12 });
+  const cuffL = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 6, 12), trimMat);
+  cuffL.rotation.x = Math.PI / 2;
+  cuffL.position.y = -0.4;
+  armL.add(cuffL);
+  const cuffR = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 6, 12), trimMat);
+  cuffR.rotation.x = Math.PI / 2;
+  cuffR.position.y = -0.4;
+  armR.add(cuffR);
+  const hem = new THREE.Mesh(new THREE.TorusGeometry(0.375, 0.024, 6, 20), trimMat);
+  hem.rotation.x = Math.PI / 2;
+  hem.position.y = 0.385;
+  root.add(hem);
+  const mantle = new THREE.Mesh(new THREE.ConeGeometry(0.33, 0.3, 10, 1, true), accentMat);
+  mantle.position.y = 1.3;
+  mantle.castShadow = true;
+  root.add(mantle);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.02, 6, 14), trimMat);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.y = 1.36;
+  root.add(collar);
+
   // 脖子
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.1, 8), skinMat);
   neck.position.y = 1.36;

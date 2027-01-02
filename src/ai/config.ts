@@ -123,3 +123,22 @@ export function chatEndpoint(config: AiConfig): string {
   if (base.endsWith('/chat/completions')) return base;
   return `${base}/chat/completions`;
 }
+
+/** 浏览器经本地 Vite 预览/开发服务器访问时，默认 OpenCode 端点改走同源代理 */
+export function effectiveChatEndpoint(config: AiConfig): string {
+  try {
+    const loc = (globalThis as { location?: Location }).location;
+    if (
+      loc &&
+      config.provider === 'opencode' &&
+      config.baseUrl.replace(/\/+$/, '') === DEFAULT_AI_CONFIG.baseUrl &&
+      (loc.hostname === '127.0.0.1' || loc.hostname === 'localhost') &&
+      (loc.protocol === 'http:' || loc.protocol === 'https:')
+    ) {
+      return `${loc.origin}/ai-proxy/chat/completions`;
+    }
+  } catch {
+    /* 非浏览器环境按直连处理 */
+  }
+  return chatEndpoint(config);
+}

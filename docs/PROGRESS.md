@@ -1090,3 +1090,15 @@
 ### 下一步
 
 - 阶段 30 已完成：区域事件链（见会话 58）。阶段 31 候选：美术全面升级（渲染管线/光照/水面动画/环境粒子/植被多样/UI 动效）、AI 叙事事件接入规则层、宗门大比观战/赌注；阶段 6c 真实图像 API 出图验收（待 `VITE_IMAGE_API_*` 密钥）。
+
+## 会话59（2027-01-02）· 阶段 31 美术全面升级与 AI 同源代理（v0.54.0）
+
+- 渲染（`src/render/world-render.ts`）：启用 ACESFilmic 色调映射、SRGB 输出（曝光 1.05）与冷色补光 `fillLight`；`setTimeOfDay` 重写为太阳弧线昼夜光照，补光、水色、光晕与尘埃随昼夜变化；新增 `makeGlowTexture / makeGlowSprite` 为地标灯笼加暖色光晕；`buildAmbientDust` 150 粒浮尘粒子与 `updateAmbientDust`；植被拆为松柏（双锥）与阔叶（球冠 + 侧簇）两套 InstancedMesh，平原偶见粉色花树。
+- 建模（`src/render/models.ts`）：角色衣饰加入金色滚边（袖口 / 下摆 / 领口）与披肩、立领。
+- 界面（`src/ui/styles.css` 阶段 31 段）：`.world-screen::after` 暖调晕影、弹窗与背景入场动画、标题灵光 `wjTitleGlow`、按钮金晕、地标标签投影、进度条微光、`prefers-reduced-motion` 降级。
+- AI 跨域修复：浏览器直连 OpenCode 端点被跨域拦截；`vite.config.ts` 为 dev / preview 增加 `/ai-proxy` 同源转发，`src/ai/config.ts` 新增 `effectiveChatEndpoint`（本地 127.0.0.1 / localhost 且默认 OpenCode 端点时走 `/ai-proxy/chat/completions`），`openai-compat` 提供方接入。
+- 验证：`tests/phase31.test.ts` 6 项（`effectiveChatEndpoint` 六种场景）；全量 vitest 38 文件 359 项；tsc 通过；build 成功；E2E 40 步全过（首次回归第 21 步五行反应失败，因阔叶树冠 detail=1 三角面过多拖慢无头帧率，降为 detail=0 并关闭侧簇投影、森林树密度 0.24→0.2 后全过）；百局标准模拟哈希 609150962（规则未改）。
+
+### 下一步
+
+- 阶段 31 已完成：美术全面升级（见会话 59）。阶段 32 候选：继续美术深化（建筑与 NPC 造型材质、天气与粒子表现）、AI 叙事事件接入规则层、宗门大比观战 / 赌注；阶段 6c 真实图像 API 出图验收（待 `VITE_IMAGE_API_*` 密钥）。

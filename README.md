@@ -1,6 +1,6 @@
 # 万劫问仙
 
-> 一念起，万劫生。半立体 2.5D 开放世界 AI 实时生成修仙沙盒 RPG（v0.55.0 / P28）
+> 一念起，万劫生。半立体 2.5D 开放世界 AI 实时生成修仙沙盒 RPG（v0.56.0 / P28）
 
 在 Three.js 低多边形半立体世界里自由探索，捏脸创建角色；遭遇事件、对话、NPC、因果与剧情全部由大模型运行时实时生成；即时动作战斗、难度与敌人多样性、剑修与五行术法、百艺工坊、御兽系统、坊市交易、宗门任务与大比、藏经阁功法、传送阵互联、开局随机金手指（戒指老爷爷/签到系统/小绿瓶/随身空间/系统面板/扮猪吃虎六条路线）、160 格大世界自由视角探索、境界突破与天劫、轮回传承、图鉴、三卷存档均已接入。
 
@@ -48,7 +48,7 @@ Windows 下建议通过 `node scripts/vite-run.mjs` 运行 vite（脚本已把�
 
 ```bash
 npm run typecheck                                # tsc --noEmit
-npm run test                                     # vitest（39 文件 366 项）
+npm run test                                     # vitest（40 文件 373 项）
 npm run build                                    # 类型检查 + 构建校验
 npm run e2e                                      # Playwright E2E（40 步）
 npm run simulate                                  # 批量离线模拟（默认 50 局，真实规则层 + 脚本化 AI）
@@ -135,7 +135,7 @@ src/
   app.ts       主循环、输入、模态与 AI 流程编排
   main.ts      入口
 scripts/       vite 包装、E2E（e2e_p28.mjs）、离线模拟（simulate.mjs）、AI 冒烟、美术素材生成
-tests/         vitest 单测与阶段回归（39 文件 366 项）
+tests/         vitest 单测与阶段回归（40 文件 373 项）
 docs/          宪章 / 设计 / 总计划 / 路线图 / 进度台账 / 阶段计划 / 截图
 assets/        美术素材提示词目录与生成清单
 public/        静态资源（assets/gen 程序化素材与 manifest.json）

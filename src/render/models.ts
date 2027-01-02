@@ -644,7 +644,133 @@ const ENEMY_APPEARANCE: Record<HumanoidEnemyKind, Appearance> = {
   },
 };
 
+function metalMat(color: THREE.ColorRepresentation, opts: { emissive?: THREE.ColorRepresentation; metalness?: number; roughness?: number; side?: THREE.Side } = {}): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color,
+    roughness: opts.roughness ?? 0.45,
+    metalness: opts.metalness ?? 0.65,
+    emissive: opts.emissive ?? 0x000000,
+    emissiveIntensity: opts.emissive ? 0.7 : 0,
+    side: opts.side ?? THREE.FrontSide,
+  });
+}
+
+function addMesh(parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number): THREE.Mesh {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.name = 'deco';
+  parent.add(m);
+  return m;
+}
+
+/** 敌人差异化装饰：每种敌人都有可辨识的剪影（头巾/斗笠/鬼体/傀儡关节/魔将双角披风）。 */
+function decorateEnemyModel(kind: HumanoidEnemyKind, rig: ModelRig): void {
+  const root = rig.root;
+  const head = rig.parts.head;
+  if (kind === 'bandit' && head) {
+    // 头巾与额带
+    const cap = addMesh(head, new THREE.SphereGeometry(0.2, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), flatMat('#2a1a14'), 0, 0.055, -0.005);
+    cap.rotation.x = 0.08;
+    const band = addMesh(head, new THREE.TorusGeometry(0.185, 0.024, 6, 16), flatMat('#b03a2a'), 0, 0.035, 0);
+    band.rotation.x = Math.PI / 2;
+    // 肩披兽皮
+    const fur = addMesh(root, new THREE.ConeGeometry(0.34, 0.22, 9, 1, true), flatMat('#5a4632'), 0, 1.34, -0.02);
+    fur.rotation.y = 0.4;
+  } else if (kind === 'rogue' && head) {
+    // 斗笠
+    const hat = addMesh(head, new THREE.ConeGeometry(0.37, 0.17, 14, 1), flatMat('#c9b06a'), 0, 0.24, 0);
+    hat.castShadow = true;
+    const strap = addMesh(head, new THREE.TorusGeometry(0.19, 0.014, 5, 16), flatMat('#6a5a34'), 0, 0.1, 0);
+    strap.rotation.x = Math.PI / 2;
+  } else if (kind === 'demonCultivator' && head) {
+    // 修魔双角与血色灵气环
+    const hornMat = flatMat('#d94a8a', { emissive: 0x8a2a6a });
+    for (const sx of [-1, 1]) {
+      const horn = addMesh(head, new THREE.ConeGeometry(0.045, 0.26, 7), hornMat, sx * 0.115, 0.2, 0.02);
+      horn.rotation.z = -sx * 0.45;
+    }
+    const ring = addMesh(root, new THREE.TorusGeometry(0.56, 0.028, 6, 24), flatMat('#c93a8a', { emissive: 0x7a1a5a, opacity: 0.55 }), 0, 0.05, 0);
+    ring.rotation.x = Math.PI / 2;
+  } else if (kind === 'ghost') {
+    // 半透明鬼体：全部材质转透明 + 胸口幽光 + 幽蓝业火环
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        const mat = m as THREE.MeshStandardMaterial;
+        mat.transparent = true;
+        mat.opacity = Math.min(mat.opacity, 0.68);
+        mat.depthWrite = false;
+        mat.emissive = new THREE.Color('#3a6a8a');
+        mat.emissiveIntensity = 0.55;
+        if (mesh !== undefined) mesh.castShadow = false;
+      }
+    });
+    addMesh(root, new THREE.SphereGeometry(0.16, 12, 10), flatMat('#8fe0ff', { emissive: 0x4aa8d8 }), 0, 1.12, 0.16).castShadow = false;
+    const halo = addMesh(root, new THREE.TorusGeometry(0.3, 0.02, 6, 22), flatMat('#c8f0ff', { emissive: 0x6ac8e8, opacity: 0.7 }), 0, 1.86, 0);
+    halo.rotation.x = Math.PI / 2;
+    const ring = addMesh(root, new THREE.TorusGeometry(0.52, 0.03, 6, 24), flatMat('#8fe0ff', { emissive: 0x4aa8d8, opacity: 0.5 }), 0, 0.05, 0);
+    ring.rotation.x = Math.PI / 2;
+  } else if (kind === 'puppet') {
+    // 傀儡：金属球形关节 + 胸口符核
+    const steel = metalMat('#8a8a92');
+    const bronze = metalMat('#b08a4a', { emissive: 0x3a2a10 });
+    addMesh(root, new THREE.SphereGeometry(0.075, 10, 8), bronze, 0, 1.14, 0.19);
+    addMesh(root, new THREE.SphereGeometry(0.1, 10, 8), steel, -0.3, 1.26, 0);
+    addMesh(root, new THREE.SphereGeometry(0.1, 10, 8), steel, 0.3, 1.26, 0);
+    for (const leg of [rig.parts.legL, rig.parts.legR]) {
+      if (leg) addMesh(leg, new THREE.SphereGeometry(0.08, 8, 6), steel, 0, -0.22, 0);
+    }
+    const shoulderLine = addMesh(root, new THREE.TorusGeometry(0.3, 0.022, 5, 14, Math.PI), bronze, 0, 1.28, 0.02);
+    shoulderLine.rotation.x = Math.PI / 2;
+    // 面甲
+    const mask = addMesh(root, new THREE.BoxGeometry(0.2, 0.1, 0.04), steel, 0, 1.55, 0.155);
+    mask.castShadow = false;
+  } else if (kind === 'demonLord') {
+    // 魔将：双角 + 肩甲 + 残破披风 + 大灵气环
+    const hornMat = flatMat('#e8b04a', { emissive: 0x8a5a10 });
+    const headGroup = rig.parts.head;
+    if (headGroup) {
+      for (const sx of [-1, 1]) {
+        const horn = addMesh(headGroup, new THREE.ConeGeometry(0.065, 0.42, 7), hornMat, sx * 0.13, 0.23, 0);
+        horn.rotation.z = -sx * 0.55;
+        horn.rotation.x = -0.12;
+      }
+    }
+    const armor = metalMat('#3a2222', { emissive: 0x2a0a0a });
+    const gold = metalMat('#c9a227', { emissive: 0x4a3410 });
+    for (const sx of [-1, 1]) {
+      const pauldron = addMesh(root, new THREE.SphereGeometry(0.13, 10, 8), armor, sx * 0.32, 1.3, 0);
+      pauldron.scale.set(1.15, 0.8, 1.05);
+      const spike = addMesh(root, new THREE.ConeGeometry(0.04, 0.16, 6), gold, sx * 0.38, 1.42, 0);
+      spike.rotation.z = -sx * 0.5;
+    }
+    // 披风
+    const capeMat = new THREE.MeshStandardMaterial({ color: '#2e0c0c', roughness: 0.9, metalness: 0.05, side: THREE.DoubleSide });
+    const cape = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.15, 12, 1, true, Math.PI * 1.5, Math.PI), capeMat);
+    cape.position.set(0, 0.86, -0.14);
+    cape.rotation.x = 0.14;
+    cape.castShadow = true;
+    root.add(cape);
+    const aura = addMesh(root, new THREE.TorusGeometry(0.62, 0.04, 6, 26), flatMat('#e86a3a', { emissive: 0xa03a1a, opacity: 0.6 }), 0, 0.05, 0);
+    aura.rotation.x = Math.PI / 2;
+  }
+}
+
 export function createEnemyModel(kind: EnemyKind): ModelRig {
   if (kind === 'wolf' || kind === 'tiger' || kind === 'serpent') return createCreatureModel(kind);
-  return createCharacterModel(ENEMY_APPEARANCE[kind], { sword: true, aura: kind === 'demonLord' });
+  const rig = createCharacterModel(ENEMY_APPEARANCE[kind], { sword: true, aura: kind === 'demonLord' });
+  decorateEnemyModel(kind, rig);
+  if (kind === 'ghost') {
+    // 鬼修不再踏地行走，而是离地漂浮
+    const baseAnimate = rig.animate;
+    rig.animate = (time: number, moving: boolean): void => {
+      baseAnimate(time, moving);
+      rig.root.position.y = 0.34 + Math.sin(time * 2.2) * 0.07;
+      rig.root.rotation.z = Math.sin(time * 1.3) * 0.05;
+    };
+  }
+  return rig;
 }
